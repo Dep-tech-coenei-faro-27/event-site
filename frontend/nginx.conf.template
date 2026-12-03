@@ -118,6 +118,24 @@ server {
         try_files $uri =404;
     }
 
+    # Brochura e guia de parceiros (PDFs públicos, em frontend/public). Única exceção à regra de
+    # não usar add_header nos location: precisam de CSP próprio porque o object-src 'none' global
+    # impede o Chrome de abrir o PDF. O add_header de um location apaga os herdados do server,
+    # por isso repetem-se aqui todos os outros. Tem de ficar ANTES da regra genérica de ficheiros
+    # com extensão (as expressões regulares valem por ordem).
+    location ~ ^/(brochura|parceiros)\.pdf$ {
+        try_files $uri =404;
+        default_type application/pdf;
+        add_header Content-Security-Policy "default-src 'none'; object-src 'self'; frame-ancestors 'none'" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header Referrer-Policy $referrer_policy always;
+        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+        # Os nomes não têm hash e os ficheiros vão ser substituídos: o browser e a Cloudflare
+        # têm de revalidar (ETag, resposta 304 barata) em vez de servir a versão antiga.
+        add_header Cache-Control "no-cache" always;
+    }
+
     # Ficheiros estáticos que não existem devolvem 404 (não o index.html)
     location ~ \.[A-Za-z0-9]+$ {
         try_files $uri =404;
