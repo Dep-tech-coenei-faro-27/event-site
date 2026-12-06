@@ -118,5 +118,7 @@ export const adminApi = {
     send<T>('POST', path, { ...options, body }, true),
   put: <T = unknown>(path: string, body?: unknown, options: AdminRequestOptions = {}) =>
     send<T>('PUT', path, { ...options, body }, true),
+  patch: <T = unknown>(path: string, body?: unknown, options: AdminRequestOptions = {}) =>
+    send<T>('PATCH', path, { ...options, body }, true),
   delete: <T = unknown>(path: string, options: AdminRequestOptions = {}) => send<T>('DELETE', path, options, true),
 };

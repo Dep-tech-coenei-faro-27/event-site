@@ -52,6 +52,16 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(open.what).toBe('Abriu o ficheiro do comprovativo de estudante n.º 31');
   });
 
+  it('corrigir o nome e abrir a faturação de uma pessoa', () => {
+    const fix = describeEntry(entry({ action: 'people.fix_name', targetType: 'user', detail: { fields: ['name'] } }));
+    expect(fix.what).toBe('Corrigiu o nome de Maria Silva');
+    expect(fix.note).toBeNull();
+    const billing = describeEntry(
+      entry({ action: 'data.sensitive_read', targetType: 'user', detail: { fields: ['billing_address', 'billing_nif'] } }),
+    );
+    expect(billing.what).toBe('Abriu dados sensíveis (morada de faturação, NIF de faturação) de Maria Silva');
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;

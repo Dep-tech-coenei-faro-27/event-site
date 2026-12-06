@@ -1,9 +1,19 @@
 from datetime import datetime
 from typing import Annotated, Any, Literal, get_args
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    StringConstraints,
+    field_validator,
+)
 
+from app.core.validators import validate_name
 from app.domains.admin.permissions import Department, Permission
+from app.domains.payments.models import TicketTier
+from app.domains.users.models import StudentVerificationStatus
 from app.domains.users.schemas import UserRead
 
 
@@ -236,3 +246,143 @@ class StudentProofDecision(BaseModel):
     id: int
     status: str
     decided_at: datetime | None = None
+
+
+# --- People ---------------------------------------------------------------------------
+
+# What the list can be filtered by on the ticket a person has (``none``: no ticket).
+TicketStatusFilter = Literal["paid", "pending", "cancelled", "none"]
+
+
+class PersonRow(BaseModel):
+    """A line of the people list: who, and where they stand. Never a tax number, an
+    address or a phone (those are on the page of the person, or not shown at all)."""
+
+    id: int
+    # ``null`` with ``contact_hidden`` when the reader may not see contact details.
+    name: str | None
+    email: str | None
+    contact_hidden: bool
+    ticket_tier: str | None
+    ticket_status: str | None
+    student_status: str
+    is_active: bool
+    created_at: datetime | None
+
+
+class PeoplePage(BaseModel):
+    items: list[PersonRow]
+    # Pass it back as ``before_id`` for the next (older) page; null on the last one.
+    next_before_id: int | None
+
+
+class PeopleSearchRequest(BaseModel):
+    """A search of the people list. A ``POST`` so that what is typed (a name, an email)
+    travels in the body, not in a URL that the access logs keep."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    tier: TicketTier | None = None
+    status: TicketStatusFilter | None = None
+    student: StudentVerificationStatus | None = None
+    limit: int = Field(default=50, ge=1, le=100)
+    before_id: int | None = Field(default=None, gt=0)
+
+
+class PersonAccount(BaseModel):
+    name: str | None
+    email: str | None
+    phone: str | None
+    email_verified: bool
+    email_verified_at: datetime | None
+    is_active: bool
+    created_at: datetime | None
+    terms_version: str | None
+    terms_accepted_at: datetime | None
+
+
+class PersonTicket(BaseModel):
+    id: int
+    tier: str | None
+    status: str
+    paid_at: datetime | None
+    checked_in_at: datetime | None
+    shirt_size: str | None
+    created_at: datetime
+
+
+class PersonProof(BaseModel):
+    """The state of the last proof. Never the file, its hash or what it says."""
+
+    status: str
+    submitted_at: datetime
+    decided_at: datetime | None
+
+
+class PersonStudent(BaseModel):
+    status: str
+    verified_at: datetime | None
+    proof: PersonProof | None
+
+
+class PersonPayment(BaseModel):
+    """A payment of the person. The tax number and the address are not here."""
+
+    reference: str
+    tier_name: str | None
+    amount_cents: int
+    quantity: int
+    status: str
+    discount_code: str | None
+    created_at: datetime
+    confirmed_at: datetime | None
+
+
+class PersonTimelineEntry(BaseModel):
+    at: datetime
+    # A code the screen turns into words; never text from the person.
+    kind: str
+
+
+class PersonDetail(BaseModel):
+    id: int
+    contact_hidden: bool
+    account: PersonAccount
+    tickets: list[PersonTicket]
+    student: PersonStudent
+    payments: list[PersonPayment]
+    timeline: list[PersonTimelineEntry]
+
+
+class PersonBillingItem(BaseModel):
+    reference: str
+    nif: str | None
+    street: str | None
+    postal_code: str | None
+    city: str | None
+
+
+class PersonBilling(BaseModel):
+    items: list[PersonBillingItem]
+
+
+class PersonNameFix(BaseModel):
+    """Only the name can be corrected by the staff: never the email (whoever changes
+    an email and asks for a new password owns the account), never anything else."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=255)
+
+    @field_validator("name")
+    @classmethod
+    def name_is_valid(cls, value: str) -> str:
+        return validate_name(value)
+
+
+class PersonNameFixed(BaseModel):
+    id: int
+    changed: bool

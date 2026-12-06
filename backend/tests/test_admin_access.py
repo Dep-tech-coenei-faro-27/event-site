@@ -48,7 +48,11 @@ ADMIN_ME_URL = "/api/admin/me"
 PER_KEY_ROUTES = {"/api/admin/settings/1"}
 # Routes of one thing by its number: with the permission they answer "not found" (the
 # test has no such thing), without it a 403.
-PER_ID_ROUTES = {"/api/admin/students/proofs/1/file": "not_found"}
+PER_ID_ROUTES = {
+    "/api/admin/students/proofs/1/file": "not_found",
+    "/api/admin/people/1": "not_found",
+    "/api/admin/people/1/billing": "not_found",
+}
 
 
 def _admin_write_routes():

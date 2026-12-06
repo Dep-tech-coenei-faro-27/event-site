@@ -1302,3 +1302,95 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* ---------- Pessoas: a ficha ---------- */
+
+.adm .adm-facts {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) minmax(0, 1fr);
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.adm .adm-facts dt {
+  color: var(--adm-subtle);
+  font-size: 12px;
+}
+
+.adm .adm-facts dd {
+  margin: 0;
+  color: #fff;
+  overflow-wrap: anywhere;
+}
+
+.adm .adm-timeline {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm .adm-timeline li {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 12px;
+  padding-left: 12px;
+  border-left: 2px solid var(--adm-line-strong);
+}
+
+.adm .adm-timeline time {
+  color: var(--adm-subtle);
+  font-size: 12px;
+}
+
+@media (max-width: 520px) {
+  .adm .adm-facts,
+  .adm .adm-timeline li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .adm .adm-facts dd {
+    margin-bottom: 8px;
+  }
+}
+
+/* Texto seguido de uma etiqueta: ficam na mesma linha com folga entre os dois e só a etiqueta passa
+   para a linha de baixo, se não couber. Em cartões (telemóvel) a etiqueta nunca estica à largura da célula. */
+.adm .adm-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.adm .tablewrap .badge {
+  justify-self: start;
+  width: fit-content;
+}
+
+/* Pessoas: são só quatro colunas curtas, por isso a tabela normal continua até aos 640 px; abaixo disso, cartões. Sem scroll horizontal: a data pode partir
+   em duas linhas nesta faixa (a hora passa para baixo), senão a tabela já não cabia aos 640 px. */
+@media (min-width: 640px) and (max-width: 767px) {
+  .adm .tablewrap.people { overflow-x: auto; }
+  .adm .tablewrap.people table { display: table; }
+  .adm .tablewrap.people thead { position: static; display: table-header-group; width: auto; height: auto; overflow: visible; clip: auto; }
+  .adm .tablewrap.people tbody { display: table-row-group; }
+  .adm .tablewrap.people tr { display: table-row; padding: 0; }
+  .adm .tablewrap.people th, .adm .tablewrap.people td { display: table-cell; padding: 12px 10px; border-bottom: 1px solid var(--adm-line); }
+  .adm .tablewrap.people tr:last-child td, .adm .tablewrap.people tr:last-child th { border-bottom: 0; }
+  .adm .tablewrap.people td::before { display: none; }
+  .adm .tablewrap.people th[scope='row'] { color: #fff; font-size: 14px; }
+  .adm .tablewrap.people thead th { padding: 11px 10px; color: var(--adm-subtle); font: 600 10px Montserrat, system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+}
+
+.adm .adm-nowrap {
+  white-space: nowrap;
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .adm .tablewrap.people .adm-nowrap {
+    white-space: normal;
+  }
+}

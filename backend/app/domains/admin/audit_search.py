@@ -130,7 +130,7 @@ def fold(text: str) -> str:
     return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
-def _fold_sql(expression: ColumnElement) -> ColumnElement:
+def fold_sql(expression: ColumnElement) -> ColumnElement:
     """The same folding in SQL (every database, no extension): lower case, then each
     accented letter replaced one by one."""
     folded = func.lower(expression)
@@ -557,7 +557,7 @@ def _detail_text_hit(word: str, postgres: bool) -> ColumnElement[bool]:
     text_of_detail = cast(AdminAuditLog.detail, String)
     if postgres:
         return text_of_detail.op("~*")(_accent_pattern(word))
-    return _fold_sql(text_of_detail).contains(word, autoescape=True)
+    return fold_sql(text_of_detail).contains(word, autoescape=True)
 
 
 def _detail_hits(word: str, postgres: bool) -> list[ColumnElement[bool]]:

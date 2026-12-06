@@ -131,6 +131,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_AUDIT_SEARCH_PER_MINUTE: int = Field(default=120, gt=0)
     # Reviewing student proofs in the panel: the queue, opening a file and deciding.
     RATE_LIMIT_ADMIN_STUDENT_PROOFS_PER_MINUTE: int = Field(default=60, gt=0)
+    # The people list and the page of a person (the search runs as the person types).
+    RATE_LIMIT_ADMIN_PEOPLE_PER_MINUTE: int = Field(default=120, gt=0)
+    # Opening the tax data of a person: lower, each opening is recorded.
+    RATE_LIMIT_ADMIN_BILLING_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)
