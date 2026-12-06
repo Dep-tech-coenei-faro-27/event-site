@@ -41,6 +41,7 @@ CLI_PREFIX = "cli:"
 ADMIN_PATH_PREFIX = "/api/admin"
 WRITE_METHODS = {"post", "put", "patch", "delete"}
 AUDIT_OPENAPI_KEY = "x-audit-action"
+READ_ONLY_OPENAPI_KEY = "x-read-only-post"
 
 FORBIDDEN_KEY_PARTS = {
     "password",
@@ -75,6 +76,9 @@ class AuditAction(StrEnum):
     ACCESS_REVOKE = "access.revoke"
     SETTINGS_UPDATE = "settings.update"
     REAUTH_FAILED = "session.reauth_failed"
+    SESSION_LOGIN = "session.login"
+    SESSION_LOGIN_FAILED = "session.login_failed"
+    SESSION_LOGIN_DENIED = "session.login_denied"
     SENSITIVE_READ = "data.sensitive_read"
 
 
@@ -105,12 +109,27 @@ def iter_routes(routes: list[BaseRoute], prefix: str = ""):
 
 
 def _writes_without_action(route: APIRoute) -> list[str]:
+    methods = {method.upper() for method in route.methods}
+    writes = methods & {method.upper() for method in WRITE_METHODS}
+    if not writes or _declares_audit(writes, route.openapi_extra):
+        return []
+    return sorted(writes)
+
+
+def read_only_post() -> dict[str, bool]:
+    """``openapi_extra`` of a ``POST`` that changes nothing: a search whose terms must
+    not travel in the URL. It is an explicit, greppable exception, and only a ``POST``
+    can have it."""
+    return {READ_ONLY_OPENAPI_KEY: True}
+
+
+def _declares_audit(methods: set[str], openapi_extra: dict | None) -> bool:
+    """True when a route that writes says what it records (or is a read-only POST)."""
+    extra = openapi_extra or {}
     valid = {action.value for action in AuditAction}
-    writes = {method.upper() for method in route.methods} & {
-        method.upper() for method in WRITE_METHODS
-    }
-    action = (route.openapi_extra or {}).get(AUDIT_OPENAPI_KEY)
-    return [] if action in valid else sorted(writes)
+    if extra.get(AUDIT_OPENAPI_KEY) in valid:
+        return True
+    return methods == {"POST"} and extra.get(READ_ONLY_OPENAPI_KEY) is True
 
 
 def routes_without_audit(app: FastAPI) -> list[str]:
@@ -143,9 +162,7 @@ class AuditedRouter(APIRouter):
     def add_api_route(self, path, endpoint, **kwargs):
         methods = {method.upper() for method in (kwargs.get("methods") or ["GET"])}
         writes = methods & {method.upper() for method in WRITE_METHODS}
-        action = (kwargs.get("openapi_extra") or {}).get(AUDIT_OPENAPI_KEY)
-        valid = {action.value for action in AuditAction}
-        if writes and action not in valid:
+        if writes and not _declares_audit(writes, kwargs.get("openapi_extra")):
             raise RuntimeError(
                 f"{sorted(writes)} {self.prefix}{path} changes data but declares no "
                 "audit action: add openapi_extra=audited(AuditAction.X)"

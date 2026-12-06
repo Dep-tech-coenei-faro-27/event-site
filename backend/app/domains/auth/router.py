@@ -38,6 +38,7 @@ from app.core.security import (
     verify_password,
 )
 from app.db.session import get_db
+from app.domains.admin.reauth import forget as forget_admin_password_check
 from app.domains.auth.dependencies import (
     EMAIL_VERIFICATION_REQUIRED_MESSAGE,
     AuthSession,
@@ -65,6 +66,7 @@ from app.domains.auth.service import (
     register_reset_token,
     revoke_token,
 )
+from app.domains.auth.session import set_session_cookie
 from app.domains.users.models import User
 from app.domains.users.schemas import UserRead, UserRegister
 from app.domains.users.service import (
@@ -282,16 +284,10 @@ def login(
 
 
 def _start_session(response: Response, user: User, expires_delta: timedelta) -> None:
+    # A normal session, never an admin one: changing the password also ends the
+    # admin session (the person enters the panel again with the new password).
     token = create_access_token(user.id, user.token_version, expires_delta)
-    response.set_cookie(
-        key=ACCESS_COOKIE_NAME,
-        value=token,
-        httponly=True,
-        secure=True,
-        samesite="lax",
-        path="/",
-        max_age=int(expires_delta.total_seconds()),
-    )
+    set_session_cookie(response, token, expires_delta)
 
 
 @router.post("/logout")
@@ -305,6 +301,7 @@ def logout(
         except jwt.InvalidTokenError:
             claims = None
         if claims is not None:
+            forget_admin_password_check(db, claims["jti"])
             revoke_token(db, claims["jti"], datetime.fromtimestamp(claims["exp"], UTC))
 
     response.delete_cookie(

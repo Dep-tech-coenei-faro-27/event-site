@@ -111,7 +111,7 @@ def _entries(db_session) -> list[AdminAuditLog]:
     return list(db_session.scalars(select(AdminAuditLog).order_by(AdminAuditLog.id)))
 
 
-# --- record ---------------------------------------------------------------------
+# --- record ------------------------------------------------------------------------
 
 
 def test_record_stores_who_what_and_on_what(db_session):
@@ -206,7 +206,7 @@ def test_a_sensitive_read_is_recorded_and_committed_at_once(db_session, test_eng
         assert entry.detail == {"fields": ["billing_address", "nif"]}
 
 
-# --- what may go in the detail ------------------------------------------------------
+# --- what may go in the detail -----------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -263,7 +263,7 @@ def test_the_whole_detail_has_a_size_limit():
         check_detail(big)
 
 
-# --- the rule for routes ------------------------------------------------------------
+# --- the rule for routes -----------------------------------------------------------
 
 
 def _app_with(*routes) -> FastAPI:
@@ -419,7 +419,7 @@ def test_an_audited_router_accepts_reads_and_declared_writes():
     }
 
 
-# --- append-only (Postgres) -----------------------------------------------------------
+# --- append-only (Postgres) --------------------------------------------------------
 
 
 def test_postgres_refuses_to_update_an_entry(db_session, postgres):
@@ -505,7 +505,7 @@ def test_the_trigger_floor_matches_the_minimum_retention(postgres):
     assert f"interval '{MIN_RETENTION_DAYS} days'" in _load_migration().FUNCTION
 
 
-# --- the purge ----------------------------------------------------------------------
+# --- the purge ---------------------------------------------------------------------
 
 
 def test_the_purge_deletes_only_the_entries_past_the_retention(
@@ -549,7 +549,7 @@ def test_the_purge_keeps_what_is_inside_the_retention(db_session):
     assert len(_entries(db_session)) == 1
 
 
-# --- integrity of an entry -----------------------------------------------------------
+# --- integrity of an entry ---------------------------------------------------------
 
 
 def test_the_label_and_the_user_must_agree(db_session):
