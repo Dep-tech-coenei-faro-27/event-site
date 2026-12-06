@@ -40,6 +40,12 @@ EMAILS = {
         "FIRST_NAME",
         "TICKET_URL",
     },
+    "enei-access-changed-email": {
+        "FIRST_NAME",
+        "CHANGE_SUMMARY",
+        "ACTOR_NAME",
+        "HELP_URL",
+    },
 }
 
 MARKER = re.compile(r"\[([A-Z][A-Z_]+)\]")

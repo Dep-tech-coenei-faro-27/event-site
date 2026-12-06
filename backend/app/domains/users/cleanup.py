@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.email.outbox import delete_old_emails
 from app.db.session import SessionLocal
+from app.domains.admin.audit import purge_old_entries
+from app.domains.admin.reauth import purge_old as purge_old_reauth
 from app.domains.auth.models import ResetPasswordToken, RevokedToken
 from app.domains.payments.service import queue_missing_ticket_emails
 from app.domains.users.models import User
@@ -44,13 +46,16 @@ def main() -> None:
         sessions = delete_expired_revoked_tokens(db)
         emails = delete_old_emails(db)
         ticket_emails = queue_missing_ticket_emails(db)
+        audit_entries = purge_old_entries(db)
+        purge_old_reauth(db)
     print(
         f"Deleted {deleted} unverified accounts "
         f"older than {settings.UNVERIFIED_ACCOUNT_TTL_DAYS} days "
         f"and {tokens} expired password reset tokens "
         f"and {sessions} expired revoked sessions "
         f"and {emails} old queued emails "
-        f"and queued {ticket_emails} missing ticket emails"
+        f"and queued {ticket_emails} missing ticket emails "
+        f"and deleted {audit_entries} admin log entries past their retention"
     )
 
 

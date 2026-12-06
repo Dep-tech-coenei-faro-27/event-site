@@ -28,7 +28,14 @@ map $request_uri $referrer_policy {
     default    "strict-origin-when-cross-origin";
 }
 
-# 4. Formato de log com as variáveis mascaradas
+# 4. O painel de administração não aparece em pesquisas. O `noindex` também vai na página (JS), mas
+#    o cabeçalho vale para quem não corre JS. Valor vazio = o nginx não envia o cabeçalho.
+map $request_uri $robots_tag {
+    ~^/admin(/|\?|$)  "noindex, nofollow";
+    default           "";
+}
+
+# 5. Formato de log com as variáveis mascaradas
 log_format secure_log '$remote_addr - $remote_user [$time_local] '
                       '"$request_method $safe_request_uri $server_protocol" '
                       '$status $body_bytes_sent '
@@ -65,6 +72,7 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
     add_header Referrer-Policy $referrer_policy always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header X-Robots-Tag $robots_tag always;
 
     # API e ficheiros enviados vão para o backend. O IP do visitante segue em X-Forwarded-For
     # (o backend só confia nas redes do Docker e usa o último endereço que não é de confiança).

@@ -1,0 +1,167 @@
+from datetime import datetime
+
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    text,
+)
+from sqlalchemy import Enum as SAEnum
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.db.base import Base
+from app.domains.admin.permissions import Department
+
+# SQLite only autoincrements a column declared exactly as INTEGER, and the tests run
+# on it by default; Postgres gets a bigint and JSONB.
+_ID_TYPE = BigInteger().with_variant(Integer, "sqlite")
+_DETAIL_TYPE = JSON().with_variant(JSONB, "postgresql")
+
+
+class AdminAuditLog(Base):
+    """What each person did in the admin area, and what the command line did.
+
+    Append-only: on Postgres a trigger refuses ``UPDATE``, ``DELETE`` and
+    ``TRUNCATE`` (the migration creates it), so a bug or a hijacked route cannot
+    rewrite history. A transaction that sets ``app.audit_purge`` may delete entries
+    older than a year (never newer ones, never ``TRUNCATE``): that is how
+    ``audit.purge_old_entries`` applies the retention. Anyone who owns the database
+    can still drop the trigger or the table: the log protects against bugs and
+    against code that only reaches the data through the application's own role,
+    not against whoever administers the database.
+
+    It holds ids and what changed, never personal data (see ``audit.record``).
+    """
+
+    __tablename__ = "admin_audit_log"
+    __table_args__ = (
+        CheckConstraint("length(trim(action)) > 0", name="ck_admin_audit_action"),
+        # A user entry names its user, a command line entry has none, and the label
+        # says which of the two it is.
+        CheckConstraint(
+            "(actor_user_id IS NOT NULL AND actor_label LIKE 'user:%')"
+            " OR (actor_user_id IS NULL AND actor_label LIKE 'cli:%')",
+            name="ck_admin_audit_actor",
+        ),
+        Index("ix_admin_audit_log_target", "target_type", "target_id"),
+    )
+
+    id: Mapped[int] = mapped_column(_ID_TYPE, primary_key=True)
+    at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
+    # Null when the command line did it (``actor_label`` then says who was logged in
+    # on the server). RESTRICT: a person with history cannot be deleted, and a
+    # ``SET NULL`` would be an UPDATE that the trigger refuses.
+    actor_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
+    actor_label: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(64), index=True)
+    target_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    detail: Mapped[dict] = mapped_column(
+        _DETAIL_TYPE, nullable=False, default=dict, server_default="{}"
+    )
+
+
+class StaffAccess(Base):
+    """A department given to a person: what lets them into the admin area.
+
+    A person can hold several, and only the rows with ``revoked_at`` null count. A
+    revoked row stays as history. ``granted_by_user_id`` is null for what the migration
+    or the command line gave; the audit log says who did it.
+    """
+
+    __tablename__ = "staff_access"
+    __table_args__ = (
+        # One active row per person and department; a revoked one does not count.
+        Index(
+            "uq_staff_access_active",
+            "user_id",
+            "department",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+        CheckConstraint(
+            "revoked_at IS NOT NULL OR"
+            " (revoked_by_user_id IS NULL AND revoke_reason IS NULL)",
+            name="ck_staff_access_revocation",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    department: Mapped[Department] = mapped_column(
+        SAEnum(
+            Department,
+            name="ck_staff_access_department",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum: [member.value for member in enum],
+            length=20,
+        )
+    )
+    granted_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    revoked_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoke_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class SiteSetting(Base):
+    """A value the team changes from the panel instead of from the server.
+
+    Only the keys listed in ``site_settings.SETTINGS`` (in code) may exist: the row
+    stores the value, the code says what it means, its limits and who may change it.
+    A key without a row falls back to the environment variable and then to the
+    default, so removing the row (``reset``) gives the old behaviour back. The value
+    is plain JSON (a number, a boolean, a text); dates are UTC text.
+    """
+
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[object] = mapped_column(_DETAIL_TYPE, nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AdminReauth(Base):
+    """The moment an admin typed their password again in a given session.
+
+    Bound to the ``jti`` of the session token: another session (a stolen cookie, a
+    second browser) has none, and a new login starts without one. It counts for a few
+    minutes (``reauth.REAUTH_VALID_FOR``); logout deletes it and the cleanup removes
+    what is left over.
+    """
+
+    __tablename__ = "admin_reauth"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

@@ -1,0 +1,114 @@
+import { departmentLabel } from '../departments';
+import { formatDateTime } from '../format';
+import type { AuditEntry } from './auditApi';
+
+/** As ações que este frontend conhece, com o nome que aparece no filtro. */
+export const ACTION_LABELS: Record<string, string> = {
+  'access.grant': 'Acesso dado',
+  'access.revoke': 'Acesso retirado',
+  'settings.update': 'Definição alterada',
+  'session.login': 'Entrada no painel',
+  'session.login_failed': 'Palavra-passe errada à entrada',
+  'session.login_denied': 'Entrada sem acesso',
+  'session.reauth_failed': 'Palavra-passe errada ao confirmar',
+  'data.sensitive_read': 'Dados sensíveis abertos',
+};
+
+export const actionLabel = (action: string): string => ACTION_LABELS[action] ?? action;
+
+const FIELD_LABELS: Record<string, string> = { nif: 'NIF' };
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
+const MAX_VALUE = 80;
+
+/** Um valor de uma definição, em palavras: «sim», «não», uma data de Lisboa, um número ou texto curto. */
+function formatValue(value: unknown): string {
+  if (value === null || value === undefined) return 'nada';
+  if (typeof value === 'boolean') return value ? 'sim' : 'não';
+  if (typeof value === 'number') return String(value);
+  if (typeof value === 'string') {
+    if (ISO_DATE.test(value)) return formatDateTime(value);
+    return value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value;
+  }
+  return '(valor)'; // listas e objetos não aparecem em bruto
+}
+
+const str = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
+
+export interface EntryText {
+  /** Quem fez: o nome, ou «Comando da VPS». */
+  who: string;
+  /** Uma linha pequena por baixo do nome (só nos comandos da VPS). */
+  whoHint: string | null;
+  /** O que foi feito, numa frase. */
+  what: string;
+  /** Uma linha por baixo da frase (o motivo de um acesso retirado). */
+  note: string | null;
+}
+
+function who(entry: AuditEntry): Pick<EntryText, 'who' | 'whoHint'> {
+  if (entry.actorName) return { who: entry.actorName, whoHint: null };
+  if (entry.actorUserId !== null) return { who: `Conta n.º ${entry.actorUserId}`, whoHint: null };
+  if (entry.actorLabel.startsWith('cli:')) {
+    const operator = str(entry.detail.operator);
+    return { who: 'Comando da VPS', whoHint: operator ? `Por ${operator}` : 'Sem nome de pessoa' };
+  }
+  return { who: 'Desconhecido', whoHint: null };
+}
+
+function targetPerson(entry: AuditEntry): string {
+  if (entry.targetName) return entry.targetName;
+  return entry.targetId ? `«conta n.º ${entry.targetId}»` : '«conta desconhecida»';
+}
+
+/** Cada ação numa frase em português. Nunca JSON cru; uma ação nova aparece pelo nome técnico. */
+export function describeEntry(entry: AuditEntry): EntryText {
+  const { detail } = entry;
+  const base = who(entry);
+  const department = str(detail.department);
+  const person = targetPerson(entry);
+  const settingKey = str(detail.key) ?? entry.targetId ?? '?';
+
+  switch (entry.action) {
+    case 'access.grant':
+      return {
+        ...base,
+        what: department ? `Deu o departamento ${departmentLabel(department)} a ${person}` : `Deu acesso a ${person}`,
+        note: null,
+      };
+    case 'access.revoke': {
+      const reason = str(detail.reason);
+      return {
+        ...base,
+        what: department ? `Tirou o departamento ${departmentLabel(department)} a ${person}` : `Tirou um acesso a ${person}`,
+        note: reason ? `Motivo: ${reason}` : null,
+      };
+    }
+    case 'settings.update':
+      return {
+        ...base,
+        what:
+          detail.reset === true
+            ? `Repôs a definição «${settingKey}» ao valor por omissão (era ${formatValue(detail.old)})`
+            : `Mudou a definição «${settingKey}» de ${formatValue(detail.old)} para ${formatValue(detail.new)}`,
+        note: null,
+      };
+    case 'session.login':
+      return { ...base, what: 'Entrou no painel', note: null };
+    case 'session.login_failed':
+      return { ...base, what: 'Errou a palavra-passe ao entrar no painel', note: null };
+    case 'session.login_denied':
+      return { ...base, what: 'Tentou entrar no painel sem ter acesso', note: null };
+    case 'session.reauth_failed':
+      return { ...base, what: 'Errou a palavra-passe ao confirmar uma ação', note: null };
+    case 'data.sensitive_read': {
+      const fields = Array.isArray(detail.fields)
+        ? detail.fields.filter((f): f is string => typeof f === 'string').map((f) => FIELD_LABELS[f] ?? f)
+        : [];
+      const what = fields.length > 0 ? `dados sensíveis (${fields.join(', ')})` : 'dados sensíveis';
+      return { ...base, what: entry.targetType === 'user' ? `Abriu ${what} de ${person}` : `Abriu ${what}`, note: null };
+    }
+    default:
+      return { ...base, what: `Ação «${entry.action}»`, note: null };
+  }
+}

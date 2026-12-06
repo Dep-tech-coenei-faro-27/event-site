@@ -10,6 +10,7 @@ PASSWORD_RESET_SUBJECT = "Recuperação de Password"
 PASSWORD_CHANGED_SUBJECT = "A tua password foi alterada"
 TICKET_EMAIL_SUBJECT = "O teu bilhete para o ENEI 2027"
 SHIRT_SIZE_SUBJECT = "Qual é o tamanho da tua camisola?"
+ACCESS_CHANGED_SUBJECT = "Acesso ao painel do ENEI alterado"
 TICKET_QR_CID = "ticket-qr"
 TICKET_PATH = "/perfil"
 FORGOT_PASSWORD_PATH = "/conta/recuperar"
@@ -26,6 +27,8 @@ _PASSWORD_CHANGED_HTML = Path(__file__).with_name("password_changed_email.html")
 _PASSWORD_CHANGED_TEXT = Path(__file__).with_name("password_changed_email.txt")
 _SHIRT_SIZE_HTML = Path(__file__).with_name("shirt_size_email.html")
 _SHIRT_SIZE_TEXT = Path(__file__).with_name("shirt_size_email.txt")
+_ACCESS_CHANGED_HTML = Path(__file__).with_name("access_changed_email.html")
+_ACCESS_CHANGED_TEXT = Path(__file__).with_name("access_changed_email.txt")
 
 
 def render_template(template: str, values: dict[str, str], *, html: bool = True) -> str:
@@ -47,6 +50,14 @@ def render_template(template: str, values: dict[str, str], *, html: bool = True)
         return escape(value, quote=True) if html else value
 
     return MARKER_PATTERN.sub(fill, template)
+
+
+HELP_PATH = "/informacao-ajuda"
+
+
+def help_url() -> str:
+    """The help and contact page of the site."""
+    return f"{config.settings.FRONTEND_URL.rstrip('/')}{HELP_PATH}"
 
 
 def ticket_url() -> str:
@@ -132,4 +143,24 @@ def build_shirt_size_email(name: str) -> tuple[str, str]:
         _SHIRT_SIZE_HTML,
         _SHIRT_SIZE_TEXT,
         {"FIRST_NAME": _first_name(name), "TICKET_URL": ticket_url()},
+    )
+
+
+def build_access_changed_email(
+    name: str, change_summary: str, actor_name: str
+) -> tuple[str, str]:
+    """The email that says someone was given, or lost, access to the admin area.
+
+    It goes to the person and to everyone with full access, so a change nobody
+    expected does not go unnoticed.
+    """
+    return _render_pair(
+        _ACCESS_CHANGED_HTML,
+        _ACCESS_CHANGED_TEXT,
+        {
+            "FIRST_NAME": _first_name(name),
+            "CHANGE_SUMMARY": change_summary,
+            "ACTOR_NAME": actor_name,
+            "HELP_URL": help_url(),
+        },
     )

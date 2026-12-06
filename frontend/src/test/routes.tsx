@@ -32,9 +32,14 @@ const QUERY: Record<string, string> = {
   "/conta/redefinir": "?token=abc",
 };
 
-/** Os caminhos declarados em App.tsx, mais um que não existe (a página 404). */
+/**
+ * Os caminhos do site declarados em App.tsx, mais um que não existe (a página 404). Os que acabam em
+ * `/*` (o painel, `/admin/*`) não são páginas: têm os seus testes em `src/admin/`.
+ */
 export function allRoutes(): string[] {
-  const paths = [...appSource.matchAll(/path="([^"]+)"/g)].map((m) => m[1]).filter((p) => p !== "*");
+  const paths = [...appSource.matchAll(/path="([^"]+)"/g)]
+    .map((m) => m[1])
+    .filter((p) => p !== "*" && !p.endsWith("/*"));
   return [...new Set(paths), "/esta-pagina-nao-existe"];
 }
 

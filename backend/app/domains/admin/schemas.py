@@ -1,0 +1,169 @@
+from datetime import datetime
+from typing import Annotated, Any
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
+
+from app.domains.admin.permissions import Department, Permission
+from app.domains.users.schemas import UserRead
+
+
+class AdminProfile(UserRead):
+    """The signed-in person, plus what they may do. The frontend draws the menu from
+    ``permissions``; the server decides again on every request."""
+
+    departments: list[Department]
+    permissions: list[Permission]
+    # Until when the password counts as just typed in this session (null: not typed
+    # or already past). The frontend asks for it again when it is null.
+    password_confirmed_until: datetime | None = None
+
+
+class AccessUser(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    email: EmailStr
+
+
+class AccessRead(BaseModel):
+    id: int
+    user: AccessUser
+    department: Department
+    granted_at: datetime
+    granted_by_user_id: int | None = None
+    # Null when the migration or the command line gave it (no person).
+    granted_by_name: str | None = None
+    revoked_at: datetime | None = None
+    revoked_by_user_id: int | None = None
+    revoked_by_name: str | None = None
+    revoke_reason: str | None = None
+
+
+class AccessGrantRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: int = Field(gt=0)
+    department: Department
+
+
+class AccessRevokeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(min_length=1, max_length=200)
+
+
+class CandidateSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    q: str = Field(min_length=1, max_length=100)
+
+
+class CandidateRead(AccessUser):
+    departments: list[Department]
+
+
+class AuditSearchRequest(BaseModel):
+    """Free-text search of the audit log, with the same filters as the plain list. A
+    ``POST`` so that what is typed (a name, say) travels in the body, not the URL."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    limit: int = Field(default=50, ge=1, le=100)
+    before_id: int | None = Field(default=None, gt=0)
+    action: str | None = Field(default=None, max_length=64)
+    actor_user_id: int | None = Field(default=None, gt=0)
+
+
+class AuditEntryRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    at: datetime
+    actor_user_id: int | None
+    # The person's name (null for a command line entry: ``actor_label`` says who).
+    actor_name: str | None = None
+    actor_label: str
+    action: str
+    target_type: str | None
+    target_id: str | None
+    # The name of the person when ``target_type`` is ``user``.
+    target_name: str | None = None
+    detail: dict
+
+
+class AuditActorRead(BaseModel):
+    id: int
+    name: str
+
+
+class AuditFilterOptions(BaseModel):
+    """What the filters of the log can offer: the names of the actions that are in it
+    and the people who have done something. Never an email or any other detail."""
+
+    actions: list[str]
+    actors: list[AuditActorRead]
+
+
+class AuditPage(BaseModel):
+    items: list[AuditEntryRead]
+    # Pass it back as ``before_id`` for the next (older) page; null on the last one.
+    next_before_id: int | None
+
+
+class SettingRead(BaseModel):
+    """A setting as the panel shows it. ``value`` is what the site uses now and
+    ``source`` where it comes from; ``fallback`` is what it would use with no row."""
+
+    key: str
+    label: str
+    kind: str
+    value: Any
+    source: str
+    fallback: Any
+    minimum: Any = None
+    maximum: Any = None
+    choices: list[str]
+    nullable: bool
+    immediate: bool
+    sensitive: bool
+    read_permission: Permission
+    write_permission: Permission
+    can_write: bool
+    updated_at: datetime | None = None
+    updated_by_user_id: int | None = None
+
+
+class SettingUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    # Any JSON value: the setting decides what it accepts (``null`` too, where allowed).
+    value: Any
+
+
+class ReauthRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str = Field(min_length=1, max_length=128)
+
+
+class ReauthRead(BaseModel):
+    valid_until: datetime
+    valid_for_seconds: int
+
+
+class SessionStatus(BaseModel):
+    """What the admin entry page needs to know about the signed-in account."""
+
+    # The account holds some department (so the password form makes sense).
+    eligible: bool
+    # The session already came from the admin entry and is still recent enough.
+    active: bool
+
+
+class SessionRead(BaseModel):
+    expires_at: datetime
+    departments: list[Department]

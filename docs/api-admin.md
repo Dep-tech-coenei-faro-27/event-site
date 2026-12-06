@@ -1,20 +1,137 @@
 # API de administração
 
-Todas as rotas de administração vivem sob `/api/admin`. Exigem **sessão, email verificado e papel `admin`**. A regra está no próprio router (`app/domains/admin/router.py`, `dependencies=[Depends(get_current_admin)]`), por isso nenhuma rota nova do `/admin` pode esquecer-se dela.
+Todas as rotas de administração vivem sob `/api/admin`. Exigem **uma sessão do painel** (entrada própria, ver abaixo), **email verificado e pelo menos um departamento**. O acesso é por departamento (`staff_access`), não pelo campo `role` da conta: ter `role = admin` sem departamento **não abre** o painel.
 
 | Pedido | Resposta |
 | --- | --- |
 | sem cookie de sessão, ou com sessão inválida, revogada ou de conta inativa | `401` |
 | sessão válida, email por verificar | `403` `Please verify your email address to continue.` |
-| sessão válida e verificada, papel `user` | `403` `Administrator access is required.` |
-| papel `admin` | a rota responde |
+| login normal do site, sem passar pela entrada do painel (token sem a marca de painel) | `401` `{"code": "admin_login_required"}` |
+| token do painel com a `iat` a mais de 8 horas (ou sem `iat`) | `401` `{"code": "admin_session_expired"}` |
+| sessão válida e verificada, sem nenhum departamento | `403` `Administrator access is required.` |
+| com departamento, mas sem a permissão que a rota pede | `403` `You do not have permission for this action.` |
+| com a permissão | a rota responde |
 
-O papel lê-se **da base de dados em cada pedido**, não do token. Promover ou despromover uma conta (`make_admin`, ou à mão) vale logo no pedido seguinte, sem a pessoa voltar a entrar.
+Os departamentos são `presidente`, `tech`, `tesoureiro`, `comercial`, `marketing`, `logistica` e `mesa`. As **permissões estão no código** (`app/domains/admin/permissions.py`, tabela em `painel-admin-permissoes.md` do repositório de contexto): Presidente e Tech têm todas; os outros têm as do seu departamento; quem tem vários departamentos fica com a união. Os departamentos e as permissões leem-se **da base de dados em cada pedido**, não do token: dar ou tirar um acesso vale logo no pedido seguinte, sem a pessoa voltar a entrar.
+
+## Sessão de administrador, palavra-passe outra vez e cabeçalhos das escritas
+
+- **Entrada própria do painel.** A pessoa já tem de ter sessão no site (qualquer idade). `GET /api/admin/session` diz `{"eligible", "active"}` (a conta tem departamento; a sessão do painel está ligada e recente) e serve à página de entrada para decidir se mostra o formulário ou «Sem permissão». `POST /api/admin/session` `{"password"}` faz, por esta ordem: sessão do site, limite de tentativas (5 em 15 minutos por conta, `RATE_LIMIT_ADMIN_LOGIN_PER_15_MINUTES`), palavra-passe (`403` `password_incorrect`, no registo como `session.login_failed`) e **só depois** o departamento (`403` `admin_required`, no registo como `session.login_denied`; a ordem impede que um cookie de sessão roubado, sem palavra-passe, descubra se a conta tem acesso). Com sucesso emite um **token novo, de 8 horas, marcado para o painel** (`adm`), faz a palavra-passe contar como confirmada, **revoga o token anterior** (uma cópia dele deixa de servir) e regista `session.login`. Resposta: `{"expires_at", "departments"}`. O mesmo cookie serve o site: enquanto está no painel, a sessão do site também dura 8 horas.
+- **O painel recusa qualquer token que não tenha passado pela entrada**, por muito fresco que seja (um login normal, mesmo com «lembrar-me»): `401` `admin_login_required`. A marca vai assinada no token (HS256, algoritmo fixo no servidor): editar o token, assiná-lo com outra chave ou tirar a assinatura dá `401` `Invalid token.`. **A marca não dá direito a nada por si**: os departamentos leem-se da base de dados em cada pedido.
+- **Idade da sessão.** O painel só confia num token emitido há menos de 8 horas (`iat`; sem `iat`, ou do futuro, não serve): `401` `admin_session_expired`. Mudar a palavra-passe emite um token normal, **sem a marca**: a pessoa volta a passar pela entrada com a nova palavra-passe.
+- **Palavra-passe outra vez.** `POST /api/admin/reauth` `{"password"}` desbloqueia as ações sensíveis **durante 5 minutos, só nessa sessão** (fica ligada ao `jti` do token em `admin_reauth`; outro navegador ou um cookie roubado não a herdam, um novo login começa sem ela, e o logout apaga-a). Resposta: `{"valid_until", "valid_for_seconds"}`. Limite: **5 tentativas em 15 minutos por conta** (`RATE_LIMIT_ADMIN_REAUTH_PER_15_MINUTES`; contam todas, certas ou erradas, e passado o limite nem a palavra-passe certa funciona: `429` com `Retry-After`). Uma palavra-passe errada dá `403` `password_incorrect` e fica no registo de ações como `session.reauth_failed` (sem a palavra-passe). `GET /me` devolve `password_confirmed_until` (ou `null`) para o frontend saber se tem de pedir.
+- **Rotas sensíveis** declaram `Depends(require_recent_password)` **depois** de `require(...)` (quem não tem a permissão não é convidado a escrever uma palavra-passe que não lhe serviria); sem confirmação recente respondem `403` `reauth_required`. Hoje: dar e tirar acessos e as definições `sensitive`. Reembolsos, mudança de preços e exportações usam o mesmo mecanismo quando chegarem.
+- **Origem e cabeçalho nas escritas.** Todo o pedido que não seja `GET`/`HEAD`/`OPTIONS` sob `/api/admin` (a entrada incluída) tem de trazer um `Origin` conhecido (`FRONTEND_URL` ou um dos `CORS_ALLOW_ORIGINS`, **igual em desenvolvimento e produção**: num computador de desenvolvimento lista-se a origem exata, por exemplo `CORS_ALLOW_ORIGINS=https://192.168.1.20:5273`, em vez de haver uma exceção no código). **Em produção, `FRONTEND_URL` tem de ser exatamente a origem do site** (`https://` + domínio, com ou sem `www` como o browser o mostra): se não for, todas as escritas do painel dão `403` e `X-Admin-Request: 1`; senão `403` `origin_not_allowed` ou `admin_header_missing`. O `SameSite=Lax` sozinho não pára um pedido vindo de outro subdomínio do mesmo site; o cabeçalho obriga qualquer outra origem a um pedido CORS prévio, que só as nossas passam. O `AdminRouter` junta esta verificação a **todas** as rotas, e `routes_without_write_guard` (testado) apanha qualquer uma que a falte. Nenhum `GET` do painel tem efeitos. O frontend põe o cabeçalho em todos os pedidos de escrita ao painel.
 
 ## `GET /api/admin/me`
 
-Devolve o perfil da conta administradora (`UserRead`: `id`, `name`, `email`, `role`, `is_verified`, ...). O frontend usa-o para decidir se mostra a área de administração: `200` é admin, `403` é utilizador normal, `401` não tem sessão.
+Perfil da conta (`id`, `name`, `email`, `role`, `is_verified`, `student_verification_status`, `phone`) mais `departments` (lista), `permissions` (lista de chaves, p. ex. `access.manage`) e `password_confirmed_until`. O frontend usa-o para decidir o que mostra: `200` tem departamento, `403` é utilizador normal, `401` não tem sessão. Quem decide é sempre o servidor, em cada rota.
+
+## Acessos (permissão `access.manage`, só Presidente e Tech)
+
+- `GET /api/admin/access?include_revoked=false`: quem tem que departamento (com o histórico se `include_revoked=true`). Cada linha traz `granted_by_name` e `revoked_by_name` (nulos quando foi a migração ou o comando da VPS).
+- `POST /api/admin/access/search` `{"q": "..."}`: procura a conta a quem dar acesso (a partir de 1 caractere, porque o ecrã pesquisa à medida que se escreve; no máximo 10 resultados, **120 pesquisas por minuto por conta**, `RATE_LIMIT_ADMIN_SEARCH_PER_MINUTE`, depois `429`). É um `POST` para que o que se escreve vá no corpo e não no URL (os logs de acesso guardam URLs).
+- `POST /api/admin/access` `{"user_id", "department"}`: dá um departamento (`201`). **Pede a palavra-passe outra vez.**
+- `POST /api/admin/access/{id}/revoke` `{"reason"}`: tira-o. **Pede a palavra-passe outra vez.** O motivo tem até 200 caracteres e **sem dados pessoais** (vai para o registo de ações).
+
+Os erros vêm como `detail: {"code", "message"}`:
+
+| Código | Estado | Quando |
+| --- | --- | --- |
+| `own_access` | `403` | alguém tenta mudar o próprio acesso |
+| `permission_lost` | `403` | quem faz o pedido perdeu o acesso enquanto o pedido esperava |
+| `user_not_found`, `access_not_found` | `404` | não existe |
+| `user_not_eligible` | `422` | a conta não está verificada e ativa |
+| `reason_invalid` | `422` | motivo vazio, longo ou com dados pessoais |
+| `query_too_short` | `422` | a pesquisa está vazia |
+| `already_has_access` | `409` | a pessoa já tem esse departamento |
+| `already_revoked` | `409` | o acesso já tinha sido tirado |
+| `last_full_access` | `409` | tirar deixaria o painel sem ninguém com Presidente ou Tech |
+
+Cada dar ou tirar fica no registo de ações e **gera emails** (`access_changed`): para a pessoa e para todos os que têm acesso total (sem repetir endereços), sem o motivo nem endereços de terceiros. Se a fila de emails falhar, a alteração mantém-se (o registo de ações não).
+
+Duas pessoas que se tiram o acesso uma à outra ao mesmo tempo não deixam o painel vazio: as alterações a acessos totais fazem-se com a tabela trancada (`FOR UPDATE`) e quem pede volta a ser verificado depois de esperar.
+
+**Pela VPS**, `python -m app.domains.admin.access_cli grant|revoke|list` (obriga a `--operator NOME`); ver `deploy.md`.
+
+## Respostas não guardadas em cache
+
+As respostas de `/api/admin` e de `/api/auth` levam `Cache-Control: no-store`: nada de dados pessoais fica na cache do browser nem de um proxy.
+
+## Definições (`site_settings`)
+
+Valores que a equipa muda no painel em vez de na VPS (limites, datas, interruptores). A **lista é fechada, em código** (`SETTINGS` em `app/domains/admin/site_settings.py`): cada chave diz o tipo (número inteiro com mínimo e máximo, sim/não, data, ou uma de poucas palavras), a permissão que a lê, a que a muda, a variável de ambiente de onde vem por omissão e se tem efeito imediato. Uma chave que não está na lista não se lê, não se escreve e não se guarda. **O modo dos pagamentos, as chaves do Stripe e qualquer segredo nunca são definições.** A lista começa vazia: cada definição entra no PR da funcionalidade que a usa (uma definição que ninguém lê seria só um campo que não faz nada).
+
+- **Ordem de leitura** (`get_setting(db, chave)`): a linha na base de dados, depois a variável de ambiente, depois o valor por omissão. Apagar a linha (`DELETE`) devolve o comportamento anterior, por isso um valor errado nunca é um beco sem saída.
+- **Cache de 10 segundos** por processo (a escrita limpa a cache de quem escreve); as chaves `immediate` leem a base de dados sempre. O painel mostra sempre o valor guardado, nunca o da cache.
+- `GET /api/admin/settings`: as definições que a pessoa pode ler. `GET /api/admin/settings/{chave}`: uma. Cada uma traz `value`, `source` (`database`, `environment` ou `default`), `fallback`, limites, `can_write`, `updated_at` e `updated_by_user_id`.
+- `PUT /api/admin/settings/{chave}` `{"value": ...}` e `DELETE /api/admin/settings/{chave}` (repor): exigem a permissão de escrita **da chave** (um `403` `You do not have permission for this setting.` para quem só lê). Cada alteração escreve uma entrada `settings.update` com o valor antigo e o novo (só valores simples: números, sim/não, datas escritas com `T` e `Z`, ou as palavras da lista; nunca texto livre). Repetir o valor já guardado não muda nem regista nada.
+- **Valores estritos**: um número não aceita `true`, `1.5` nem texto; as datas levam fuso horário e guardam-se em UTC até ao segundo; só uma definição `nullable` aceita `null`.
+- Erros: `404` `unknown_setting`, `422` `invalid_value`, `403` `reauth_required` (as definições `sensitive` pedem a palavra-passe outra vez).
+- Duas pessoas a criar a mesma chave ao mesmo tempo deixam uma só linha (savepoint e bloqueio da linha; testado em Postgres).
+
+## `GET /api/admin/audit` (permissão `audit.read`)
+
+Registo de ações, da mais recente para a mais antiga. Parâmetros: `limit` (1–100), `before_id` (passar o `next_before_id` da página anterior), `action`, `actor_user_id`, `target_type`, `target_id`. Devolve `{"items": [...], "next_before_id"}`; cada item traz `actor_name` (nulo nas entradas de um comando da VPS, em que `actor_label` diz quem) e `target_name` (o nome, quando `target_type` é `user`). Os filtros são ids e nomes de ações, nunca dados pessoais.
+
+## `GET /api/admin/audit/filters` (permissão `audit.read`)
+
+O que os filtros do registo podem oferecer, do registo inteiro e não só da página que se está a ver: `{"actions": [...], "actors": [{"id", "name"}, ...]}`. `actions` são os nomes das ações que têm pelo menos uma entrada (por ordem alfabética); `actors` são as contas que fizeram alguma coisa, por ordem de nome. Um comando da VPS acrescenta a sua ação mas não uma pessoa (não tem conta). Só ids e nomes: nunca emails nem o `actor_label`. O painel usa-o para os menus «Ação» e «Feito por» (`actor_user_id` do `GET /api/admin/audit`).
+
+## `POST /api/admin/audit/search` (permissão `audit.read`)
+
+Pesquisa livre no registo: `{"q": "...", "limit", "before_id", "action", "actor_user_id"}` (`q` de 1 a 100 caracteres, porque o ecrã pesquisa à medida que se escreve; os outros campos como no `GET /audit`, e a resposta tem a mesma forma `{"items", "next_before_id"}`). É um `POST` para que o que se escreve vá no corpo e não no URL. **120 pesquisas por minuto por conta** (`RATE_LIMIT_ADMIN_AUDIT_SEARCH_PER_MINUTE`, depois `429`). Texto sem nada pesquisável (só símbolos) ou com mais de 8 termos dá `422` com `detail.code = "query_invalid"`.
+
+Cada palavra tem de acertar em pelo menos uma coisa da entrada (várias palavras = todas têm de acertar):
+
+- **Data**, se a palavra parecer uma: `2026-12-05`, `5/12/2026`, `5/12` (esse dia em qualquer um dos 3 últimos anos), `12/2026` (o mês). O dia conta-se à hora de Lisboa. Uma palavra com forma de data só procura datas (`31/02` não existe e não acerta em nada).
+- **Parte de uma data:** `12` acha dezembro **e** o dia 12 de qualquer mês (e também o número 12 de `target_id` e o texto do `detail`); `2026` acha esse ano; `2026-12` esse mês; e uma data ainda a ser escrita (`05/12/`, `05/12/20`) acha os dias que o ano ainda pode vir a ser. Só contam os últimos 3 anos (o que o registo guarda). Não se procura pela hora do dia.
+- **Nome** de quem fez ou de a quem foi feito (sem maiúsculas nem acentos: `tomas` acha `Tomás`). Nunca se procura no email nem no `actor_label` de um comando.
+- **Ação**, pelo código (`access.grant`) ou pelas palavras que o ecrã usa (`deu`, `tirou`, `entrou`, `errou`, `nif`…); `comando` ou `vps` acham os comandos da VPS (que não têm conta).
+- **Texto dentro do `detail`** (departamento, motivo, nome de uma definição, operador de um comando), sem maiúsculas nem acentos; o departamento também pelo nome que o ecrã mostra (`evento` acha a Mesa do evento).
+- **Número** do que a entrada tocou (`target_id`).
+
+**Campos.** Uma palavra pode vir como `campo=valor` (ou `campo:valor`; aspas para frases: `quem="maria silva"`), em português ou em inglês, e procura só nesse sítio. Um campo sem valor ainda (`data=`) é ignorado, para não dar erro a meio da escrita; um valor sem nada aproveitável (`data=abc`, `hora=25`, `data=31/02`) não acerta em nada; um campo que não existe dá `422` com `detail.code = "query_field_unknown"`.
+
+| Campo | Valores |
+|---|---|
+| `data=` (`date`) | `05-12-2026`, `05/12/2026`, `2026-12-05`, `5/12`, `12/2026`, `2026-12`, `2026`; intervalo com `..` (`05/12/2026..07/12/2026`, `5/12..10/12` em todos os anos do registo, `..05/12/2026`, `05/12/2026..`), a hora de Lisboa |
+| `hora=` (`time`) | `12:12` (esse minuto), `12` (a hora inteira), `12:00..13:30` (ou `21:00-21:59`, o `-` também separa), `18..`, `..06`, `23:00..01:00` (passa a meia-noite); hora de Lisboa, com o horário de verão e a hora repetida de outubro |
+| `quem=` (`by`, `who`) | contas cujo nome tem o texto, ou `vps`/`comando` para os comandos da VPS |
+| `para=` (`to`) | a quem foi feito (nome) ou o número do que foi tocado |
+| `acao=` (`action`) | o código da ação ou as palavras do ecrã (`tirou`, `entrou`…) |
+| `detalhe=` (`detail`) | o texto do `detail`, incluindo o nome do departamento |
+
+A hora do dia calcula-se na base de dados: em Postgres com `AT TIME ZONE 'Europe/Lisbon'`; o SQLite dos testes usa uma função equivalente registada na ligação (`register_sqlite_functions`, ligada no `conftest`). Um teste compara as duas com as mesmas entradas.
+
+Só se guardam letras, números e `_ - . / @`; o resto é deitado fora antes de chegar ao SQL (`%` desaparece) e o `_` conta como texto, não como curinga. Em SQLite os acentos *dentro do `detail`* não se ignoram (o JSON fica com `\u`); em Postgres, a base de produção, sim. Em Postgres o texto do `detail` procura-se com um padrão que tolera acentos (cerca de 5 vezes mais barato do que dobrar a coluna, medido com 200 mil entradas: de 2,3 s para 0,5 s no pior caso) e cada pesquisa tem **no máximo 4 s** (`statement_timeout` só nessa transação); passado esse tempo responde `503` `search_too_slow` e o ecrã pede menos palavras.
+
+## O que o frontend do painel espera
+
+O painel do site (`frontend/src/admin/`, em `/admin`, carregado sob pedido e com `noindex`) é só uma vista: decide o que **mostra** pelas permissões de `GET /me`, mas quem decide é sempre o servidor.
+
+- **Todos os pedidos** vão por `adminApi` (prefixo `/admin`, `credentials` do site) e as escritas levam `X-Admin-Request: 1`. Um `401` com `admin_login_required` ou `admin_session_expired` leva à entrada do painel; um `403` volta a ler `GET /me` (as permissões podem ter mudado).
+- **Códigos de erro** (`detail.code`) traduzidos para português em `frontend/src/admin/errors.ts`; o ecrã nunca mostra texto do servidor, números de estado nem nomes de campos. Um código novo precisa de uma frase lá.
+- **Respostas validadas** à mão (`parse.ts`, `accessApi.ts`, `auditApi.ts`): uma resposta fora da forma combinada é um erro, nunca uma lista a meio. Um campo novo e opcional não parte nada; mudar o nome ou o tipo de um sim.
+- **Cópias no frontend** que um teste do backend (`tests/test_admin_frontend_contract.py`) compara com o código: as permissões, os departamentos (com os nomes que o ecrã mostra), os departamentos de acesso total e o máximo de resultados da procura de contas (`MAX_SEARCH_RESULTS`, de que depende refinar uma procura curta no browser sem perguntar outra vez).
+- **Pesquisas à medida que se escreve** (Acessos e Registo): o texto vai sempre no corpo de um `POST`, nunca no URL; o ecrã espera uma pausa na escrita (600 ms com 1–2 letras, 250 ms com mais), cancela o pedido anterior, guarda as respostas só em memória (nada em disco) e as do Registo valem 30 s. Os limites por minuto (120 em cada) contam os pedidos que chegam ao servidor.
+- **Horas** sempre em Lisboa (`formatDateTime`); o servidor devolve instantes em UTC.
+- **Em local**: `scripts/painel-local.sh start` (no repositório de contexto) levanta a base de dados, a API e o frontend em https, com uma conta por departamento.
+
+## Registo de ações
+
+Tudo o que se muda na área de administração, e o que os comandos da VPS mudam, fica na tabela `admin_audit_log` (`app/domains/admin/audit.py`). Lê-se com `GET /api/admin/audit` (ver abaixo).
+
+- **Mesma transação.** `record(db, AuditAction.X, actor=..., target_type=..., target_id=..., detail=...)` escreve na sessão da alteração: se esta for desfeita, a entrada vai com ela, e se a entrada não puder ser escrita a ação falha. Um comando da VPS passa `actor=cli_actor_label()` (`cli:<utilizador do servidor>`).
+- **Lista fechada de ações** (`AuditAction`). O router do painel é um `AuditedRouter`: uma rota `POST`, `PUT`, `PATCH` ou `DELETE` tem de declarar a sua ação com `openapi_extra=audited(AuditAction.X)`, **senão o servidor nem arranca** (vale também para rotas escondidas do esquema). Dois testes reforçam: percorrem as rotas reais de `/api/admin` e um «canário» garante que o percurso as encontra (o FastAPI não lista num `app.routes` as rotas de um router incluído).
+- **Sem dados pessoais.** `detail` leva ids e o que mudou. `check_detail` recusa chaves como `nif`, `email`, `phone`, `address` ou `password`, textos que pareçam um email ou um número de nove dígitos, e valores que não sejam dados simples. Abrir o NIF regista-se com `record_sensitive_read(..., fields=["nif"])` (só o nome do campo), que confirma a transação antes de a rota responder.
+- **Só de acrescentar.** Em Postgres um gatilho recusa `UPDATE`, `DELETE` e `TRUNCATE`. `purge_old_entries` (entradas com mais de 730 dias, corre no `users.cleanup`) levanta a recusa só nessa transação e **só para entradas com mais de um ano**: quem consiga correr SQL com o papel da aplicação pode ligar a bandeira, mas não apaga o que aconteceu recentemente. Quem for dono da base de dados pode apagar o gatilho ou a tabela: o registo protege de erros e de código que só chega aos dados pelo papel da aplicação, não de quem administra a base de dados.
+- **Quem fez.** Uma entrada é de uma conta (`user:<id>`) ou de um comando (`cli:<utilizador do servidor>`); uma restrição na tabela impede misturar. Num comando, o utilizador do servidor é partilhado, por isso **não diz qual das pessoas** o correu: os comandos que mudem acessos ou dinheiro devem receber o nome de quem os corre.
+- **Contas com histórico não se apagam** (`ON DELETE RESTRICT`): apagar uma conta com entradas falha em vez de reescrever o registo.
+- **Nos testes**, a limpeza da base (`db_session`) usa a mesma porta da purga; os testes do gatilho instalam o SQL da própria migration.
 
 ## Acrescentar uma rota
 
-Regista-a no `router` de `app/domains/admin/router.py`; a dependência já está lá e não se repete nas rotas. O teste `tests/test_admin_access.py` percorre todas as rotas `/api/admin` do esquema OpenAPI e exige `401` para anónimos e `403` para um utilizador normal, por isso uma rota com o prefixo `/api/admin` que fique sem a verificação falha o CI.
+Regista-a no `router` de `app/domains/admin/router.py` (um `AdminRouter`) e declara **sempre** a permissão: `staff: StaffSession = Depends(require(Permission.X))`, ou `require_any_staff` se bastar ter um departamento. A dependência do router por si só não conta: **sem uma declarada na própria rota o servidor não arranca**. Se a rota escreve dados, declara também a ação do registo (`openapi_extra=audited(AuditAction.X)`); um `POST` que só lê usa `read_only_post()`. O teste `tests/test_admin_access.py` percorre as rotas reais de `/api/admin` e exige `401` para anónimos, `403` para uma conta sem departamento e o resultado certo de cada departamento (comparado com uma cópia independente da tabela, em `tests/test_admin_permissions.py`).
+
+Uma permissão nova: acrescenta-a a `Permission`, diz que departamentos a têm em `permissions.py`, e atualiza a tabela de `painel-admin-permissoes.md` e a cópia do teste.

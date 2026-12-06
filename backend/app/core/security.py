@@ -61,8 +61,16 @@ def verify_password(password: str, password_hash: str) -> bool:
 
 
 def create_access_token(
-    user_id: int, token_version: int, expires_delta: timedelta | None = None
+    user_id: int,
+    token_version: int,
+    expires_delta: timedelta | None = None,
+    *,
+    admin: bool = False,
 ) -> str:
+    """``admin`` marks a token issued by the admin entry (``POST /admin/session``):
+    password typed again, department checked. The admin area refuses any token
+    without it. It grants nothing by itself: the departments are read from the
+    database on every request."""
     issued_at = datetime.now(UTC)
 
     if expires_delta:
@@ -80,6 +88,8 @@ def create_access_token(
         "iat": issued_at,
         "exp": expire,
     }
+    if admin:
+        payload["adm"] = True
 
     return jwt.encode(
         payload,

@@ -1,0 +1,1151 @@
+/*
+ * O desenho do painel de administração (o do artifact «Painel de Administração ENEI»): barra de topo,
+ * faixa de título com brilho ciano, barra lateral de 340 px, painéis de contorno fino, etiquetas em
+ * maiúsculas e Poppins a negrito com espaçamento apertado.
+ *
+ * Tudo vive debaixo de `.adm`: nenhuma regra chega ao resto do site. Os diálogos saem para o fim da
+ * página (portal), por isso levam a sua própria `.adm` à volta.
+ * Só se definem nomes de componente (card, btn, badge, note…) e de estrutura com o prefixo `adm-`;
+ * nunca nomes de utilidades do Tailwind (grid, row, muted…), para não as desfazer.
+ */
+
+.adm {
+  color-scheme: dark;
+  --adm-bg: #050d21;
+  --adm-bg-deep: #030710;
+  --adm-surface: #081126;
+  --adm-panel: #0a172f;
+  --adm-panel-strong: #0d1a34;
+  --adm-text: #fff;
+  --adm-muted: #b1bccd;
+  --adm-subtle: #8796a9;
+  --adm-gelo: #d7e3f4;
+  --adm-line: rgba(215, 227, 244, 0.1);
+  --adm-line-strong: rgba(215, 227, 244, 0.22);
+  --adm-accent: #1ab2ff;
+  --adm-accent-strong: #23caff;
+  --adm-on-accent: #02101c;
+  --adm-ok: #22c55e;
+  --adm-warn: #e5bf78;
+  --adm-bad: #ee9185;
+  --adm-nav: 76px;
+
+  color: var(--adm-text);
+  font: 400 14px/1.55 Poppins, system-ui, sans-serif;
+}
+
+.adm .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.adm *,
+.adm *::before,
+.adm *::after {
+  box-sizing: border-box;
+}
+
+:where(.adm) :where(h1, h2, h3, h4) {
+  margin: 0;
+  font-family: Poppins, system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.adm a {
+  color: var(--adm-accent-strong);
+}
+
+.adm :focus-visible,
+.adm:focus-visible {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: 2px;
+}
+
+/* ---------- Página (casca) ---------- */
+
+.adm-page {
+  min-height: 100vh;
+  background: var(--adm-bg);
+}
+
+.adm-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  height: var(--adm-nav);
+  border-bottom: 1px solid rgba(26, 178, 255, 0.15);
+  background: rgba(3, 7, 16, 0.82);
+  backdrop-filter: blur(20px) saturate(1.35);
+}
+
+.adm-navbar-in {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  width: min(calc(100% - 40px), 1180px);
+  height: 100%;
+  margin: 0 auto;
+}
+
+.adm .adm-logo {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  color: #fff;
+  font: 800 23px/1 Poppins, system-ui, sans-serif;
+  letter-spacing: -0.03em;
+  text-decoration: none;
+}
+
+.adm-logo img {
+  width: 36px;
+  height: 46px;
+  object-fit: contain;
+}
+
+.adm-logo small {
+  color: var(--adm-accent-strong);
+  font: 700 10px/1 Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.adm-chip-user {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 16px 4px 6px;
+  border: 1px solid rgba(26, 178, 255, 0.45);
+  border-radius: 2px;
+  background: rgba(26, 178, 255, 0.1);
+}
+
+.adm-chip-user .adm-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(26, 178, 255, 0.5);
+  background: rgba(26, 178, 255, 0.2);
+  color: var(--adm-accent-strong);
+  font: 800 11px Montserrat, system-ui, sans-serif;
+}
+
+/* O botão do menu da conta (só no telemóvel): o avatar e uma seta, centrados no quadrado. */
+.adm-chip-button {
+  display: none;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  gap: 8px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+
+.adm-chip-button:hover {
+  border-color: var(--adm-accent);
+  background: rgba(26, 178, 255, 0.18);
+}
+
+.adm-caret {
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--adm-accent-strong);
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+}
+
+.adm-chip-button[aria-expanded='true'] .adm-caret {
+  transform: rotate(180deg);
+}
+
+/* O menu da conta: o mesmo desenho do menu do site no telemóvel (painel de largura toda por baixo da barra). */
+.adm-acct-scrim {
+  position: fixed;
+  inset: var(--adm-nav) 0 0;
+  z-index: 98;
+  background: rgba(2, 6, 15, 0.55);
+}
+
+.adm-acct-menu {
+  position: fixed;
+  top: var(--adm-nav);
+  right: 0;
+  left: 0;
+  z-index: 99;
+  max-height: calc(100vh - var(--adm-nav));
+  overflow-y: auto;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(5, 13, 33, 0.97);
+  backdrop-filter: blur(20px);
+}
+
+.adm-acct-in {
+  width: min(calc(100% - 28px), 1180px);
+  margin: 0 auto;
+  padding: 6px 0 12px;
+}
+
+.adm .adm-acct-who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.adm-acct-who strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.adm-acct-who small {
+  color: var(--adm-accent-strong);
+  font: 700 10px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm .adm-acct-in a,
+.adm .adm-acct-in button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 4px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: none;
+  color: var(--adm-muted);
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.adm .adm-acct-in a:hover,
+.adm .adm-acct-in button:hover {
+  color: #fff;
+}
+
+.adm .adm-acct-in button:last-child {
+  border-bottom: 0;
+}
+
+.adm-chip-user strong {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.adm-chip-user small {
+  color: var(--adm-accent-strong);
+  font: 700 9px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm-frame {
+  position: relative;
+  isolation: isolate;
+  min-height: calc(100vh - var(--adm-nav));
+  background: var(--adm-bg);
+}
+
+/* O padrão de azulejo do site, muito ténue, por trás de tudo (o mesmo ficheiro de `.azulejo-bg`). */
+.adm-frame::before,
+.adm-solo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('../assets/azulejo-pattern-transparent.webp') repeat;
+  background-size: 144px 144px;
+  opacity: 0.05;
+  pointer-events: none;
+}
+
+.adm-wrap {
+  width: min(calc(100% - 40px), 1180px);
+  margin: 0 auto;
+}
+
+.adm-hero {
+  border-bottom: 1px solid var(--adm-line);
+  background: radial-gradient(circle at 78% 12%, rgba(26, 178, 255, 0.2), transparent 36%);
+  padding: clamp(40px, 6vw, 76px) 0 clamp(32px, 4.5vw, 48px);
+}
+
+.adm-hero:has(.adm-wrap:empty) {
+  display: none;
+}
+
+.adm-eyebrow {
+  margin: 0 0 10px;
+  color: var(--adm-accent-strong);
+  font: 700 11px Poppins, system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.adm .adm-hero h1,
+.adm .adm-hero-inline h1 {
+  font: 700 clamp(32px, 5vw, 56px) / 1.06 Poppins, system-ui, sans-serif;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.adm-lead {
+  max-width: 680px;
+  margin: 14px 0 0;
+  color: var(--adm-muted);
+  font-size: clamp(15px, 1.8vw, 18px);
+}
+
+.adm-layout {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 24px;
+  padding: clamp(36px, 5vw, 64px) 0;
+}
+
+.adm-sidebar {
+  position: sticky;
+  top: calc(var(--adm-nav) + 24px);
+  align-self: start;
+  max-height: calc(100vh - var(--adm-nav) - 48px);
+  overflow: auto;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-panel);
+}
+
+.adm-s-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm-s-av {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: 1px solid rgba(26, 178, 255, 0.5);
+  background: rgba(26, 178, 255, 0.1);
+  color: var(--adm-accent);
+  font: 700 15px Poppins, system-ui, sans-serif;
+}
+
+.adm-s-head strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.adm-s-head p {
+  margin: 0;
+  color: var(--adm-muted);
+  font-size: 12px;
+}
+
+.adm-s-head div > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  color: var(--adm-gelo);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.adm-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #10b981;
+}
+
+.adm-s-nav {
+  padding: 4px 0;
+}
+
+.adm .adm-s-nav a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 20px;
+  border-left: 3px solid transparent;
+  color: var(--adm-muted);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: background 0.15s;
+}
+
+.adm .adm-s-nav a:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.adm .adm-s-nav a[aria-current='page'] {
+  border-left-color: var(--adm-accent);
+  background: rgba(26, 178, 255, 0.07);
+  color: #fff;
+}
+
+.adm-s-foot {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-s-foot a,
+.adm .adm-s-foot button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 9px 20px;
+  border: 0;
+  border-left: 3px solid transparent;
+  background: none;
+  color: var(--adm-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+
+.adm .adm-s-foot a:hover,
+.adm .adm-s-foot button:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.adm-content {
+  display: grid;
+  gap: 18px;
+  align-content: start;
+  min-width: 0;
+}
+
+/* Cartão sozinho */
+.adm .adm-card-title {
+  font: 800 26px / 1.1 Poppins, system-ui, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.adm .adm-card-text {
+  margin: 12px 0;
+  color: var(--adm-muted);
+  font-size: 14px;
+}
+
+.adm .adm-link {
+  color: var(--adm-accent-strong);
+  font-size: 14px;
+  text-decoration: underline;
+}
+
+.adm .adm-link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.adm .adm-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0 0;
+}
+
+.adm .adm-hero-inline {
+  padding: 24px 0 8px;
+}
+
+.adm-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 22px 0;
+  border-top: 1px solid var(--adm-line);
+  color: var(--adm-subtle);
+  font-size: 12px;
+}
+
+/* Páginas sozinhas (entrada, «A redirecionar», «Sem permissão»): um cartão ao centro, com o mesmo padrão. */
+.adm-solo {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 32px 16px;
+  background: radial-gradient(circle at 78% 12%, rgba(26, 178, 255, 0.2), transparent 36%), var(--adm-bg);
+}
+
+.adm-solo > .adm {
+  width: min(520px, 100%);
+}
+
+.adm-solo .card {
+  width: 100%;
+  max-width: 460px;
+}
+
+/* ---------- Componentes ---------- */
+
+.adm .card {
+  padding: clamp(18px, 2.4vw, 28px);
+  border: 1px solid var(--adm-line);
+  background: var(--adm-panel);
+}
+
+.adm .card h2 {
+  margin-bottom: 16px;
+  font: 700 clamp(20px, 2.4vw, 28px) / 1.1 Poppins, system-ui, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.adm .card h2 small {
+  display: block;
+  margin: 6px 0 0;
+  color: var(--adm-subtle);
+  font: 400 13px Poppins, system-ui, sans-serif;
+  letter-spacing: 0;
+}
+
+.adm .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 20px;
+  border: 1px solid rgba(215, 227, 244, 0.24);
+  border-radius: 2px;
+  background: rgba(215, 227, 244, 0.04);
+  color: #fff;
+  cursor: pointer;
+  font: 700 12px Poppins, system-ui, sans-serif;
+  letter-spacing: 0.05em;
+  text-decoration: none;
+  text-transform: uppercase;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+  white-space: nowrap;
+}
+
+.adm .btn:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.adm .btn.primary {
+  border-color: var(--adm-accent);
+  background: var(--adm-accent);
+  color: var(--adm-on-accent);
+}
+
+.adm .btn.primary:hover {
+  background: var(--adm-accent-strong);
+}
+
+.adm .btn.danger {
+  border-color: rgba(238, 145, 133, 0.5);
+  background: rgba(238, 145, 133, 0.06);
+  color: var(--adm-bad);
+}
+
+.adm .btn.sm {
+  min-height: 30px;
+  padding: 0 14px;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+}
+
+.adm .btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.adm .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--adm-line-strong);
+  color: var(--adm-muted);
+  font: 700 10px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.adm .badge::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.adm .b-ok {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.08);
+  color: #10b981;
+}
+
+.adm .b-warn {
+  border-color: rgba(229, 191, 120, 0.4);
+  background: rgba(229, 191, 120, 0.08);
+  color: var(--adm-warn);
+}
+
+.adm .b-bad {
+  border-color: rgba(238, 145, 133, 0.4);
+  background: rgba(238, 145, 133, 0.08);
+  color: var(--adm-bad);
+}
+
+.adm .b-info {
+  border-color: rgba(35, 202, 255, 0.4);
+  background: rgba(35, 202, 255, 0.08);
+  color: var(--adm-accent-strong);
+}
+
+/* Campos de formulário */
+.adm .field {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  min-width: 0;
+}
+
+.adm .field > span:first-child {
+  color: var(--adm-gelo);
+  font: 600 12px Poppins, system-ui, sans-serif;
+}
+
+.adm .field small {
+  color: var(--adm-subtle);
+}
+
+.adm .input {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 2px;
+  background: var(--adm-bg);
+  color: #fff;
+}
+
+.adm textarea.input {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  resize: vertical;
+}
+
+.adm .input[aria-invalid='true'] {
+  border-color: var(--adm-bad);
+}
+
+/* A caixa de pesquisa do artifact: fundo mais escuro, lupa à esquerda, 42 px de altura. */
+.adm .input[type='search'] {
+  height: 42px;
+  padding-left: 42px;
+  background: var(--adm-bg-deep)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238796a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat 14px center / 16px 16px;
+  font-size: 13px;
+}
+
+.adm .label {
+  color: var(--adm-gelo);
+  font: 600 12px Poppins, system-ui, sans-serif;
+}
+
+.adm .adm-name {
+  display: block;
+  color: #fff;
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.adm .adm-sub {
+  display: block;
+  color: var(--adm-muted);
+  font-size: 12px;
+  overflow-wrap: break-word;
+}
+
+.adm .adm-h2 {
+  font: 700 clamp(18px, 2vw, 22px) / 1.15 Poppins, system-ui, sans-serif;
+  letter-spacing: -0.04em;
+}
+
+.adm .hint {
+  color: var(--adm-subtle);
+  font-size: 12px;
+}
+
+.adm .error-text {
+  color: var(--adm-bad);
+  font-size: 13px;
+}
+
+.adm .tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.adm .tools .field {
+  flex: 1 1 220px;
+}
+
+/* Avisos */
+.adm .note {
+  margin: 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--adm-warn);
+  background: rgba(229, 191, 120, 0.06);
+  color: var(--adm-muted);
+  font-size: 13px;
+}
+
+.adm .note.ok {
+  border-color: var(--adm-ok);
+  background: rgba(34, 197, 94, 0.06);
+}
+
+.adm .note.bad {
+  border-color: var(--adm-bad);
+  background: rgba(238, 145, 133, 0.06);
+}
+
+.adm .note strong {
+  color: #fff;
+}
+
+.adm .empty {
+  margin: 0;
+  padding: 26px;
+  border: 1px dashed var(--adm-line-strong);
+  color: var(--adm-subtle);
+  text-align: center;
+}
+
+/* Estado de um pedido: a carregar / falhou */
+.adm .adm-status-error {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  padding: 18px 20px;
+  border: 1px solid rgba(238, 145, 133, 0.4);
+  border-left-width: 3px;
+  background: rgba(238, 145, 133, 0.06);
+  color: var(--adm-muted);
+}
+
+.adm .adm-status-error h1,
+.adm .adm-status-error h2 {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.adm .adm-status-error p {
+  margin: 0;
+}
+
+.adm .adm-loading {
+  padding: 20px;
+  color: var(--adm-muted);
+}
+
+/* Tabela */
+.adm .tablewrap {
+  border: 1px solid var(--adm-line);
+  background: var(--adm-panel);
+}
+
+.adm .tablewrap table {
+  display: block;
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.adm .tablewrap thead {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.adm .tablewrap tbody,
+.adm .tablewrap tr,
+.adm .tablewrap td,
+.adm .tablewrap th {
+  display: block;
+}
+
+.adm .tablewrap tr {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .tablewrap tr:last-child {
+  border-bottom: 0;
+}
+
+.adm .tablewrap th,
+.adm .tablewrap td {
+  padding: 6px 14px;
+  vertical-align: middle;
+}
+
+.adm .tablewrap th[scope='row'] {
+  font-weight: 400;
+}
+
+.adm .tablewrap td::before {
+  content: attr(data-label);
+  display: block;
+  margin-bottom: 2px;
+  color: var(--adm-subtle);
+  font: 600 10px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Telemóvel, lista compacta (o registo): a data em cima e, por baixo, «Quem» e «O que foi feito» com o
+   nome ao lado do valor, em vez de um nome por cima de cada valor. */
+@media (max-width: 767px) {
+  .adm .tablewrap.compact tr {
+    padding: 8px 0;
+  }
+
+  .adm .tablewrap.compact th,
+  .adm .tablewrap.compact td {
+    padding: 3px 12px;
+  }
+
+  .adm .tablewrap.compact th[scope='row'] {
+    color: var(--adm-gelo);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .adm .tablewrap.compact td {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: start;
+  }
+
+  .adm .tablewrap.compact td::before {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    padding-top: 3px;
+    letter-spacing: 0.06em;
+  }
+
+  .adm .tablewrap.compact td > * {
+    grid-column: 2;
+  }
+}
+
+/* Acessos no telemóvel: quem tem um só acesso tem o «Tirar acesso» (ou, na linha de quem está dentro, o aviso) no canto superior direito da linha,
+   à altura do nome (o cabeçalho da linha deixa-lhe o espaço). */
+@media (max-width: 767px) {
+  .adm .tablewrap tr {
+    position: relative;
+  }
+
+  .adm .tablewrap .adm-corner > button,
+  .adm .tablewrap .adm-corner > .adm-corner-note {
+    position: absolute;
+    top: 16px;
+    right: 14px;
+  }
+
+  .adm .tablewrap .adm-corner > .adm-corner-note {
+    width: 118px;
+    margin: 0;
+    line-height: 1.3;
+    text-align: right;
+  }
+
+  .adm .tablewrap tr:has(.adm-corner) th[scope='row'] {
+    padding-right: 138px;
+  }
+}
+
+@media (min-width: 768px) {
+  .adm .tablewrap {
+    overflow-x: auto;
+  }
+
+  .adm .tablewrap table {
+    display: table;
+  }
+
+  .adm .tablewrap thead {
+    position: static;
+    display: table-header-group;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+
+  .adm .tablewrap tbody {
+    display: table-row-group;
+  }
+
+  .adm .tablewrap tr {
+    display: table-row;
+    padding: 0;
+  }
+
+  .adm .tablewrap th,
+  .adm .tablewrap td {
+    display: table-cell;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--adm-line);
+  }
+
+  .adm .tablewrap tr:last-child td,
+  .adm .tablewrap tr:last-child th {
+    border-bottom: 0;
+  }
+
+  .adm .tablewrap td::before {
+    display: none;
+  }
+
+  .adm .tablewrap thead th {
+    padding: 11px 14px;
+    color: var(--adm-subtle);
+    font: 600 10px Montserrat, system-ui, sans-serif;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+}
+
+/* Diálogo */
+.adm-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  padding: 16px;
+  background: rgba(3, 7, 16, 0.66);
+}
+
+.adm .modal {
+  width: min(500px, 100%);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border: 1px solid var(--adm-line-strong);
+  background: var(--adm-panel);
+}
+
+.adm .modal-head {
+  padding: 20px 22px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .modal-head h2 {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.adm .modal-body {
+  padding: 18px 22px;
+}
+
+.adm .modal-desc {
+  margin-bottom: 12px;
+  color: var(--adm-muted);
+}
+
+.adm .modal-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--adm-line);
+}
+
+/* Início: as áreas a que a pessoa tem acesso */
+.adm .adm-areas {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Cartões da mesma altura: o botão (ou «Em breve») fica sempre no canto inferior esquerdo. */
+.adm .adm-areas .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm .adm-areas .card > :last-child {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
+.adm .adm-areas .card h2 {
+  margin-bottom: 6px;
+  font-size: 20px;
+}
+
+.adm .adm-area-text {
+  margin: 0 0 16px;
+  color: var(--adm-muted);
+  font-size: 13px;
+}
+
+/* Subtítulo pequeno dentro de um cartão (resultados da pesquisa) */
+.adm .adm-h3 {
+  margin-bottom: 8px;
+  color: var(--adm-gelo);
+  font: 600 13px Poppins, system-ui, sans-serif;
+}
+
+/* Listas de resultados (cartões pequenos dentro de um cartão) */
+.adm .adm-item {
+  padding: 14px;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+}
+
+.adm .adm-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ---------- Ecrãs estreitos ---------- */
+
+@media (max-width: 900px) {
+  .adm-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    padding: 24px 0 36px;
+  }
+
+  .adm-sidebar {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  .adm-s-nav {
+    display: flex;
+    overflow-x: auto;
+    padding: 0;
+    border-bottom: 1px solid var(--adm-line);
+  }
+
+  .adm .adm-s-nav a {
+    flex: none;
+    padding: 12px 16px;
+    border-bottom: 2px solid transparent;
+    border-left: 0;
+    white-space: nowrap;
+  }
+
+  .adm .adm-s-nav a[aria-current='page'] {
+    border-bottom-color: var(--adm-accent);
+    border-left-color: transparent;
+  }
+
+  /* No telemóvel o menu lateral deixa de ter «Voltar ao site» e «Sair»: vivem no menu da conta. */
+  .adm-s-foot {
+    display: none;
+  }
+
+  .adm-chip-static {
+    display: none;
+  }
+
+  .adm-chip-button {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 520px) {
+  .adm-navbar-in,
+  .adm-wrap {
+    width: calc(100% - 28px);
+  }
+
+  /* Menos margem por dentro dos cartões: nos 360 px o texto ficava a 45 px do bordo do ecrã. */
+  .adm .card {
+    padding: 16px 14px;
+  }
+
+  .adm .modal-head,
+  .adm .modal-body,
+  .adm .modal-foot {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+}
+
+/* Quem pede «reduzir movimento» não vê transições nem animações no painel. */
+@media (prefers-reduced-motion: reduce) {
+  .adm,
+  .adm *,
+  .adm *::before,
+  .adm *::after {
+    transition: none !important;
+    animation: none !important;
+    scroll-behavior: auto !important;
+  }
+}

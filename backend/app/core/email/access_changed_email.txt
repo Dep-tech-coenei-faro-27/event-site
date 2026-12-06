@@ -1,0 +1,10 @@
+ENEI 2027 — ACESSO AO PAINEL ALTERADO
+
+Olá [FIRST_NAME].
+
+[CHANGE_SUMMARY]
+
+A alteração foi feita por [ACTOR_NAME]. Se não reconheces esta alteração, fala já com o Presidente ou com o Tech:
+[HELP_URL]
+
+— ENEI 2027 · Faro, Algarve · 1–4 abril 2027
