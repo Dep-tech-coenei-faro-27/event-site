@@ -48,7 +48,7 @@ export const AREAS: readonly AdminArea[] = [
     label: 'Estudantes',
     description: 'Rever os comprovativos de matrícula.',
     anyOf: ['students.review'],
-    path: null,
+    path: '/admin/estudantes',
   },
   {
     id: 'logistics',
