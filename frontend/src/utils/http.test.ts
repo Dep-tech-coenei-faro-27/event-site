@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ApiError, NetworkError, http, setUnauthorizedHandler } from './http';
+import { ApiError, NetworkError, http, setAdminUnauthorizedHandler, setUnauthorizedHandler } from './http';
 
 function reply(status: number, body: unknown, headers: Record<string, string> = {}) {
   return Promise.resolve(
@@ -21,6 +21,7 @@ describe('http', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     setUnauthorizedHandler(() => {});
+    setAdminUnauthorizedHandler(null);
   });
 
   it('um 401 de sessão terminada chama o handler', async () => {
@@ -59,5 +60,59 @@ describe('http', () => {
     expect(error).toBeInstanceOf(ApiError);
     expect((error as ApiError).status).toBe(429);
     expect((error as ApiError).retryAfter).toBe('42');
+  });
+  describe('painel de administração', () => {
+    it('lê a mensagem de um erro com a forma {code, message}', async () => {
+      vi.stubGlobal('fetch', () => reply(403, { detail: { code: 'own_access', message: 'Nobody changes their own access.' } }));
+
+      const error = (await http('/admin/access').catch((e: unknown) => e)) as ApiError;
+
+      expect(error.message).toBe('Nobody changes their own access.');
+      expect(error.detail).toEqual({ code: 'own_access', message: 'Nobody changes their own access.' });
+    });
+
+    it.each(['admin_login_required', 'admin_session_expired'])(
+      'o 401 %s não é «sessão terminada»: nenhum tratador corre (o painel trata)',
+      async (code) => {
+        const adminHandler = vi.fn();
+        setAdminUnauthorizedHandler(adminHandler);
+        vi.stubGlobal('fetch', () => reply(401, { detail: { code, message: 'x' } }));
+
+        await expect(http('/admin/me')).rejects.toBeInstanceOf(ApiError);
+
+        expect(onUnauthorized).not.toHaveBeenCalled();
+        expect(adminHandler).not.toHaveBeenCalled();
+      },
+    );
+
+    it('o 401 de /admin/session (a entrada) não é «sessão terminada»', async () => {
+      const adminHandler = vi.fn();
+      setAdminUnauthorizedHandler(adminHandler);
+      vi.stubGlobal('fetch', () => reply(401, { detail: 'Invalid or expired token' }));
+
+      await expect(http('/admin/session')).rejects.toBeInstanceOf(ApiError);
+
+      expect(onUnauthorized).not.toHaveBeenCalled();
+      expect(adminHandler).not.toHaveBeenCalled();
+    });
+
+    it('um 401 genérico dentro do painel chama o tratador do painel e não o do site', async () => {
+      const adminHandler = vi.fn();
+      setAdminUnauthorizedHandler(adminHandler);
+      vi.stubGlobal('fetch', () => reply(401, { detail: 'Invalid or expired token' }));
+
+      await expect(http('/admin/audit')).rejects.toBeInstanceOf(ApiError);
+
+      expect(adminHandler).toHaveBeenCalledTimes(1);
+      expect(onUnauthorized).not.toHaveBeenCalled();
+    });
+
+    it('sem tratador do painel, o 401 genérico volta ao tratador do site', async () => {
+      vi.stubGlobal('fetch', () => reply(401, { detail: 'Invalid or expired token' }));
+
+      await expect(http('/users/me')).rejects.toBeInstanceOf(ApiError);
+
+      expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    });
   });
 });

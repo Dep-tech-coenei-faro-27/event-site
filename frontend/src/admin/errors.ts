@@ -1,0 +1,68 @@
+// Os códigos de erro do painel (`detail.code` do backend) e as frases em português que lhes
+// correspondem, num só ficheiro. Nenhum ecrã mostra «403», nomes de campos nem texto do servidor.
+
+export const CODE = {
+  LOGIN_REQUIRED: 'admin_login_required',
+  SESSION_EXPIRED: 'admin_session_expired',
+  REAUTH_REQUIRED: 'reauth_required',
+  PASSWORD_INCORRECT: 'password_incorrect',
+  ADMIN_REQUIRED: 'admin_required',
+  PERMISSION_LOST: 'permission_lost',
+} as const;
+
+/** 401: a sessão do painel não existe ou terminou (a do site pode continuar). */
+export const SESSION_ENDED_CODES: ReadonlySet<string> = new Set([CODE.LOGIN_REQUIRED, CODE.SESSION_EXPIRED]);
+
+/**
+ * Os 403 em que o que a pessoa pode fazer pode ter mudado (acesso retirado, departamento novo):
+ * o painel volta a ler `/admin/me`. Os 403 de palavra-passe errada ou de confirmação não contam.
+ */
+export const PERMISSIONS_MAY_HAVE_CHANGED: ReadonlySet<string | null> = new Set([
+  null,
+  CODE.ADMIN_REQUIRED,
+  CODE.PERMISSION_LOST,
+]);
+
+/**
+ * O 403 de «esta conta não tem nenhum departamento» vem do backend como texto solto, sem código.
+ * Está aqui uma só vez; proposta para depois: o backend devolver um código estável.
+ */
+export const NO_DEPARTMENT_MESSAGE = 'Administrator access is required.';
+
+const MESSAGES: Record<string, string> = {
+  [CODE.LOGIN_REQUIRED]: 'Entra no painel com a tua palavra-passe.',
+  [CODE.SESSION_EXPIRED]: 'A sessão do painel terminou. Entra outra vez.',
+  [CODE.REAUTH_REQUIRED]: 'Confirma a tua palavra-passe para continuar.',
+  [CODE.PASSWORD_INCORRECT]: 'Palavra-passe errada.',
+  [CODE.ADMIN_REQUIRED]: 'Esta conta não tem acesso ao painel.',
+  [CODE.PERMISSION_LOST]: 'O teu acesso foi retirado entretanto. Não foi alterado nada.',
+  own_access: 'Ninguém altera o próprio acesso.',
+  user_not_found: 'Não encontrámos essa conta.',
+  user_not_eligible: 'Só uma conta ativa e com o email verificado pode receber acesso.',
+  already_has_access: 'Essa pessoa já tem este acesso.',
+  access_not_found: 'Não encontrámos esse acesso.',
+  already_revoked: 'Esse acesso já foi retirado.',
+  reason_invalid: 'Escreve um motivo curto, sem emails, telefones nem NIF.',
+  last_full_access: 'O painel não pode ficar sem uma pessoa com acesso total.',
+  query_too_short: 'Escreve pelo menos 3 letras.',
+  query_invalid: 'Escreve pelo menos uma letra ou um número, e no máximo 8 termos.',
+  search_too_slow: 'A pesquisa demorou demasiado. Tenta com menos palavras ou com uma data.',
+  query_field_unknown: 'Esse campo não existe. Usa data=, hora=, quem=, para=, acao= ou detalhe=.',
+  invalid_value: 'Esse valor não é válido.',
+  unknown_setting: 'Essa definição não existe.',
+  // Só aparecem por engano de configuração: a equipa Tech tem de ser avisada.
+  origin_not_allowed: 'O painel não está bem configurado neste endereço. Avisa a equipa Tech.',
+  admin_header_missing: 'O painel não está bem configurado neste endereço. Avisa a equipa Tech.',
+};
+
+export const GENERIC_ERROR = 'Não foi possível concluir. Tenta novamente.';
+export const FORBIDDEN_ERROR = 'Não tens permissão para fazer isto.';
+export const TOO_MANY_REQUESTS = 'Demasiados pedidos. Espera um pouco e tenta novamente.';
+
+/** A frase para um erro do painel, a partir do código (e, sem código, do estado HTTP). */
+export function messageFor(code: string | null, status: number): string {
+  if (code && MESSAGES[code]) return MESSAGES[code];
+  if (status === 429) return TOO_MANY_REQUESTS;
+  if (status === 403) return FORBIDDEN_ERROR;
+  return GENERIC_ERROR;
+}

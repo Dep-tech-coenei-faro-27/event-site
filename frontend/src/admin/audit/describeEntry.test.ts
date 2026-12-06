@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest';
+import { parseAuditEntry, parseAuditFilterOptions, parseAuditPage, type AuditEntry } from './auditApi';
+import { describeEntry } from './describeEntry';
+import { InvalidResponseError } from '../parse';
+
+const entry = (over: Partial<AuditEntry> = {}): AuditEntry => ({
+  id: 1,
+  at: new Date('2026-12-05T10:00:00Z'),
+  actorUserId: 7,
+  actorName: 'Rita Chefe',
+  actorLabel: 'user:7',
+  action: 'access.grant',
+  targetType: 'user',
+  targetId: '20',
+  targetName: 'Maria Silva',
+  detail: {},
+  ...over,
+});
+
+describe('describeEntry: cada ação numa frase', () => {
+  it('dar um acesso', () => {
+    const text = describeEntry(entry({ detail: { department: 'mesa', access_id: 4 } }));
+    expect(text).toEqual({ who: 'Rita Chefe', whoHint: null, what: 'Deu o departamento Mesa do evento a Maria Silva', note: null });
+  });
+
+  it('tirar um acesso traz o motivo à parte', () => {
+    const text = describeEntry(entry({ action: 'access.revoke', detail: { department: 'tech', reason: 'Saiu da equipa' } }));
+    expect(text.what).toBe('Tirou o departamento Tech a Maria Silva');
+    expect(text.note).toBe('Motivo: Saiu da equipa');
+  });
+
+  it('um departamento desconhecido aparece com o código', () => {
+    expect(describeEntry(entry({ detail: { department: 'novo' } })).what).toBe('Deu o departamento novo a Maria Silva');
+  });
+
+  it('sem nome da pessoa visada usa o número da conta, nunca «null»', () => {
+    const text = describeEntry(entry({ targetName: null, detail: { department: 'mesa' } }));
+    expect(text.what).toBe('Deu o departamento Mesa do evento a «conta n.º 20»');
+    expect(describeEntry(entry({ targetName: null, targetId: null })).what).toBe('Deu acesso a «conta desconhecida»');
+  });
+
+  it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
+    const set = (old: unknown, value: unknown) =>
+      describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;
+    expect(set(false, true)).toBe('Mudou a definição «sales_open» de não para sim');
+    expect(set(100, 150)).toBe('Mudou a definição «sales_open» de 100 para 150');
+    expect(set(null, '2026-11-01T00:00:00Z')).toMatch(/^Mudou a definição «sales_open» de nada para 01\/11\/2026, 00:00$/);
+    expect(set({ a: 1 }, ['x'])).toBe('Mudou a definição «sales_open» de (valor) para (valor)');
+    const reset = describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'x', detail: { key: 'x', old: 5, new: 3, reset: true } }));
+    expect(reset.what).toBe('Repôs a definição «x» ao valor por omissão (era 5)');
+  });
+
+  it('um texto comprido de uma definição corta-se', () => {
+    const long = 'a'.repeat(200);
+    const what = describeEntry(entry({ action: 'settings.update', detail: { key: 'k', old: long, new: 1 } })).what;
+    expect(what.length).toBeLessThan(160);
+    expect(what).toContain('…');
+  });
+
+  it('entradas e falhas de entrada', () => {
+    expect(describeEntry(entry({ action: 'session.login' })).what).toBe('Entrou no painel');
+    expect(describeEntry(entry({ action: 'session.login_failed' })).what).toBe('Errou a palavra-passe ao entrar no painel');
+    expect(describeEntry(entry({ action: 'session.login_denied' })).what).toBe('Tentou entrar no painel sem ter acesso');
+    expect(describeEntry(entry({ action: 'session.reauth_failed' })).what).toBe('Errou a palavra-passe ao confirmar uma ação');
+  });
+
+  it('abrir dados sensíveis diz o campo (nunca o valor) e de quem', () => {
+    expect(describeEntry(entry({ action: 'data.sensitive_read', detail: { fields: ['nif'] } })).what).toBe('Abriu dados sensíveis (NIF) de Maria Silva');
+    expect(describeEntry(entry({ action: 'data.sensitive_read', targetType: 'order', detail: { fields: ['coisa'] } })).what).toBe('Abriu dados sensíveis (coisa)');
+    expect(describeEntry(entry({ action: 'data.sensitive_read', detail: {} })).what).toBe('Abriu dados sensíveis de Maria Silva');
+  });
+
+  it('uma ação de uma fase futura aparece pelo nome técnico e sem despejar o detalhe', () => {
+    const text = describeEntry(entry({ action: 'tickets.refund', detail: { order: 12, secret: 'x' } }));
+    expect(text.what).toBe('Ação «tickets.refund»');
+    expect(JSON.stringify(text)).not.toContain('secret');
+  });
+});
+
+describe('describeEntry: quem fez', () => {
+  it('uma pessoa: o nome', () => {
+    expect(describeEntry(entry()).who).toBe('Rita Chefe');
+  });
+
+  it('um comando da VPS não tem nome de pessoa: «Comando da VPS», com o operador se existir', () => {
+    const cli = { actorUserId: null, actorName: null, actorLabel: 'cli:ubuntu' };
+    expect(describeEntry(entry({ ...cli, detail: { department: 'tech', operator: 'diogo' } }))).toMatchObject({ who: 'Comando da VPS', whoHint: 'Por diogo' });
+    expect(describeEntry(entry({ ...cli, detail: { department: 'tech' } }))).toMatchObject({ who: 'Comando da VPS', whoHint: 'Sem nome de pessoa' });
+    expect(JSON.stringify(describeEntry(entry(cli)))).not.toContain('ubuntu');
+  });
+
+  it('uma conta sem nome aparece pelo número; sem nada, «Desconhecido»', () => {
+    expect(describeEntry(entry({ actorName: null })).who).toBe('Conta n.º 7');
+    expect(describeEntry(entry({ actorUserId: null, actorName: null, actorLabel: '???' })).who).toBe('Desconhecido');
+  });
+});
+
+describe('parseAuditFilterOptions', () => {
+  it('lê as ações e as pessoas (só id e nome)', () => {
+    expect(parseAuditFilterOptions({ actions: ['access.grant'], actors: [{ id: 7, name: 'Rita' }] })).toEqual({
+      actions: ['access.grant'],
+      actors: [{ id: 7, name: 'Rita' }],
+    });
+    expect(parseAuditFilterOptions({ actions: [], actors: [] })).toEqual({ actions: [], actors: [] });
+  });
+
+  it.each([
+    ['sem objeto', null],
+    ['ações que não são lista', { actions: 'x', actors: [] }],
+    ['ação que não é texto', { actions: [1], actors: [] }],
+    ['pessoa sem id', { actions: [], actors: [{ name: 'Rita' }] }],
+    ['pessoa com id em texto', { actions: [], actors: [{ id: '7', name: 'Rita' }] }],
+    ['pessoa sem nome', { actions: [], actors: [{ id: 7 }] }],
+  ])('recusa %s', (_name, bad) => {
+    expect(() => parseAuditFilterOptions(bad)).toThrow(InvalidResponseError);
+  });
+});
+
+describe('parseAuditEntry / parseAuditPage', () => {
+  const raw = {
+    id: 3, at: '2026-12-05T10:00:00Z', actor_user_id: 7, actor_name: 'Rita', actor_label: 'user:7', action: 'access.grant',
+    target_type: 'user', target_id: '20', target_name: 'Maria', detail: { department: 'mesa' },
+  };
+
+  it('lê uma entrada completa e uma de comando (sem pessoa)', () => {
+    expect(parseAuditEntry(raw)).toMatchObject({ id: 3, actorUserId: 7, targetId: '20', detail: { department: 'mesa' } });
+    const cli = parseAuditEntry({ ...raw, actor_user_id: null, actor_name: null, actor_label: 'cli:x', target_type: null, target_id: null, target_name: null });
+    expect(cli.actorUserId).toBeNull();
+    expect(cli.targetType).toBeNull();
+  });
+
+  it.each([
+    ['sem id', { ...raw, id: undefined }],
+    ['data inválida', { ...raw, at: 'ontem' }],
+    ['detalhe que não é objeto', { ...raw, detail: 'x' }],
+    ['detalhe em lista', { ...raw, detail: [] }],
+    ['id da pessoa em texto', { ...raw, actor_user_id: '7' }],
+    ['ação em falta', { ...raw, action: undefined }],
+    ['não é um objeto', null],
+  ])('recusa %s', (_name, bad) => {
+    expect(() => parseAuditEntry(bad)).toThrow(InvalidResponseError);
+  });
+
+  it('a página: itens e próximo id; uma entrada má estraga a página toda', () => {
+    expect(parseAuditPage({ items: [raw], next_before_id: 3 })).toMatchObject({ nextBeforeId: 3 });
+    expect(parseAuditPage({ items: [], next_before_id: null }).nextBeforeId).toBeNull();
+    expect(() => parseAuditPage({ items: [raw, { id: 'x' }], next_before_id: null })).toThrow(InvalidResponseError);
+    expect(() => parseAuditPage({ items: {}, next_before_id: null })).toThrow(InvalidResponseError);
+    expect(() => parseAuditPage([])).toThrow(InvalidResponseError);
+  });
+});

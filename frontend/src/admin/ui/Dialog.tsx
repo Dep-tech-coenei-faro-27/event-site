@@ -1,0 +1,120 @@
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+
+// Os diálogos abertos, do mais antigo para o mais recente: só o de cima prende o foco.
+const stack: string[] = [];
+
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+interface DialogProps {
+  title: string;
+  /** Texto por baixo do título; liga-se ao diálogo para o leitor de ecrã o ler. */
+  description?: ReactNode;
+  children?: ReactNode;
+  footer?: ReactNode;
+  /** Esc fecha? Falso enquanto há um pedido a correr, para não se perder o resultado. */
+  closable?: boolean;
+  onClose: () => void;
+  /** O elemento que recebe o foco ao abrir (por omissão, o primeiro que se pode focar). */
+  initialFocus?: RefObject<HTMLElement | null>;
+}
+
+/**
+ * Diálogo modal acessível: `role="dialog"` com título e descrição, o foco fica preso lá dentro
+ * (Tab e Shift+Tab dão a volta), Esc fecha, a página de trás não se mexe e, ao fechar, o foco volta
+ * ao elemento que o abriu. Com vários abertos ao mesmo tempo, só o de cima responde.
+ */
+export default function Dialog({ title, description, children, footer, closable = true, onClose, initialFocus }: DialogProps) {
+  const id = useId();
+  const titleId = `${id}-title`;
+  const descriptionId = `${id}-description`;
+  const box = useRef<HTMLDivElement>(null);
+  // O que está ao serviço do momento: os valores mais recentes sem reabrir o diálogo.
+  const latest = useRef({ closable, onClose });
+  useEffect(() => {
+    latest.current = { closable, onClose };
+  });
+
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    stack.push(id);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (initialFocus?.current ?? first ?? box.current)?.focus();
+
+    // Se o foco fugir para fora (um script, o leitor de ecrã), volta cá para dentro.
+    const pullBack = (event: FocusEvent) => {
+      if (stack.at(-1) !== id || !box.current) return;
+      if (event.target instanceof Node && !box.current.contains(event.target)) {
+        (box.current.querySelector<HTMLElement>(FOCUSABLE) ?? box.current).focus();
+      }
+    };
+    document.addEventListener('focusin', pullBack);
+
+    return () => {
+      document.removeEventListener('focusin', pullBack);
+      stack.splice(stack.indexOf(id), 1);
+      if (stack.length === 0) document.body.style.overflow = previousOverflow;
+      if (opener?.isConnected) opener.focus();
+    };
+    // Só ao abrir e ao fechar: o `initialFocus` é de quem abre.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (stack.at(-1) !== id) return;
+    if (event.key === 'Escape') {
+      event.stopPropagation();
+      if (latest.current.closable) latest.current.onClose();
+      return;
+    }
+    if (event.key !== 'Tab' || !box.current) return;
+    const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    if (items.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const active = document.activeElement;
+    if (event.shiftKey && (active === items[0] || active === box.current)) {
+      event.preventDefault();
+      items[items.length - 1].focus();
+    } else if (!event.shiftKey && active === items[items.length - 1]) {
+      event.preventDefault();
+      items[0].focus();
+    }
+  };
+
+  // Os diálogos saem para o fim da página, fora da `.adm` da casca: levam a sua própria à volta.
+  return createPortal(
+    <div className="adm">
+      <div onKeyDown={onKeyDown} className="adm-veil">
+        <div
+          ref={box}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={description ? descriptionId : undefined}
+          tabIndex={-1}
+          className="modal"
+        >
+          <div className="modal-head">
+            <h2 id={titleId}>{title}</h2>
+          </div>
+          <div className="modal-body">
+            {description && (
+              <div id={descriptionId} className="modal-desc">
+                {description}
+              </div>
+            )}
+            {children}
+          </div>
+          {footer && <div className="modal-foot">{footer}</div>}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
