@@ -40,5 +40,5 @@ export default function AuditTable({ entries, empty }: { entries: AuditEntry[]; 
     },
   ];
 
-  return <DataTable caption="Registo de ações" columns={columns} rows={entries} rowKey={(entry) => entry.id} empty={empty} />;
+  return <DataTable caption="Registo de ações" columns={columns} rows={entries} rowKey={(entry) => entry.id} empty={empty} compact />;
 }

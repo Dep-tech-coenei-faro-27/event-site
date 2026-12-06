@@ -139,6 +139,107 @@
   font: 800 11px Montserrat, system-ui, sans-serif;
 }
 
+/* O botão do menu da conta (só no telemóvel): o avatar e uma seta, centrados no quadrado. */
+.adm-chip-button {
+  display: none;
+  min-height: 44px;
+  padding: 4px 10px 4px 6px;
+  gap: 8px;
+  color: #fff;
+  cursor: pointer;
+  font: inherit;
+}
+
+.adm-chip-button:hover {
+  border-color: var(--adm-accent);
+  background: rgba(26, 178, 255, 0.18);
+}
+
+.adm-caret {
+  width: 0;
+  height: 0;
+  border-top: 5px solid var(--adm-accent-strong);
+  border-right: 4px solid transparent;
+  border-left: 4px solid transparent;
+}
+
+.adm-chip-button[aria-expanded='true'] .adm-caret {
+  transform: rotate(180deg);
+}
+
+/* O menu da conta: o mesmo desenho do menu do site no telemóvel (painel de largura toda por baixo da barra). */
+.adm-acct-scrim {
+  position: fixed;
+  inset: var(--adm-nav) 0 0;
+  z-index: 98;
+  background: rgba(2, 6, 15, 0.55);
+}
+
+.adm-acct-menu {
+  position: fixed;
+  top: var(--adm-nav);
+  right: 0;
+  left: 0;
+  z-index: 99;
+  max-height: calc(100vh - var(--adm-nav));
+  overflow-y: auto;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(5, 13, 33, 0.97);
+  backdrop-filter: blur(20px);
+}
+
+.adm-acct-in {
+  width: min(calc(100% - 28px), 1180px);
+  margin: 0 auto;
+  padding: 6px 0 12px;
+}
+
+.adm .adm-acct-who {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 12px 4px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.adm-acct-who strong {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+
+.adm-acct-who small {
+  color: var(--adm-accent-strong);
+  font: 700 10px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm .adm-acct-in a,
+.adm .adm-acct-in button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 4px;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  background: none;
+  color: var(--adm-muted);
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+  text-decoration: none;
+}
+
+.adm .adm-acct-in a:hover,
+.adm .adm-acct-in button:hover {
+  color: #fff;
+}
+
+.adm .adm-acct-in button:last-child {
+  border-bottom: 0;
+}
+
 .adm-chip-user strong {
   display: block;
   max-width: 220px;
@@ -161,6 +262,19 @@
   isolation: isolate;
   min-height: calc(100vh - var(--adm-nav));
   background: var(--adm-bg);
+}
+
+/* O padrão de azulejo do site, muito ténue, por trás de tudo (o mesmo ficheiro de `.azulejo-bg`). */
+.adm-frame::before,
+.adm-solo::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url('../assets/azulejo-pattern-transparent.webp') repeat;
+  background-size: 144px 144px;
+  opacity: 0.05;
+  pointer-events: none;
 }
 
 .adm-wrap {
@@ -383,8 +497,10 @@
   font-size: 12px;
 }
 
-/* Páginas sozinhas (entrada, «Sem permissão»): um cartão ao centro. */
+/* Páginas sozinhas (entrada, «A redirecionar», «Sem permissão»): um cartão ao centro, com o mesmo padrão. */
 .adm-solo {
+  position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   min-height: 100vh;
@@ -562,6 +678,16 @@
   border-color: var(--adm-bad);
 }
 
+/* A caixa de pesquisa do artifact: fundo mais escuro, lupa à esquerda, 42 px de altura. */
+.adm .input[type='search'] {
+  height: 42px;
+  padding-left: 42px;
+  background: var(--adm-bg-deep)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238796a9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E")
+    no-repeat 14px center / 16px 16px;
+  font-size: 13px;
+}
+
 .adm .label {
   color: var(--adm-gelo);
   font: 600 12px Poppins, system-ui, sans-serif;
@@ -725,6 +851,70 @@
   text-transform: uppercase;
 }
 
+/* Telemóvel, lista compacta (o registo): a data em cima e, por baixo, «Quem» e «O que foi feito» com o
+   nome ao lado do valor, em vez de um nome por cima de cada valor. */
+@media (max-width: 767px) {
+  .adm .tablewrap.compact tr {
+    padding: 8px 0;
+  }
+
+  .adm .tablewrap.compact th,
+  .adm .tablewrap.compact td {
+    padding: 3px 12px;
+  }
+
+  .adm .tablewrap.compact th[scope='row'] {
+    color: var(--adm-gelo);
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .adm .tablewrap.compact td {
+    display: grid;
+    grid-template-columns: 118px minmax(0, 1fr);
+    column-gap: 10px;
+    align-items: start;
+  }
+
+  .adm .tablewrap.compact td::before {
+    grid-column: 1;
+    grid-row: 1;
+    margin: 0;
+    padding-top: 3px;
+    letter-spacing: 0.06em;
+  }
+
+  .adm .tablewrap.compact td > * {
+    grid-column: 2;
+  }
+}
+
+/* Acessos no telemóvel: quem tem um só acesso tem o «Tirar acesso» (ou, na linha de quem está dentro, o aviso) no canto superior direito da linha,
+   à altura do nome (o cabeçalho da linha deixa-lhe o espaço). */
+@media (max-width: 767px) {
+  .adm .tablewrap tr {
+    position: relative;
+  }
+
+  .adm .tablewrap .adm-corner > button,
+  .adm .tablewrap .adm-corner > .adm-corner-note {
+    position: absolute;
+    top: 16px;
+    right: 14px;
+  }
+
+  .adm .tablewrap .adm-corner > .adm-corner-note {
+    width: 118px;
+    margin: 0;
+    line-height: 1.3;
+    text-align: right;
+  }
+
+  .adm .tablewrap tr:has(.adm-corner) th[scope='row'] {
+    padding-right: 138px;
+  }
+}
+
 @media (min-width: 768px) {
   .adm .tablewrap {
     overflow-x: auto;
@@ -836,6 +1026,17 @@
   list-style: none;
 }
 
+/* Cartões da mesma altura: o botão (ou «Em breve») fica sempre no canto inferior esquerdo. */
+.adm .adm-areas .card {
+  display: flex;
+  flex-direction: column;
+}
+
+.adm .adm-areas .card > :last-child {
+  align-self: flex-start;
+  margin-top: auto;
+}
+
 .adm .adm-areas .card h2 {
   margin-bottom: 6px;
   font-size: 20px;
@@ -904,27 +1105,17 @@
     border-left-color: transparent;
   }
 
-  /* No telemóvel o «Sair» não pode desaparecer: fica numa linha por baixo do menu. */
+  /* No telemóvel o menu lateral deixa de ter «Voltar ao site» e «Sair»: vivem no menu da conta. */
   .adm-s-foot {
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding: 4px 8px;
-    border-top: 0;
-  }
-
-  .adm .adm-s-foot a,
-  .adm .adm-s-foot button {
-    width: auto;
-    padding: 9px 12px;
-  }
-
-  .adm-chip-user strong,
-  .adm-chip-user small {
     display: none;
   }
 
-  .adm-chip-user {
-    padding-right: 6px;
+  .adm-chip-static {
+    display: none;
+  }
+
+  .adm-chip-button {
+    display: inline-flex;
   }
 }
 
@@ -932,6 +1123,11 @@
   .adm-navbar-in,
   .adm-wrap {
     width: calc(100% - 28px);
+  }
+
+  /* Menos margem por dentro dos cartões: nos 360 px o texto ficava a 45 px do bordo do ecrã. */
+  .adm .card {
+    padding: 16px 14px;
   }
 
   .adm .modal-head,

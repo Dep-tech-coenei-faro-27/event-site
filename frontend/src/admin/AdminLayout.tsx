@@ -11,6 +11,10 @@ import ReauthHost from './ui/ReauthHost';
 import { useAdmin } from './useAdmin';
 
 /** «Rita Chefe» → «RC»; um só nome → a inicial. */
+// Abaixo disto o painel é o do telemóvel (o menu lateral passa a barra deslizante); igual ao `max-width` do CSS.
+const MOBILE_QUERY = '(max-width: 900px)';
+const ACCOUNT_MENU_ID = 'adm-menu-conta';
+
 const initials = (name: string) => {
   const words = name.trim().split(/\s+/).filter(Boolean);
   const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words.slice(0, 1);
@@ -32,6 +36,36 @@ export default function AdminLayout() {
   const firstRender = useRef(true);
   // O sítio da faixa de título: guardado em estado para que as páginas o vejam assim que existe.
   const [heroSlot, setHeroSlot] = useState<HTMLDivElement | null>(null);
+  // O menu da conta (só no telemóvel): como o menu do site, um painel que desce da barra de topo.
+  const [accountOpen, setAccountOpen] = useState(false);
+  const accountButton = useRef<HTMLButtonElement>(null);
+
+  // Muda a página: o menu fecha (o estado ajusta-se na renderização, como na barra do site).
+  const [menuPath, setMenuPath] = useState(pathname);
+  if (pathname !== menuPath) {
+    setMenuPath(pathname);
+    setAccountOpen(false);
+  }
+
+  // Escape fecha-o e o foco volta ao botão que o abriu; num ecrã grande o menu deixa de existir.
+  useEffect(() => {
+    if (!accountOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setAccountOpen(false);
+      accountButton.current?.focus();
+    };
+    const mobile = window.matchMedia?.(MOBILE_QUERY);
+    const onChange = () => {
+      if (mobile && !mobile.matches) setAccountOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    mobile?.addEventListener?.('change', onChange);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      mobile?.removeEventListener?.('change', onChange);
+    };
+  }, [accountOpen]);
 
   // Quem usa teclado ou leitor de ecrã não fica no sítio onde estava: o foco acompanha a página,
   // também quando se chega por um redirecionamento (a entrada desaparece e levava o foco consigo).
@@ -58,15 +92,50 @@ export default function AdminLayout() {
             <img src={logoEnei} alt="" />
             <span aria-hidden="true">ENEI</span>
           </Link>
-          <div className="adm-chip-user" aria-hidden="true">
+          {/* No computador é só identificação (o menu lateral tem «Voltar ao site» e «Sair»). */}
+          <div className="adm-chip-user adm-chip-static" aria-hidden="true">
             <span className="adm-av">{initials(profile.name)}</span>
             <span>
               <strong>{profile.name}</strong>
               <small>{roles}</small>
             </span>
           </div>
+          {/* No telemóvel é o botão do menu da conta. */}
+          <button
+            ref={accountButton}
+            type="button"
+            className="adm-chip-user adm-chip-button"
+            aria-expanded={accountOpen}
+            aria-controls={ACCOUNT_MENU_ID}
+            aria-label={`Menu da conta de ${profile.name}`}
+            onClick={() => setAccountOpen((open) => !open)}
+          >
+            <span className="adm-av" aria-hidden="true">
+              {initials(profile.name)}
+            </span>
+            <span className="adm-caret" aria-hidden="true" />
+          </button>
         </div>
       </header>
+
+      {/* Fora da barra: o `backdrop-filter` dela prenderia o painel (position: fixed) à altura da barra. */}
+      {accountOpen && (
+        <>
+          <div className="adm-acct-scrim" aria-hidden="true" onClick={() => setAccountOpen(false)} />
+          <nav id={ACCOUNT_MENU_ID} aria-label="Conta" className="adm-acct-menu">
+            <div className="adm-acct-in">
+              <p className="adm-acct-who">
+                <strong>{profile.name}</strong>
+                <small>{roles}</small>
+              </p>
+              <Link to="/">Voltar ao site</Link>
+              <button type="button" onClick={() => void logout()}>
+                Sair
+              </button>
+            </div>
+          </nav>
+        </>
+      )}
 
       <div className="adm-frame">
         {/* Uma região com nome: o título da página não fica fora de nenhum marco de navegação. */}
