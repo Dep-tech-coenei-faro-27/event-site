@@ -23,7 +23,7 @@ import smtplib
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
@@ -32,6 +32,8 @@ from app.core.email import EmailSender, get_email_sender
 from app.db import models  # noqa: F401
 from app.db.base import Base
 from app.db.session import get_db
+from app.domains.admin import site_settings
+from app.domains.admin.audit_search import register_sqlite_functions
 from app.main import app
 
 # Tests hash hundreds of passwords: at the production cost (12) that is ~0.2 s each and
@@ -68,11 +70,19 @@ class FakeEmailSender(EmailSender):
 def build_test_engine():
     if TEST_DATABASE_URL:
         return create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
-    return create_engine(
+    engine = create_engine(
         "sqlite+pysqlite:///:memory:",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    # The audit search asks the database for the minute of the day in Lisbon; SQLite
+    # has no time zones, so it gets a function that does the same.
+    event.listen(
+        engine,
+        "connect",
+        lambda connection, _record: register_sqlite_functions(connection),
+    )
+    return engine
 
 
 @pytest.fixture(autouse=True)
@@ -120,8 +130,11 @@ def db_session(test_engine):
             # A database that was migrated has the append-only trigger, which refuses
             # this delete: off for this transaction only (the tests own the database).
             conn.execute(text("ALTER TABLE admin_audit_log DISABLE TRIGGER USER"))
-        # The log goes first: it points at users.
+        # These two go first: they point at users.
         conn.execute(text("DELETE FROM admin_audit_log"))
+        conn.execute(text("DELETE FROM staff_access"))
+        conn.execute(text("DELETE FROM site_settings"))
+        conn.execute(text("DELETE FROM admin_reauth"))
         if conn.dialect.name == "postgresql":
             conn.execute(text("ALTER TABLE admin_audit_log ENABLE TRIGGER USER"))
         conn.execute(text("DELETE FROM email_outbox"))
@@ -135,6 +148,7 @@ def db_session(test_engine):
         conn.execute(text("DELETE FROM revoked_tokens"))
         conn.execute(text("DELETE FROM users"))
         conn.execute(text("DELETE FROM rate_limits"))
+    site_settings.clear_cache()
     session = Session(bind=test_engine)
     yield session
     session.rollback()

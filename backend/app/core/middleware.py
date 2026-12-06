@@ -10,6 +10,9 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 AUTH_PATH_PREFIX = f"{settings.API_V1_PREFIX}/auth"
+ADMIN_PATH_PREFIX = f"{settings.API_V1_PREFIX}/admin"
+# Never cached by the browser or a proxy: sessions, and the admin area (personal data).
+NO_STORE_PREFIXES = (AUTH_PATH_PREFIX, ADMIN_PATH_PREFIX)
 STUDENT_PROOF_PATH = f"{settings.API_V1_PREFIX}/users/me/student-proof"
 # The form fields and boundaries around the file in a multipart body.
 MULTIPART_OVERHEAD_BYTES = 16_384
@@ -60,7 +63,7 @@ class SecurityHeadersMiddleware:
             await self.app(scope, receive, send)
             return
 
-        no_store = scope["path"].startswith(AUTH_PATH_PREFIX)
+        no_store = scope["path"].startswith(NO_STORE_PREFIXES)
 
         async def send_wrapper(message: Message) -> None:
             if message["type"] == "http.response.start":

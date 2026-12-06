@@ -10,11 +10,14 @@ from sqlalchemy import (
     Integer,
     String,
     func,
+    text,
 )
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.domains.admin.permissions import Department
 
 # SQLite only autoincrements a column declared exactly as INTEGER, and the tests run
 # on it by default; Postgres gets a bigint and JSONB.
@@ -67,3 +70,98 @@ class AdminAuditLog(Base):
     detail: Mapped[dict] = mapped_column(
         _DETAIL_TYPE, nullable=False, default=dict, server_default="{}"
     )
+
+
+class StaffAccess(Base):
+    """A department given to a person: what lets them into the admin area.
+
+    A person can hold several, and only the rows with ``revoked_at`` null count. A
+    revoked row stays as history. ``granted_by_user_id`` is null for what the migration
+    or the command line gave; the audit log says who did it.
+    """
+
+    __tablename__ = "staff_access"
+    __table_args__ = (
+        # One active row per person and department; a revoked one does not count.
+        Index(
+            "uq_staff_access_active",
+            "user_id",
+            "department",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+        CheckConstraint(
+            "revoked_at IS NOT NULL OR"
+            " (revoked_by_user_id IS NULL AND revoke_reason IS NULL)",
+            name="ck_staff_access_revocation",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), index=True
+    )
+    department: Mapped[Department] = mapped_column(
+        SAEnum(
+            Department,
+            name="ck_staff_access_department",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum: [member.value for member in enum],
+            length=20,
+        )
+    )
+    granted_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    granted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    revoked_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    revoke_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class SiteSetting(Base):
+    """A value the team changes from the panel instead of from the server.
+
+    Only the keys listed in ``site_settings.SETTINGS`` (in code) may exist: the row
+    stores the value, the code says what it means, its limits and who may change it.
+    A key without a row falls back to the environment variable and then to the
+    default, so removing the row (``reset``) gives the old behaviour back. The value
+    is plain JSON (a number, a boolean, a text); dates are UTC text.
+    """
+
+    __tablename__ = "site_settings"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[object] = mapped_column(_DETAIL_TYPE, nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AdminReauth(Base):
+    """The moment an admin typed their password again in a given session.
+
+    Bound to the ``jti`` of the session token: another session (a stolen cookie, a
+    second browser) has none, and a new login starts without one. It counts for a few
+    minutes (``reauth.REAUTH_VALID_FOR``); logout deletes it and the cleanup removes
+    what is left over.
+    """
+
+    __tablename__ = "admin_reauth"
+
+    jti: Mapped[str] = mapped_column(String(64), primary_key=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

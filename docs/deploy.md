@@ -330,19 +330,29 @@ SQL
 
 Cada uma destas linhas é libertada quando alguém consulta a transação, quando a pessoa tenta comprar outra vez, ou quando outra pessoa tenta comprar uma modalidade que parece esgotada. A reconciliação periódica (#128) vai libertá-las sem esperar por ninguém.
 
-## Promover o Primeiro Administrador
+## Dar acesso ao painel (o primeiro e os de emergência)
 
-Como o sistema não possui uma rota nativa de criação de administradores de raiz, a promoção da primeira conta é feita de
-forma declarativa via CLI.
+O acesso ao painel é por **departamento** (Presidente, Tech, Tesoureiro, Comercial, Marketing, Logística, Mesa) e vive na
+tabela `staff_access`. Depois de haver alguém com Presidente ou Tech, essa pessoa dá e tira acessos no próprio painel.
+O comando serve para o **primeiro** acesso e para emergências. A tabela nasce **vazia**: a migration não promove ninguém (nem as contas que já tinham o papel antigo de administrador), por isso depois do primeiro deploy ninguém entra no painel até correres o `grant` abaixo.
 
-A conta tem de ser registada convencionalmente pela interface e deve **completar a verificação de email** antes de ser
-promovida.
+A conta tem de estar registada pela interface, com o **email verificado** e ativa.
 
-Na VPS, na pasta do projeto (onde a variável `$COMPOSE` está definida, como visto na secção acima), execute o seguinte
-comando para interagir com o contentor do backend:
+Na VPS, na pasta do projeto (onde a variável `$COMPOSE` está definida), `--operator` leva o nome de quem corre o comando
+(fica no registo de ações, porque o utilizador do servidor é partilhado):
 
 ```bash
-$COMPOSE exec -T backend /app/.venv/bin/python -m app.domains.users.make_admin o-teu-email@dominio.pt
+$COMPOSE exec -T backend /app/.venv/bin/python -m app.domains.admin.access_cli \
+  grant o-teu-email@dominio.pt tech --operator O-Teu-Nome
+$COMPOSE exec -T backend /app/.venv/bin/python -m app.domains.admin.access_cli list
+```
+
+`revoke EMAIL DEPARTAMENTO --operator NOME --reason "motivo"` tira um acesso. O comando recusa deixar o evento sem
+ninguém com Presidente ou Tech.
+
+As escritas do painel só passam com um `Origin` igual a `FRONTEND_URL` (ou a um dos `CORS_ALLOW_ORIGINS`): confirma que `FRONTEND_URL` é exatamente o endereço do site, com `https://` e o mesmo `www` (ou falta de `www`) que o browser mostra.
+
+O antigo `app.domains.users.make_admin EMAIL` continua a funcionar (dá o departamento Tech), mas está obsoleto.
 
 ## Frontend
 

@@ -34,6 +34,7 @@ COPIES = [
     ("password_reset_email", "enei-password-reset-email"),
     ("password_changed_email", "enei-password-changed-email"),
     ("shirt_size_email", "enei-shirt-size-email"),
+    ("access_changed_email", "enei-access-changed-email"),
 ]
 
 

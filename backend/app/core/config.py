@@ -119,6 +119,16 @@ class Settings(BaseSettings):
     RATE_LIMIT_EMAIL_PER_HOUR: int = Field(default=5, gt=0)
     RATE_LIMIT_EMAIL_PER_IP_PER_MINUTE: int = Field(default=30, gt=0)
     RATE_LIMIT_PASSWORD_CHANGE_PER_15_MINUTES: int = Field(default=2, gt=0)
+    # Asking an admin for the password again (a stolen session must not become a
+    # way to guess it): counts every attempt, per account.
+    RATE_LIMIT_ADMIN_REAUTH_PER_15_MINUTES: int = Field(default=5, gt=0)
+    # Entering the panel (password typed on the admin entry), per account.
+    RATE_LIMIT_ADMIN_LOGIN_PER_15_MINUTES: int = Field(default=5, gt=0)
+    # Searching for people in the panel (a stolen session must not walk the user list).
+    # The screen searches as the person types (a request every ~300 ms at most).
+    RATE_LIMIT_ADMIN_SEARCH_PER_MINUTE: int = Field(default=120, gt=0)
+    # The audit log search also pages (``Carregar mais``) and runs as the person types.
+    RATE_LIMIT_ADMIN_AUDIT_SEARCH_PER_MINUTE: int = Field(default=120, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)
