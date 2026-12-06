@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import ServerError from '../pages/ServerError';
+import { isChunkLoadError } from '../utils/chunkError';
+import NewVersionNotice from './NewVersionNotice';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -48,6 +50,8 @@ export default class ErrorBoundary extends Component<
 
   render() {
     if (this.state.error) {
+      // Uma parte do site que já não existe (versão nova): só recarregar a página resolve.
+      if (isChunkLoadError(this.state.error)) return <NewVersionNotice standalone={this.props.standalone} />;
       return <ServerError onRetry={this.retry} standalone={this.props.standalone} />;
     }
     return this.props.children;

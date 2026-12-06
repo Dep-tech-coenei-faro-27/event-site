@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, useLocation, Navigate } from 'react-router-dom';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
+import PageStatus from './components/PageStatus';
 import ErrorBoundary from './components/ErrorBoundary';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
@@ -36,6 +37,10 @@ import { AuthProvider } from './utils/AuthContext';
 import Seguranca from './pages/Seguranca';
 import { AccountShell } from './components/dashboard/AccountLayout';
 import DadosPessoais from './pages/DadosPessoais';
+
+// O painel de administração carrega sob pedido: o site público não descarrega nenhuma linha dele.
+const AdminRoutes = lazy(() => import('./admin/AdminRoutes'));
+
 // Um erro numa página mostra o ecrã de erro dentro do layout (com Navbar e Footer) e
 // desaparece ao navegar para outra página.
 function RouteErrorBoundary({ children }: { children: ReactNode }) {
@@ -50,12 +55,11 @@ function MotionLayer() {
   return null;
 }
 
-// O layout e as rotas, sem o router: os testes montam-no dentro de um MemoryRouter.
-export function AppShell() {
+// O site público: barra, páginas e rodapé.
+function SiteLayout() {
   return (
-      <AuthProvider>
-        <ScrollToTop />
-        <MotionLayer />
+    <>
+      <MotionLayer />
         <div className="flex flex-col min-h-screen bg-[#050d21]">
           <SkipLink />
 
@@ -104,7 +108,30 @@ export function AppShell() {
           <Footer />
 
         </div>
-      </AuthProvider>
+    </>
+  )
+}
+
+// O layout e as rotas, sem o router: os testes montam-no dentro de um MemoryRouter.
+// O painel (`/admin`) fica ao lado do site, fora da barra, do rodapé e do <main> dele.
+export function AppShell() {
+  return (
+    <AuthProvider>
+      <ScrollToTop />
+      <Routes>
+        <Route
+          path="/admin/*"
+          element={
+            <ErrorBoundary standalone>
+              <Suspense fallback={<PageStatus state="loading" className="p-5" />}>
+                <AdminRoutes />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
+        <Route path="*" element={<SiteLayout />} />
+      </Routes>
+    </AuthProvider>
   )
 }
 

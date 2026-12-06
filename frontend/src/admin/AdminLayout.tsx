@@ -1,0 +1,126 @@
+import { useEffect, useRef, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useNavigationType } from 'react-router-dom';
+import logoEnei from '../assets/ENEI-logo.svg';
+import SkipLink, { MAIN_ID } from '../components/SkipLink';
+import { useAuth } from '../utils/useAuth';
+import { menuAreas } from './areas';
+import { DEPARTMENT_LABELS } from './departments';
+import { HeroSlotContext } from './heroSlot';
+import { ADMIN_HOME } from './routes';
+import ReauthHost from './ui/ReauthHost';
+import { useAdmin } from './useAdmin';
+
+/** «Rita Chefe» → «RC»; um só nome → a inicial. */
+const initials = (name: string) => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const letters = words.length > 1 ? [words[0], words[words.length - 1]] : words.slice(0, 1);
+  return letters.map((w) => w[0]?.toUpperCase() ?? '').join('');
+};
+
+/**
+ * A casca do painel, no desenho do artifact: barra de topo com quem entrou, faixa de título (cada
+ * página põe lá o seu `<h1>`, ver `PageHero`), menu lateral (uma barra deslizante no telemóvel) e
+ * rodapé. O menu desenha-se a partir das permissões (só as áreas a que a pessoa tem acesso e que já
+ * existem). Mantém «Saltar para o conteúdo» e, ao mudar de página, o foco vai para o conteúdo.
+ */
+export default function AdminLayout() {
+  const { profile, can } = useAdmin();
+  const { logout } = useAuth();
+  const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const navigationType = useNavigationType();
+  const firstRender = useRef(true);
+  // O sítio da faixa de título: guardado em estado para que as páginas o vejam assim que existe.
+  const [heroSlot, setHeroSlot] = useState<HTMLDivElement | null>(null);
+
+  // Quem usa teclado ou leitor de ecrã não fica no sítio onde estava: o foco acompanha a página,
+  // também quando se chega por um redirecionamento (a entrada desaparece e levava o foco consigo).
+  // Só no carregamento inicial da página (POP) o foco fica no início, para o «Saltar» ser o 1.º Tab.
+  useEffect(() => {
+    const initialLoad = firstRender.current && navigationType === 'POP';
+    firstRender.current = false;
+    if (initialLoad) return;
+    main.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando muda a página, não o tipo
+  }, [pathname]);
+
+  if (!profile) return null;
+  const areas = menuAreas(can);
+  const roles = profile.departments.map((d) => DEPARTMENT_LABELS[d]).join(' · ');
+
+  return (
+    <div className="adm adm-page">
+      <SkipLink />
+
+      <header className="adm-navbar">
+        <div className="adm-navbar-in">
+          <Link to={ADMIN_HOME} className="adm-logo" aria-label="ENEI, início do painel">
+            <img src={logoEnei} alt="" />
+            <span aria-hidden="true">ENEI</span>
+          </Link>
+          <div className="adm-chip-user" aria-hidden="true">
+            <span className="adm-av">{initials(profile.name)}</span>
+            <span>
+              <strong>{profile.name}</strong>
+              <small>{roles}</small>
+            </span>
+          </div>
+        </div>
+      </header>
+
+      <div className="adm-frame">
+        {/* Uma região com nome: o título da página não fica fora de nenhum marco de navegação. */}
+        <section className="adm-hero" aria-label="Título da página">
+          <div className="adm-wrap" ref={setHeroSlot} />
+        </section>
+
+        <div className="adm-wrap adm-layout">
+          <aside className="adm-sidebar" aria-label="Menu do painel">
+            <div className="adm-s-head">
+              <span className="adm-s-av" aria-hidden="true">
+                {initials(profile.name)}
+              </span>
+              <div>
+                <strong>{profile.name}</strong>
+                <p>{roles}</p>
+                <span>
+                  <i className="adm-dot" aria-hidden="true" /> Sessão do painel ativa
+                </span>
+              </div>
+            </div>
+
+            <nav aria-label="Painel" className="adm-s-nav">
+              <NavLink to={ADMIN_HOME} end>
+                Início
+              </NavLink>
+              {areas.map((area) => (
+                <NavLink key={area.id} to={area.path!}>
+                  {area.label}
+                </NavLink>
+              ))}
+            </nav>
+
+            <div className="adm-s-foot">
+              <Link to="/">Voltar ao site</Link>
+              <button type="button" onClick={() => void logout()}>
+                Sair
+              </button>
+            </div>
+          </aside>
+
+          <main id={MAIN_ID} ref={main} tabIndex={-1} className="adm-content">
+            <HeroSlotContext.Provider value={heroSlot}>
+              <Outlet />
+            </HeroSlotContext.Provider>
+          </main>
+        </div>
+
+        <div className="adm-wrap adm-footer" role="contentinfo">
+          <span>© 2027 ENEI. Painel de administração.</span>
+        </div>
+      </div>
+
+      <ReauthHost />
+    </div>
+  );
+}

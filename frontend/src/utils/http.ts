@@ -28,6 +28,17 @@ export const setUnauthorizedHandler = (fn: () => void) => {
   onUnauthorized = fn;
 };
 
+// Dentro do painel um 401 não leva ao login do site: o painel regista aqui o seu próprio
+// tratador (e retira-o ao sair), que tem prioridade sobre o geral.
+let onAdminUnauthorized: (() => void) | null = null;
+export const setAdminUnauthorizedHandler = (fn: (() => void) | null) => {
+  onAdminUnauthorized = fn;
+};
+
+// 401 do painel que dizem «a sessão do painel não existe ou terminou»: a sessão do site
+// pode continuar, por isso não são «sessão terminada» (quem os trata é o painel).
+const ADMIN_SESSION_CODES = new Set(['admin_login_required', 'admin_session_expired']);
+
 export async function http<T = unknown>(path: string, options: HttpOptions = {}): Promise<T> {
   const { body, headers, ...rest } = options;
 
@@ -48,7 +59,13 @@ export async function http<T = unknown>(path: string, options: HttpOptions = {})
 
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    const message = typeof data?.detail === 'string' ? data.detail : `HTTP ${res.status}`;
+    const detail = data?.detail;
+    const message =
+      typeof detail === 'string'
+        ? detail
+        : typeof detail?.message === 'string'
+          ? detail.message
+          : `HTTP ${res.status}`;
 
     // 401 que não significa «sessão terminada»: erro do próprio formulário (login, palavra-passe
     // atual errada), visitante sem sessão (sem cookie) ou a verificação inicial da sessão em
@@ -56,11 +73,16 @@ export async function http<T = unknown>(path: string, options: HttpOptions = {})
     const isFormError401 =
       path === '/auth/login' ||
       path === '/auth/me' ||
+      // a entrada do painel: um 401 aqui é «sem sessão no site», e o ecrã de entrada decide
+      path === '/admin/session' ||
       (path === '/auth/password' && data?.detail === 'Current password is incorrect');
     const noSession = data?.detail === 'Not authenticated. Missing access token cookie.';
-    if (res.status === 401 && !isFormError401 && !noSession) onUnauthorized();
+    const adminSessionEnded = typeof detail?.code === 'string' && ADMIN_SESSION_CODES.has(detail.code);
+    if (res.status === 401 && !isFormError401 && !noSession && !adminSessionEnded) {
+      (onAdminUnauthorized ?? onUnauthorized)();
+    }
 
-    throw new ApiError(res.status, message, data?.detail, res.headers.get('Retry-After'));
+    throw new ApiError(res.status, message, detail, res.headers.get('Retry-After'));
   }
 
   return (res.status === 204 ? null : await res.json()) as T;
