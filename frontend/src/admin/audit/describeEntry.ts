@@ -10,6 +10,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'settings.update': 'Definição alterada',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
+  'people.fix_name': 'Nome corrigido',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -19,7 +20,12 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const actionLabel = (action: string): string => ACTION_LABELS[action] ?? action;
 
-const FIELD_LABELS: Record<string, string> = { nif: 'NIF', student_proof_file: 'ficheiro do comprovativo' };
+const FIELD_LABELS: Record<string, string> = {
+  nif: 'NIF',
+  student_proof_file: 'ficheiro do comprovativo',
+  billing_nif: 'NIF de faturação',
+  billing_address: 'morada de faturação',
+};
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
 const MAX_VALUE = 80;
@@ -112,6 +118,8 @@ export function describeEntry(entry: AuditEntry): EntryText {
         note: reason ? `Motivo: ${rejectReasonLabel(reason)}` : null,
       };
     }
+    case 'people.fix_name':
+      return { ...base, what: `Corrigiu o nome de ${person}`, note: null };
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':

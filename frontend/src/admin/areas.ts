@@ -27,7 +27,7 @@ export const AREAS: readonly AdminArea[] = [
     label: 'Pessoas e bilhetes',
     description: 'Procurar pessoas e ver ou corrigir bilhetes.',
     anyOf: ['people.search', 'tickets.read'],
-    path: null,
+    path: '/admin/pessoas',
   },
   {
     id: 'payments',

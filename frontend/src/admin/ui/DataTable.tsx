@@ -21,6 +21,7 @@ export default function DataTable<T>({
   rowKey,
   empty,
   compact = false,
+  className,
 }: {
   caption: string;
   columns: Column<T>[];
@@ -29,10 +30,12 @@ export default function DataTable<T>({
   empty: string;
   /** No telemóvel, o nome da coluna fica ao lado do valor (e não em cima): linhas mais baixas, para listas compridas. */
   compact?: boolean;
+  /** Uma classe a mais para o CSS de uma lista em concreto (ver `admin.css`). */
+  className?: string;
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
   return (
-    <div className={compact ? 'tablewrap compact' : 'tablewrap'}>
+    <div className={[compact ? 'tablewrap compact' : 'tablewrap', className].filter(Boolean).join(' ')}>
       <table role="table">
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup">

@@ -75,6 +75,7 @@ class AuditAction(StrEnum):
     ACCESS_GRANT = "access.grant"
     ACCESS_REVOKE = "access.revoke"
     SETTINGS_UPDATE = "settings.update"
+    PEOPLE_FIX_NAME = "people.fix_name"
     STUDENT_PROOF_APPROVE = "students.proof_approve"
     STUDENT_PROOF_REJECT = "students.proof_reject"
     REAUTH_FAILED = "session.reauth_failed"
