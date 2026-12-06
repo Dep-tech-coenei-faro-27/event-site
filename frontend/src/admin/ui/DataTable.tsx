@@ -20,16 +20,19 @@ export default function DataTable<T>({
   rows,
   rowKey,
   empty,
+  compact = false,
 }: {
   caption: string;
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string | number;
   empty: string;
+  /** No telemóvel, o nome da coluna fica ao lado do valor (e não em cima): linhas mais baixas, para listas compridas. */
+  compact?: boolean;
 }) {
   if (rows.length === 0) return <p className="empty">{empty}</p>;
   return (
-    <div className="tablewrap">
+    <div className={compact ? 'tablewrap compact' : 'tablewrap'}>
       <table role="table">
         <caption className="sr-only">{caption}</caption>
         <thead role="rowgroup">

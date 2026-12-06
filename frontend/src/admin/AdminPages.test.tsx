@@ -81,6 +81,51 @@ describe('casca do painel', () => {
     await waitFor(() => expect(countCalls(calls, 'POST /auth/logout')).toBe(1));
   });
 
+  describe('menu da conta (telemóvel)', () => {
+    const openMenu = async () => {
+      const { calls } = openAdmin('/admin');
+      const button = await screen.findByRole('button', { name: 'Menu da conta de Rita Chefe' }, SLOW);
+      return { calls, button };
+    };
+
+    it('começa fechado e abre com o botão do avatar, com nome, «Voltar ao site» e «Sair»', async () => {
+      const { button } = await openMenu();
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(screen.queryByRole('navigation', { name: 'Conta' })).toBeNull();
+      fireEvent.click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      const menu = screen.getByRole('navigation', { name: 'Conta' });
+      expect(within(menu).getByText('Rita Chefe')).toBeTruthy();
+      expect(within(menu).getByRole('link', { name: 'Voltar ao site' }).getAttribute('href')).toBe('/');
+      expect(within(menu).getByRole('button', { name: 'Sair' })).toBeTruthy();
+    });
+
+    it('Escape fecha-o e devolve o foco ao botão', async () => {
+      const { button } = await openMenu();
+      fireEvent.click(button);
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(screen.queryByRole('navigation', { name: 'Conta' })).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('fecha ao tocar fora e ao mudar de página', async () => {
+      const { button } = await openMenu();
+      fireEvent.click(button);
+      fireEvent.click(document.querySelector('.adm-acct-scrim')!);
+      expect(screen.queryByRole('navigation', { name: 'Conta' })).toBeNull();
+      fireEvent.click(button);
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Painel' })).getByRole('link', { name: 'Registo de ações' }));
+      await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Conta' })).toBeNull());
+    });
+
+    it('«Sair» dentro do menu termina a sessão', async () => {
+      const { calls, button } = await openMenu();
+      fireEvent.click(button);
+      fireEvent.click(within(screen.getByRole('navigation', { name: 'Conta' })).getByRole('button', { name: 'Sair' }));
+      await waitFor(() => expect(countCalls(calls, 'POST /auth/logout')).toBe(1));
+    });
+  });
+
   it('ao mudar de página o foco vai para o conteúdo', async () => {
     openAdmin('/admin/nada');
     const link = await screen.findByRole('link', { name: 'Voltar ao início do painel' }, SLOW);
