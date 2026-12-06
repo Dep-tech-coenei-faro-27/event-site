@@ -1,5 +1,6 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import Depends, status
 
+from app.domains.admin.audit import AuditedRouter
 from app.domains.auth.dependencies import get_current_admin
 from app.domains.users.models import User
 from app.domains.users.schemas import UserRead
@@ -7,7 +8,7 @@ from app.domains.users.schemas import UserRead
 # Every route registered on this router needs a signed-in, verified administrator.
 # The dependency lives on the router, not on each route, so a new admin endpoint
 # cannot forget it.
-router = APIRouter(
+router = AuditedRouter(
     prefix="/admin",
     tags=["admin"],
     dependencies=[Depends(get_current_admin)],
