@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { useAuth } from '../utils/useAuth';
 import { AdminProvider } from './AdminContext';
@@ -10,6 +11,9 @@ import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
 import RequirePermission from './RequirePermission';
+import PeoplePage from './people/PeoplePage';
+import { clearView } from './people/peopleView';
+import PersonPage from './people/PersonPage';
 import StudentsPage from './students/StudentsPage';
 import { useNoIndex } from './useNoIndex';
 import './admin.css';
@@ -22,6 +26,8 @@ import './admin.css';
 export default function AdminRoutes() {
   const { user } = useAuth();
   useNoIndex();
+  // Sair do painel esquece a lista de Pessoas que estava guardada para o «Voltar».
+  useEffect(() => clearView, []);
 
   // `key` = a conta: outra pessoa a entrar no mesmo separador nunca vê o estado da anterior.
   return (
@@ -50,6 +56,22 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="audit.read">
                 <AuditPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="pessoas"
+            element={
+              <RequirePermission permission="people.search">
+                <PeoplePage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="pessoas/:id"
+            element={
+              <RequirePermission permission="people.search">
+                <PersonPage />
               </RequirePermission>
             }
           />

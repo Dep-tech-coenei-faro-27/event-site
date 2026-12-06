@@ -119,6 +119,17 @@ Só se guardam letras, números e `_ - . / @`; o resto é deitado fora antes de 
 - **Registo, na mesma transação da decisão** (`students.proof_approve` com `institution`; `students.proof_reject` com `reason_code`): se a entrada não se grava, nada fica decidido. O serviço aceita um `audit` opcional só para isto.
 - Limite: 60 pedidos por minuto por conta, para a fila, o ficheiro e as decisões juntos (`RATE_LIMIT_ADMIN_STUDENT_PROOFS_PER_MINUTE`, depois `429`).
 
+## Pessoas (permissão `people.search`: Tesoureiro, Logística, Mesa, Presidente e Tech)
+
+`app/domains/admin/people.py`. Só lê, e a Mesa corrige o nome. Limite por conta de staff: `RATE_LIMIT_ADMIN_PEOPLE_PER_MINUTE` (120, a pesquisa é reativa).
+
+- `GET /api/admin/people` (`tier`, `status` = `paid|pending|cancelled|none`, `student`, `before_id`, `limit` 1 a 100): a lista sem texto, da conta mais recente para a mais antiga, paginada por `before_id` (`next_before_id` na resposta). Cada linha traz nome, email, escalão e estado do bilhete (o ativo, ou o último cancelado), estado de estudante e `is_active`. Nunca telemóvel, NIF nem morada.
+- `POST /api/admin/people/search` (`read_only_post`): a pesquisa, com o texto em `q` **no corpo** (como a do Registo; um email num URL acabava nos logs). Tolera acentos, `%` e `_` não são curingas, no máximo 6 palavras e todas têm de aparecer (a referência de pagamento e, com `people.contact`, o nome, o email e o telemóvel: um nome que o leitor não pode ver também não se pesquisa). Máximo de 4 s em Postgres (`503 search_too_slow`); `422 query_empty` / `query_too_long`.
+- `GET /api/admin/people/{id}`: a ficha: conta, bilhetes, estudante (estado e último comprovativo, sem ficheiro), pagamentos (sem NIF nem morada) e a cronologia (só datas e tipos: `account_created`, `email_verified`, `payment_started`, `payment_confirmed`, `ticket_paid`, `checked_in`, `proof_*`). Uma conta desativada aparece (`is_active: false`). `404 not_found`.
+- `GET /api/admin/people/{id}/billing` (`billing.read`: só o Tesoureiro, Presidente e Tech): o NIF e a morada de faturação. **Cada abertura fica no registo** (`data.sensitive_read`, `fields: ["billing_address", "billing_nif"]`), gravada antes de responder. A ficha não os traz. Limite mais baixo que o resto: `RATE_LIMIT_ADMIN_BILLING_PER_MINUTE` (20 por minuto por conta).
+- `PATCH /api/admin/people/{id}` `{"name"}` (`people.fix_name`: Mesa, Presidente e Tech): corrige **só o nome** (`extra=forbid`: qualquer outro campo é `422`; o email nunca se muda daqui). Mesma validação do registo. Exige também `people.contact` (`403 contact_required`): quem não vê o nome não o corrige, senão «não mudou» dizia-lhe se acertou. Sem palavra-passe outra vez e sem email à pessoa. Entrada `people.fix_name` na mesma transação, com `fields: ["name"]` (nunca o nome antigo nem o novo); o mesmo nome outra vez devolve `changed: false` e não deixa entrada.
+- Sem `people.contact` o nome, o email e o telemóvel vêm a `null` com `contact_hidden: true`, e email e telemóvel não se pesquisam. Hoje quem pesquisa também tem `people.contact`; a máscara fica pronta para quando isso mudar.
+
 ## O que o frontend do painel espera
 
 O painel do site (`frontend/src/admin/`, em `/admin`, carregado sob pedido e com `noindex`) é só uma vista: decide o que **mostra** pelas permissões de `GET /me`, mas quem decide é sempre o servidor.
