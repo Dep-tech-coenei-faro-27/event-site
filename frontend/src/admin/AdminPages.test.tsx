@@ -33,7 +33,7 @@ describe('início do painel', () => {
   });
 
   it('as áreas que ainda não têm página dizem «Em breve» e não têm ligação', async () => {
-    openAdmin('/admin', { 'GET /admin/me': meWith(['students.review']) });
+    openAdmin('/admin', { 'GET /admin/me': meWith(['checkin.scan']) });
     await screen.findByRole('heading', { level: 1 }, SLOW);
     expect(screen.getByText('Em breve')).toBeTruthy();
     expect(within(screen.getByRole('list')).queryByRole('link')).toBeNull();

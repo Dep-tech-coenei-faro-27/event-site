@@ -10,6 +10,7 @@ import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
 import RequirePermission from './RequirePermission';
+import StudentsPage from './students/StudentsPage';
 import { useNoIndex } from './useNoIndex';
 import './admin.css';
 
@@ -49,6 +50,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="audit.read">
                 <AuditPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="estudantes"
+            element={
+              <RequirePermission permission="students.review">
+                <StudentsPage />
               </RequirePermission>
             }
           />

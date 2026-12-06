@@ -46,6 +46,9 @@ ADMIN_ME_URL = "/api/admin/me"
 # route itself only asks for a department: ``test_admin_settings.py`` covers them.
 # With a key that does not exist, anyone with a department gets the same 404.
 PER_KEY_ROUTES = {"/api/admin/settings/1"}
+# Routes of one thing by its number: with the permission they answer "not found" (the
+# test has no such thing), without it a 403.
+PER_ID_ROUTES = {"/api/admin/students/proofs/1/file": "not_found"}
 
 
 def _admin_write_routes():
@@ -233,7 +236,7 @@ def test_the_matrix_has_routes_to_check():
     assert any(path == "/api/admin/me" for path, _ in routes)
     assert any(path == "/api/admin/access" for path, _ in routes)
     assert any(path == "/api/admin/audit" for path, _ in routes)
-    assert PER_KEY_ROUTES <= {path for path, _ in routes}
+    assert PER_KEY_ROUTES | set(PER_ID_ROUTES) <= {path for path, _ in routes}
 
 
 @pytest.mark.parametrize("department", list(Department))
@@ -258,6 +261,10 @@ def test_each_get_route_answers_by_the_permissions_of_the_department(
         # permission a route declares must also be held (all of them are enforced).
         specific = keys - {ANY_STAFF, ENTRY_KEY}
         allowed = all(Permission(key) in PERMISSIONS[department] for key in specific)
+        if path in PER_ID_ROUTES and allowed:
+            assert response.status_code == status.HTTP_404_NOT_FOUND, path
+            assert response.json()["detail"]["code"] == PER_ID_ROUTES[path]
+            continue
         expected = status.HTTP_200_OK if allowed else status.HTTP_403_FORBIDDEN
         assert response.status_code == expected, (department, path, response.text)
         if not allowed:

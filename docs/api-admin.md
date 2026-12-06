@@ -106,6 +106,19 @@ A hora do dia calcula-se na base de dados: em Postgres com `AT TIME ZONE 'Europe
 
 Só se guardam letras, números e `_ - . / @`; o resto é deitado fora antes de chegar ao SQL (`%` desaparece) e o `_` conta como texto, não como curinga. Em SQLite os acentos *dentro do `detail`* não se ignoram (o JSON fica com `\u`); em Postgres, a base de produção, sim. Em Postgres o texto do `detail` procura-se com um padrão que tolera acentos (cerca de 5 vezes mais barato do que dobrar a coluna, medido com 200 mil entradas: de 2,3 s para 0,5 s no pior caso) e cada pesquisa tem **no máximo 4 s** (`statement_timeout` só nessa transação); passado esse tempo responde `503` `search_too_slow` e o ecrã pede menos palavras.
 
+## Comprovativos de estudante (permissão `students.review`: Tesoureiro, Mesa, Presidente e Tech)
+
+`app/domains/admin/student_proofs.py`. As decisões passam pelo mesmo serviço do comando `python -m app.domains.students.review` (`app/domains/students/service.py`), que continua a funcionar; o painel acrescenta quem pode pedir, o registo e as regras de quem está diante de um ecrã.
+
+- `GET /api/admin/students/proofs`: a fila (a mais antiga primeiro). Cada pedido traz o **nome da conta** (o revisor compara-o com o documento), a instituição sugerida e a que o selo diz, se o NIPC é novo, as verificações automáticas (`checks`, só sim/não) e os códigos de motivo (`reasons`, o frontend traduz). Nunca traz email, NIF, NIPC, o caminho nem o hash do ficheiro. `own: true` marca o comprovativo da própria pessoa.
+- `GET /api/admin/students/institutions`: as instituições, para escolher a que pertence um NIPC novo.
+- `GET /api/admin/students/proofs/{id}/file`: o ficheiro, `inline`, com `Cache-Control: no-store` e `X-Content-Type-Options: nosniff`, o tipo vem do que foi detetado no envio. **Cada abertura fica no registo**, nos dois sítios: evento `viewed` do comprovativo e entrada `data.sensitive_read` (`fields: ["student_proof_file"]`), gravadas antes de responder. `404 file_gone` se o ficheiro já não existe, `409 already_decided` se já foi decidido.
+- `POST /api/admin/students/proofs/{id}/approve` `{"institution"?}`: aprova. **Pede a palavra-passe outra vez** (`403 reauth_required`). Com NIPC novo, `institution` é obrigatória (`422 institution_required`, `422 institution_unknown`) e o NIPC fica lembrado para essa instituição (`409 nipc_conflict` se já é de outra); sem NIPC novo é ignorada. `409 file_reused` se o mesmo ficheiro já verificou outra conta.
+- `POST /api/admin/students/proofs/{id}/reject` `{"reason_code"}`: recusa, com o motivo de uma lista fechada (`unreadable`, `name_differs`, `not_current_year`, `not_a_proof_of_enrolment`, `looks_altered`, `other`; não há texto livre). **Não pede a palavra-passe e não envia nada à pessoa** (decidido a 6/12): o estado dela passa a «recusado» e pode voltar a enviar; o motivo fica só no registo.
+- **Ninguém decide nem abre o que é seu** (`403 own_proof`), nem o Presidente nem o Tech. Duas pessoas a decidir o mesmo pedido: a segunda leva `409 already_decided`.
+- **Registo, na mesma transação da decisão** (`students.proof_approve` com `institution`; `students.proof_reject` com `reason_code`): se a entrada não se grava, nada fica decidido. O serviço aceita um `audit` opcional só para isto.
+- Limite: 60 pedidos por minuto por conta, para a fila, o ficheiro e as decisões juntos (`RATE_LIMIT_ADMIN_STUDENT_PROOFS_PER_MINUTE`, depois `429`).
+
 ## O que o frontend do painel espera
 
 O painel do site (`frontend/src/admin/`, em `/admin`, carregado sob pedido e com `noindex`) é só uma vista: decide o que **mostra** pelas permissões de `GET /me`, mas quem decide é sempre o servidor.

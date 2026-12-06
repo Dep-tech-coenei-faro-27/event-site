@@ -2,6 +2,7 @@ import hashlib
 import logging
 import os
 import secrets
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -253,6 +254,7 @@ def _decide(
     event_kind: ProofEventKind,
     *,
     register: tuple[str, str] | None = None,
+    audit: Callable[[Session], None] | None = None,
 ) -> StudentProof:
     proof = db.get(StudentProof, proof_id)
     if proof is None:
@@ -298,6 +300,9 @@ def _decide(
             elif existing.institution != institution:
                 db.rollback()
                 raise NipcConflictError
+        if audit is not None:
+            # Same transaction: if the entry cannot be written, nothing is decided.
+            audit(db)
         db.commit()
     except IntegrityError:
         db.rollback()
@@ -314,6 +319,7 @@ def approve_proof(
     *,
     automatic: bool = False,
     institution: str | None = None,
+    audit: Callable[[Session], None] | None = None,
 ) -> StudentProof:
     register = None
     if not automatic:
@@ -330,11 +336,25 @@ def approve_proof(
         ProofStatus.VERIFIED,
         ProofEventKind.AUTO_VERIFIED if automatic else ProofEventKind.APPROVED,
         register=register,
+        audit=audit,
     )
 
 
-def reject_proof(db: Session, proof_id: int, actor: str) -> StudentProof:
-    return _decide(db, proof_id, actor, ProofStatus.REJECTED, ProofEventKind.REJECTED)
+def reject_proof(
+    db: Session,
+    proof_id: int,
+    actor: str,
+    *,
+    audit: Callable[[Session], None] | None = None,
+) -> StudentProof:
+    return _decide(
+        db,
+        proof_id,
+        actor,
+        ProofStatus.REJECTED,
+        ProofEventKind.REJECTED,
+        audit=audit,
+    )
 
 
 def record_view(db: Session, proof: StudentProof, actor: str) -> None:
