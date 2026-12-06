@@ -116,6 +116,14 @@ def test_engine():
 @pytest.fixture
 def db_session(test_engine):
     with test_engine.begin() as conn:
+        if conn.dialect.name == "postgresql":
+            # A database that was migrated has the append-only trigger, which refuses
+            # this delete: off for this transaction only (the tests own the database).
+            conn.execute(text("ALTER TABLE admin_audit_log DISABLE TRIGGER USER"))
+        # The log goes first: it points at users.
+        conn.execute(text("DELETE FROM admin_audit_log"))
+        if conn.dialect.name == "postgresql":
+            conn.execute(text("ALTER TABLE admin_audit_log ENABLE TRIGGER USER"))
         conn.execute(text("DELETE FROM email_outbox"))
         conn.execute(text("DELETE FROM student_proof_events"))
         conn.execute(text("DELETE FROM institution_nipcs"))
