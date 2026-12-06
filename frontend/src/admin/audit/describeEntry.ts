@@ -1,5 +1,6 @@
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
+import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
 
 /** As ações que este frontend conhece, com o nome que aparece no filtro. */
@@ -7,6 +8,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'access.grant': 'Acesso dado',
   'access.revoke': 'Acesso retirado',
   'settings.update': 'Definição alterada',
+  'students.proof_approve': 'Comprovativo aprovado',
+  'students.proof_reject': 'Comprovativo recusado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -16,7 +19,7 @@ export const ACTION_LABELS: Record<string, string> = {
 
 export const actionLabel = (action: string): string => ACTION_LABELS[action] ?? action;
 
-const FIELD_LABELS: Record<string, string> = { nif: 'NIF' };
+const FIELD_LABELS: Record<string, string> = { nif: 'NIF', student_proof_file: 'ficheiro do comprovativo' };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/;
 const MAX_VALUE = 80;
@@ -93,6 +96,22 @@ export function describeEntry(entry: AuditEntry): EntryText {
             : `Mudou a definição «${settingKey}» de ${formatValue(detail.old)} para ${formatValue(detail.new)}`,
         note: null,
       };
+    case 'students.proof_approve': {
+      const institution = str(detail.institution);
+      return {
+        ...base,
+        what: `Aprovou o comprovativo de estudante n.º ${entry.targetId ?? '?'}`,
+        note: institution ? `NIPC novo registado para ${institution}` : null,
+      };
+    }
+    case 'students.proof_reject': {
+      const reason = str(detail.reason_code);
+      return {
+        ...base,
+        what: `Recusou o comprovativo de estudante n.º ${entry.targetId ?? '?'}`,
+        note: reason ? `Motivo: ${rejectReasonLabel(reason)}` : null,
+      };
+    }
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':
@@ -106,6 +125,9 @@ export function describeEntry(entry: AuditEntry): EntryText {
         ? detail.fields.filter((f): f is string => typeof f === 'string').map((f) => FIELD_LABELS[f] ?? f)
         : [];
       const what = fields.length > 0 ? `dados sensíveis (${fields.join(', ')})` : 'dados sensíveis';
+      if (entry.targetType === 'student_proof') {
+        return { ...base, what: `Abriu o ficheiro do comprovativo de estudante n.º ${entry.targetId ?? '?'}`, note: null };
+      }
       return { ...base, what: entry.targetType === 'user' ? `Abriu ${what} de ${person}` : `Abriu ${what}`, note: null };
     }
     default:

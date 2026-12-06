@@ -328,7 +328,7 @@ describe('Registo de ações: pesquisa', () => {
 
   it('enquanto chega a pesquisa nova, a lista anterior fica esbatida e marcada como a atualizar', async () => {
     let release: (r: Response) => void = () => {};
-    await openPage({
+    const { calls } = await openPage({
       [SEARCH]: (init) => {
         const { q } = JSON.parse(String(init?.body));
         return q === 'lenta' ? new Promise<Response>((resolve) => (release = resolve)) : page([PAGE_1[1]]);
@@ -340,6 +340,9 @@ describe('Registo de ações: pesquisa', () => {
     expect(await screen.findByText('A atualizar a lista…')).toBeTruthy();
     expect(rowsOf()).toHaveLength(1); // a anterior continua à vista
     expect(screen.queryByRole('button', { name: 'Carregar mais' })).toBeNull();
+    // O aviso aparece logo, mas o pedido só sai depois da pausa da pesquisa: sem esperar por ele,
+    // `release` ainda era o vazio e a resposta nunca chegava (o teste falhava quando a máquina estava lenta).
+    await waitFor(() => expect(searchCalls(calls).some((c) => (c.body as { q: string }).q === 'lenta')).toBe(true));
     release(page([PAGE_1[0], PAGE_1[2]]));
     await waitFor(() => expect(rowsOf()).toHaveLength(2));
     expect(screen.queryByText('A atualizar a lista…')).toBeNull();

@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
@@ -167,3 +167,72 @@ class SessionStatus(BaseModel):
 class SessionRead(BaseModel):
     expires_at: datetime
     departments: list[Department]
+
+
+# The reasons a proof can be turned down for. Nothing is sent to the person (decided on
+# 6/12): the reason is kept in the audit log, so the team knows why later.
+RejectReason = Literal[
+    "unreadable",
+    "name_differs",
+    "not_current_year",
+    "not_a_proof_of_enrolment",
+    "looks_altered",
+    "other",
+]
+REJECT_REASONS = get_args(RejectReason)
+
+
+class StudentProofChecks(BaseModel):
+    """What the automatic reading found. Only facts, none of the document's text."""
+
+    signed: bool | None = None
+    signature_intact: bool | None = None
+    qualified_seal: bool | None = None
+    institution_known: bool | None = None
+    name_found: bool | None = None
+    school_year_current: bool | None = None
+    file_not_reused: bool | None = None
+
+
+class StudentProofItem(BaseModel):
+    id: int
+    submitted_at: datetime
+    file_kind: str
+    # The name of the account: the reviewer compares it with the document.
+    name: str
+    signer_organization: str | None = None
+    suggested_institution: str | None = None
+    # A tax number not yet known: approving needs the institution.
+    new_nipc: bool = False
+    checks: StudentProofChecks
+    reasons: list[str]
+    file_available: bool
+    # True when the proof is the reviewer's own: it cannot be opened or decided.
+    own: bool = False
+
+
+class StudentProofList(BaseModel):
+    items: list[StudentProofItem]
+
+
+class InstitutionRead(BaseModel):
+    key: str
+    name: str
+
+
+class StudentProofApproveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    institution: str | None = Field(default=None, max_length=40)
+
+
+class StudentProofRejectRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reason_code: RejectReason
+
+
+class StudentProofDecision(BaseModel):
+    id: int
+    status: str
+    decided_at: datetime | None = None

@@ -39,6 +39,19 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(describeEntry(entry({ targetName: null, targetId: null })).what).toBe('Deu acesso a «conta desconhecida»');
   });
 
+  it('comprovativos de estudante: aprovar, recusar com o motivo e abrir o ficheiro', () => {
+    const base = { targetType: 'student_proof', targetId: '31', targetName: null };
+    const approve = describeEntry(entry({ ...base, action: 'students.proof_approve', detail: { institution: 'UALG' } }));
+    expect(approve.what).toBe('Aprovou o comprovativo de estudante n.º 31');
+    expect(approve.note).toBe('NIPC novo registado para UALG');
+    expect(describeEntry(entry({ ...base, action: 'students.proof_approve', detail: { institution: null } })).note).toBeNull();
+    const reject = describeEntry(entry({ ...base, action: 'students.proof_reject', detail: { reason_code: 'looks_altered' } }));
+    expect(reject.what).toBe('Recusou o comprovativo de estudante n.º 31');
+    expect(reject.note).toBe('Motivo: Parece alterado');
+    const open = describeEntry(entry({ ...base, action: 'data.sensitive_read', detail: { fields: ['student_proof_file'] } }));
+    expect(open.what).toBe('Abriu o ficheiro do comprovativo de estudante n.º 31');
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;
