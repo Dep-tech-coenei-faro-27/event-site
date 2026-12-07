@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { usePageMeta } from '../../utils/usePageMeta';
 import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
@@ -84,6 +85,20 @@ export default function PaymentsPage() {
         Todos os pagamentos do site, com o estado de cada um. Só leitura: o NIF e a morada abrem-se na ficha da pessoa e ficam no
         registo de ações.
       </PageHero>
+
+      {can('payments.reconcile') && (
+        <section aria-labelledby="payments-reconcile-title" className="card">
+          <h2 id="payments-reconcile-title" className={H2}>
+            Conferir com o Stripe
+          </h2>
+          <p className={HINT} style={{ margin: '8px 0 12px' }}>
+            Compara o que o Stripe recebeu com o que o site contou, e mostra o que não bate.
+          </p>
+          <Link to="/admin/pagamentos/conferencia" className={BTN_SECONDARY}>
+            Abrir a conferência
+          </Link>
+        </section>
+      )}
 
       <section aria-labelledby="payments-list-title" className="card">
         <h2 id="payments-list-title" ref={title} tabIndex={-1} className={H2}>

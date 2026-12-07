@@ -10,7 +10,8 @@ import OriginLink from '../ui/OriginLink';
 import { BADGE_WARN, H2 } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import CancelTicketCard from './CancelTicketCard';
-import { paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
+import RefundCard from './RefundCard';
+import { isRefundable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
 
 /** As referências do site: `ENEI-` e dez letras ou números. Qualquer outra coisa nem se pede ao servidor. */
@@ -102,6 +103,8 @@ export default function PaymentPage() {
           <Fact label="Prazo">{formatDateTime(payment.expiresAt)}</Fact>
         </dl>
       </section>
+
+      {can('payments.refund') && isRefundable(payment.status) && <RefundCard payment={payment} onDone={reload} />}
 
       <section aria-labelledby="payment-provider-title" className="card">
         <h2 id="payment-provider-title" className={H2}>

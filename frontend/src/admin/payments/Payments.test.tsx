@@ -254,3 +254,130 @@ describe('Pagamentos: a página de um pagamento', () => {
     expect((await axe(container, AXE)).violations.map((v) => v.id)).toEqual([]);
   });
 });
+
+describe('Pagamentos: reembolsar', () => {
+  const REFUNDER = [...PERMS, 'payments.refund'];
+  const REF = 'ENEI-0000103';
+  const REFUND = `POST /admin/payments/${REF}/refund`;
+  const done = { reference: REF, status: 'refunded', amount_cents: 4594, ticket_cancelled: true, already_refunded: false };
+  const error = (status: number, code: string, message: string) => () => json(status, { detail: { code, message } });
+
+  const openRefund = (routes: Record<string, Handler | Response> = {}, extra: Record<string, unknown> = {}, permissions = REFUNDER) =>
+    openAdmin(`/admin/pagamentos/${REF}`, {
+      'GET /admin/me': meWith(permissions, ['tesoureiro']),
+      [`GET /admin/payments/${REF}`]: () => json(200, detail(extra)),
+      ...routes,
+    });
+
+  it('sem payments.refund não há cartão nem botão', async () => {
+    await openRefund({}, {}, PERMS);
+    await screen.findByRole('heading', { level: 1, name: REF }, SLOW);
+    expect(screen.queryByRole('heading', { name: 'Reembolso' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reembolsar/ })).toBeNull();
+  });
+
+  it.each(['pending', 'refunded', 'failed', 'expired'])('um pagamento %s não se reembolsa', async (status) => {
+    await openRefund({}, { status, confirmed_at: null });
+    await screen.findByRole('heading', { level: 1, name: REF }, SLOW);
+    expect(screen.queryByRole('button', { name: /Reembolsar/ })).toBeNull();
+  });
+
+  it('um pagamento confirmado avisa que o bilhete se cancela e só deixa confirmar com motivo', async () => {
+    await openRefund();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog', { name: 'Reembolsar este pagamento' });
+    expect(within(dialog).getByText(/45,94/, { selector: 'strong' })).toBeTruthy();
+    expect(within(dialog).getByText(/Ana Silva/)).toBeTruthy();
+    expect(within(dialog).getByText(/O bilhete deste pagamento fica cancelado/)).toBeTruthy();
+    const confirm = within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'site_error' } });
+    expect(confirm.disabled).toBe(false);
+  });
+
+  it('a reembolsar, sem bilhete: não fala de bilhete', async () => {
+    await openRefund({}, { status: 'refund_due', ticket_status: null });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByText(/bilhete deste pagamento/)).toBeNull();
+    expect(screen.getByText(/não há bilhete para dar/)).toBeTruthy();
+  });
+
+  it('reembolsa com o motivo escolhido, diz o resultado e recarrega o pagamento', async () => {
+    let refunded = false;
+    const { calls } = await openRefund(
+      { [REFUND]: () => ((refunded = true), json(200, done)) },
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'duplicate' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
+    await screen.findByText('Reembolsado: 45,94 €. O bilhete ficou cancelado e o lugar livre.');
+    expect(refunded).toBe(true);
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.path).toBe(`/admin/payments/${REF}/refund`);
+    expect(post.headers['X-Admin-Request']).toBe('1');
+    expect(post.body).toEqual({ reason: 'duplicate' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+  });
+
+  it('já reembolsado: diz que já estava', async () => {
+    await openRefund({ [REFUND]: () => json(200, { ...done, ticket_cancelled: false, already_refunded: true }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
+    await screen.findByText('Este pagamento já estava reembolsado.');
+  });
+
+  it.each([
+    [502, 'provider_error', 'O fornecedor não conseguiu devolver o dinheiro. O pagamento ficou como estava: tenta outra vez daqui a pouco.'],
+    [403, 'own_payment', 'Não podes tratar de um pagamento da tua própria conta. Pede a outra pessoa com acesso.'],
+    [409, 'nothing_to_refund', 'Este pagamento não chegou a ser pago: não há dinheiro para devolver.'],
+  ])('o erro %s fica no diálogo, com a frase do servidor, e dá para tentar outra vez', async (status, code, message) => {
+    await openRefund({ [REFUND]: error(status, code, message) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'site_error' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
+    await within(dialog).findByText(message);
+    expect((within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/^Reembolsado/)).toBeNull();
+  });
+
+  it('um 429 diz quando tentar outra vez', async () => {
+    await openRefund({
+      [REFUND]: () => new Response(JSON.stringify({ detail: { code: 'rate_limited', message: 'x' } }), { status: 429, headers: { 'Retry-After': '30' } }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
+    await within(dialog).findByText(/dentro de 30 segundos/);
+  });
+
+  it('uma resposta que não é a esperada manda confirmar o estado antes de repetir', async () => {
+    await openRefund({ [REFUND]: () => json(200, { ok: true }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
+    await within(dialog).findByText(/Confirma o estado do pagamento antes de repetir/);
+  });
+
+  it('Cancelar fecha o diálogo sem pedir nada ao servidor', async () => {
+    const { calls } = await openRefund();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('o diálogo passa a axe', async () => {
+    await openRefund();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
+    const dialog = await screen.findByRole('dialog');
+    expect((await axe(dialog, AXE)).violations.map((v) => v.id)).toEqual([]);
+  });
+});

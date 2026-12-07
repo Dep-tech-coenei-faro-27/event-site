@@ -452,6 +452,28 @@ class PaymentsSearchRequest(BaseModel):
     before_id: int | None = Field(default=None, gt=0)
 
 
+RefundReason = Literal["no_seat", "duplicate", "site_error", "other"]
+
+
+class PaymentRefundRequest(BaseModel):
+    """Why the money goes back: a closed list, so the log never holds free text."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: RefundReason
+
+
+class PaymentRefunded(BaseModel):
+    reference: str
+    # ``refunded``: the payment is closed and the money is on its way back.
+    status: str
+    amount_cents: int
+    # The ticket of this payment was cancelled and its seat freed.
+    ticket_cancelled: bool
+    # The payment was already refunded: nothing was done now.
+    already_refunded: bool
+
+
 class PaymentDetail(PaymentRow):
     provider: str
     # The identifier of the payment at the provider, to find it in its dashboard.
@@ -484,3 +506,59 @@ class TicketCancelled(BaseModel):
     # went back, which this does not touch.
     status: str
     already_cancelled: bool
+
+
+class ReconcileFinding(BaseModel):
+    """One payment that does not match (or needs a look). Ids, states and amounts:
+    never a name, an email, a phone or a tax number."""
+
+    # ``problem`` needs an answer; ``info`` is only so it is seen.
+    level: Literal["problem", "info"]
+    # What it is, as a stable code: the panel writes the sentence for each.
+    kind: str
+    # Still very recent: the webhook may be on its way (only on ``info``).
+    recent: bool
+    reference: str
+    payment_intent: str
+    site_status: str
+    site_amount_cents: int | None
+    stripe_status: str
+    stripe_amount_cents: int | None
+    stripe_refunded_cents: int
+    # Not in the run before this one (always ``false`` when there is none to compare).
+    # Worked out when the run is read, never stored.
+    is_new: bool = False
+
+
+class ReconcileTotals(BaseModel):
+    stripe_paid: int
+    stripe_cents: int
+    stripe_refunded_cents: int
+    site_counted: int
+    site_cents: int
+    # Payments of other products of the same Stripe account, left out of the comparison.
+    other_paid: int
+
+
+class ReconcileRunSummary(BaseModel):
+    id: int
+    ran_at: datetime
+    ran_by: str | None
+    problems: int
+    infos: int
+
+
+class ReconcileRunOut(ReconcileRunSummary):
+    totals: ReconcileTotals
+    findings: list[ReconcileFinding]
+    # When the run it was compared with (for ``is_new``) was made; null if it is the
+    # first one, or the earlier one kept too few findings to compare.
+    compared_with: datetime | None
+    # Findings that were not kept (too many); the counts above are complete.
+    findings_left_out: int
+
+
+class ReconcileLatest(BaseModel):
+    latest: ReconcileRunOut | None
+    # The runs before it, newest first (dates and counts only).
+    previous: list[ReconcileRunSummary]

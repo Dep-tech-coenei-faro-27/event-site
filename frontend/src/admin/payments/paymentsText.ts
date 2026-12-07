@@ -27,6 +27,19 @@ export const paymentTicketLabel = (status: string | null): string => (status ===
 const PROVIDERS: Record<string, string> = { stripe: 'Stripe' };
 export const providerLabel = (provider: string): string => PROVIDERS[provider] ?? provider;
 
+/** Os motivos de um reembolso: o valor é o que o servidor aceita (lista fechada, sem texto livre). */
+export const REFUND_REASONS = [
+  { value: 'no_seat', label: 'Sem lugar (já tinha bilhete ou esgotou)' },
+  { value: 'duplicate', label: 'Pagamento duplicado' },
+  { value: 'site_error', label: 'Erro do site' },
+  { value: 'other', label: 'Outro motivo' },
+] as const;
+
+export const refundReasonLabel = (reason: string): string => REFUND_REASONS.find((r) => r.value === reason)?.label ?? reason;
+
+/** Só se devolve o que chegou: à espera de devolução, ou pago (e então o bilhete deste pagamento cancela-se). */
+export const isRefundable = (status: string): boolean => status === 'refund_due' || status === 'confirmed';
+
 export const paymentPath = (reference: string) => `/admin/pagamentos/${encodeURIComponent(reference)}`;
 
 /** Quem o pagamento é: o nome, ou o número da conta quando o teu departamento não vê contactos. */
