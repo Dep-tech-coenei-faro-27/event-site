@@ -34,7 +34,7 @@ export const AREAS: readonly AdminArea[] = [
     label: 'Pagamentos',
     description: 'Pagamentos, reembolsos e a conferência com o Stripe.',
     anyOf: ['payments.read', 'billing.read'],
-    path: null,
+    path: '/admin/pagamentos',
   },
   {
     id: 'pricing',
