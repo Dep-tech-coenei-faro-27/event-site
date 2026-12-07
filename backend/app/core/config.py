@@ -142,6 +142,8 @@ class Settings(BaseSettings):
     # Emails sent again from a person's page: a ceiling per account of staff, so that a
     # stolen session cannot fill the queue (the wait per person is in the route).
     RATE_LIMIT_ADMIN_RESEND_PER_MINUTE: int = Field(default=10, gt=0)
+    # Giving money back from a payment's page: few, each one moves money.
+    RATE_LIMIT_ADMIN_REFUND_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)

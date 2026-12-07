@@ -452,6 +452,28 @@ class PaymentsSearchRequest(BaseModel):
     before_id: int | None = Field(default=None, gt=0)
 
 
+RefundReason = Literal["no_seat", "duplicate", "site_error", "other"]
+
+
+class PaymentRefundRequest(BaseModel):
+    """Why the money goes back: a closed list, so the log never holds free text."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: RefundReason
+
+
+class PaymentRefunded(BaseModel):
+    reference: str
+    # ``refunded``: the payment is closed and the money is on its way back.
+    status: str
+    amount_cents: int
+    # The ticket of this payment was cancelled and its seat freed.
+    ticket_cancelled: bool
+    # The payment was already refunded: nothing was done now.
+    already_refunded: bool
+
+
 class PaymentDetail(PaymentRow):
     provider: str
     # The identifier of the payment at the provider, to find it in its dashboard.

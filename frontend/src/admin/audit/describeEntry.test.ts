@@ -78,6 +78,20 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(run('x').note).toBeNull();
   });
 
+  it('um reembolso: o valor, o motivo e o bilhete; uma falha do Stripe diz-se', () => {
+    const base = { targetType: 'payment', targetId: 'ENEI-0000000202' };
+    const done = describeEntry(
+      entry({ ...base, action: 'payments.refund', detail: { reason: 'site_error', amount_cents: 4594, ticket_cancelled: true } }),
+    );
+    expect(done.what).toBe('Reembolsou o pagamento ENEI-0000000202 (45,94\u00a0€)');
+    expect(done.note).toBe('Motivo: Erro do site · O bilhete ficou cancelado');
+    const noTicket = describeEntry(entry({ ...base, action: 'payments.refund', detail: { reason: 'no_seat', amount_cents: 5000, ticket_cancelled: false } }));
+    expect(noTicket.note).toBe('Motivo: Sem lugar (já tinha bilhete ou esgotou)');
+    const failed = describeEntry(entry({ ...base, action: 'payments.refund_failed', detail: { reason: 'duplicate', amount_cents: 5000 } }));
+    expect(failed.what).toBe('Tentou reembolsar o pagamento ENEI-0000000202 (50,00\u00a0€), mas o Stripe falhou');
+    expect(describeEntry(entry({ ...base, action: 'payments.refund', detail: {} })).what).toBe('Reembolsou o pagamento ENEI-0000000202');
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;
