@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAuditEntry, parseAuditFilterOptions, parseAuditPage, type AuditEntry } from './auditApi';
-import { describeEntry } from './describeEntry';
+import { ACTION_LABELS, describeEntry } from './describeEntry';
 import { InvalidResponseError } from '../parse';
 
 const entry = (over: Partial<AuditEntry> = {}): AuditEntry => ({
@@ -62,11 +62,49 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(billing.what).toBe('Abriu dados sensíveis (morada de faturação, NIF de faturação) de Maria Silva');
   });
 
+  it('exportar os pagamentos diz o intervalo e quantos levava, sem dados pessoais', () => {
+    const out = describeEntry(
+      entry({ action: 'billing.export', targetType: 'billing_export', targetId: '2026-11-01..2026-11-30', detail: { from: '2026-11-01', to: '2026-11-30', rows: 128 } }),
+    );
+    expect(out.what).toBe('Exportou os pagamentos de 2026-11-01 a 2026-11-30, com nome, contactos e NIF');
+    expect(out.note).toBe('128 pagamentos');
+    expect(ACTION_LABELS['billing.export']).toBe('Pagamentos exportados');
+  });
+
   it('reenviar um email: o tipo diz-se em palavras', () => {
     const resend = (kind: unknown) =>
       describeEntry(entry({ action: 'people.resend_email', targetType: 'user', detail: { kind } })).what;
     expect(resend('ticket')).toBe('Reenviou o email do bilhete a Maria Silva');
     expect(resend('verification')).toBe('Reenviou o email de verificação a Maria Silva');
+  });
+
+  it('retirar um bilhete: o motivo diz-se em palavras e nunca se fala em dinheiro devolvido', () => {
+    const cancel = describeEntry(entry({ action: 'tickets.cancel', targetType: 'payment', targetId: 'ENEI-0000000401', detail: { reason: 'dispute_lost' } }));
+    expect(cancel.what).toBe('Retirou o bilhete do pagamento ENEI-0000000401, sem devolver dinheiro');
+    expect(cancel.note).toBe('Motivo: Disputa perdida');
+  });
+
+  it('conferir com o Stripe: diz-se quantos não batem', () => {
+    const run = (problems: unknown) => describeEntry(entry({ action: 'payments.reconcile', targetType: 'reconcile_run', targetId: '4', detail: { problems, infos: 0 } }));
+    expect(run(0).what).toBe('Conferiu os pagamentos com o Stripe');
+    expect(run(0).note).toBe('Tudo bateu');
+    expect(run(1).note).toBe('1 pagamento não bate');
+    expect(run(6).note).toBe('6 pagamentos não batem');
+    expect(run('x').note).toBeNull();
+  });
+
+  it('um reembolso: o valor, o motivo e o bilhete; uma falha do Stripe diz-se', () => {
+    const base = { targetType: 'payment', targetId: 'ENEI-0000000202' };
+    const done = describeEntry(
+      entry({ ...base, action: 'payments.refund', detail: { reason: 'site_error', amount_cents: 4594, ticket_cancelled: true } }),
+    );
+    expect(done.what).toBe('Reembolsou o pagamento ENEI-0000000202 (45,94\u00a0€)');
+    expect(done.note).toBe('Motivo: Erro do site · O bilhete ficou cancelado');
+    const noTicket = describeEntry(entry({ ...base, action: 'payments.refund', detail: { reason: 'no_seat', amount_cents: 5000, ticket_cancelled: false } }));
+    expect(noTicket.note).toBe('Motivo: Sem lugar (já tinha bilhete ou esgotou)');
+    const failed = describeEntry(entry({ ...base, action: 'payments.refund_failed', detail: { reason: 'duplicate', amount_cents: 5000 } }));
+    expect(failed.what).toBe('Tentou reembolsar o pagamento ENEI-0000000202 (50,00\u00a0€), mas o Stripe falhou');
+    expect(describeEntry(entry({ ...base, action: 'payments.refund', detail: {} })).what).toBe('Reembolsou o pagamento ENEI-0000000202');
   });
 
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {

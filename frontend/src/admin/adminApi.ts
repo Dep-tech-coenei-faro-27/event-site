@@ -1,4 +1,4 @@
-import { ApiError, http } from '../utils/http';
+import { ApiError, http, type Download } from '../utils/http';
 import { CODE, PERMISSIONS_MAY_HAVE_CHANGED, SESSION_ENDED_CODES, messageFor } from './errors';
 
 /** Um erro do painel já traduzido: `message` está em português e pode ir direto ao ecrã. */
@@ -77,6 +77,8 @@ function askForPassword(): Promise<boolean> {
 export interface AdminRequestOptions {
   body?: unknown;
   signal?: AbortSignal;
+  /** A resposta é um ficheiro (ver `adminApi.download`). */
+  download?: boolean;
   /** Não avisa o AdminContext (é o próprio contexto a pedir `/admin/me`: evita ciclos). */
   quiet?: boolean;
 }
@@ -87,6 +89,7 @@ async function send<T>(method: string, path: string, options: AdminRequestOption
       method,
       body: options.body,
       signal: options.signal,
+      responseType: options.download ? 'blob' : undefined,
       // A verificação das escritas do servidor exige este cabeçalho: é posto aqui, num só sítio.
       headers: { 'X-Admin-Request': '1' },
     });
@@ -120,5 +123,8 @@ export const adminApi = {
     send<T>('PUT', path, { ...options, body }, true),
   patch: <T = unknown>(path: string, body?: unknown, options: AdminRequestOptions = {}) =>
     send<T>('PATCH', path, { ...options, body }, true),
+  /** Um `POST` cuja resposta é um ficheiro: o mesmo tratamento de erros e de palavra-passe que os outros pedidos. */
+  download: (path: string, body?: unknown, options: AdminRequestOptions = {}) =>
+    send<Download>('POST', path, { ...options, body, download: true }, true),
   delete: <T = unknown>(path: string, options: AdminRequestOptions = {}) => send<T>('DELETE', path, options, true),
 };
