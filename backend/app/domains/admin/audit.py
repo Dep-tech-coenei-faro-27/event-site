@@ -77,6 +77,8 @@ class AuditAction(StrEnum):
     SETTINGS_UPDATE = "settings.update"
     PEOPLE_FIX_NAME = "people.fix_name"
     PEOPLE_RESEND_EMAIL = "people.resend_email"
+    PAYMENT_REFUND = "payments.refund"
+    PAYMENT_REFUND_FAILED = "payments.refund_failed"
     STUDENT_PROOF_APPROVE = "students.proof_approve"
     STUDENT_PROOF_REJECT = "students.proof_reject"
     REAUTH_FAILED = "session.reauth_failed"
