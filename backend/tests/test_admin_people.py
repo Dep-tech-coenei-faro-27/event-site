@@ -498,11 +498,13 @@ def test_the_page_of_a_person_has_the_account_the_ticket_the_payments_and_the_ti
         ]
     )
     db_session.commit()
-    reader(auth_client, db_session)
+    # The treasurer: the one who reads payments.
+    reader(auth_client, db_session, Department.TESOUREIRO)
 
     body = auth_client.get(person_url(ana.id)).json()
 
     assert body["contact_hidden"] is False
+    assert body["payments_hidden"] is False
     assert body["account"]["name"] == "Ana Lúcia Tomás"
     assert body["account"]["email"] == "ana@gmail.com"
     assert body["account"]["phone"] == "+351 912 345 678"
@@ -530,6 +532,39 @@ def test_the_page_of_a_person_has_the_account_the_ticket_the_payments_and_the_ti
     assert "proof_viewed" not in kinds
     moments = [entry["at"] for entry in body["timeline"]]
     assert moments == sorted(moments, reverse=True)
+
+
+@pytest.mark.parametrize("department", [Department.MESA, Department.LOGISTICA])
+def test_without_payments_read_the_page_has_no_money_at_all(
+    auth_client, db_session, crowd, department
+):
+    """Amounts, discount codes and payment references are the treasurer's: the others
+    see the ticket and its state, and the page says the payments are hidden."""
+    reader(auth_client, db_session, department)
+
+    response = auth_client.get(person_url(crowd["ana"].id))
+    body = response.json()
+
+    assert body["payments_hidden"] is True
+    assert body["payments"] == []
+    assert [ticket["status"] for ticket in body["tickets"]] == ["paid"]
+    for money in ("ENEI-0000000101", "EARLY", "5000"):
+        assert money not in response.text
+    kinds = {entry["kind"] for entry in body["timeline"]}
+    assert not kinds & {"payment_started", "payment_confirmed"}
+    assert "ticket_paid" in kinds
+
+
+@pytest.mark.parametrize("department", [Department.PRESIDENTE, Department.TECH])
+def test_the_full_access_departments_see_the_payments(
+    auth_client, db_session, crowd, department
+):
+    reader(auth_client, db_session, department)
+
+    body = auth_client.get(person_url(crowd["ana"].id)).json()
+
+    assert body["payments_hidden"] is False
+    assert [payment["reference"] for payment in body["payments"]] == ["ENEI-0000000101"]
 
 
 def test_the_page_never_carries_the_tax_data_the_file_or_a_token(

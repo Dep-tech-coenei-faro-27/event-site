@@ -138,6 +138,8 @@ export interface PersonDetail {
   tickets: PersonTicket[];
   student: PersonStudent;
   payments: PersonPayment[];
+  /** `true` quando o teu departamento não lê pagamentos: a lista vem vazia e não quer dizer «nada pago». */
+  paymentsHidden: boolean;
   /** `kind` é um código que o ecrã traduz (`peopleText`); um código novo vê-se como veio. */
   timeline: { at: Date; kind: string }[];
   /** Quando cada email volta a poder ser reenviado (se foi enviado há pouco, por quem for); `null` = já. */
@@ -218,6 +220,7 @@ export function parsePersonDetail(raw: unknown): PersonDetail {
     tickets: parseList(raw.tickets, parseTicket, 'tickets'),
     student: parseStudent(raw.student),
     payments: parseList(raw.payments, parsePayment, 'payments'),
+    paymentsHidden: raw.payments_hidden === true,
     timeline: parseList(
       raw.timeline,
       (entry) => {

@@ -335,15 +335,22 @@ def get_person(
             select(Ticket).where(Ticket.user_id == user.id).order_by(Ticket.id.desc())
         )
     )
-    payments = [
-        (transaction, tier_name)
-        for transaction, tier_name in db.execute(
-            select(Transaction, TicketTierPrice.name)
-            .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
-            .where(Transaction.user_id == user.id)
-            .order_by(Transaction.id.desc())
-        )
-    ]
+    # Money (amounts, discount code, references) is the treasurer's: whoever cannot read
+    # payments sees the ticket and its state, and no payment at all.
+    can_see_payments = Permission.PAYMENTS_READ in staff.permissions
+    payments = (
+        [
+            (transaction, tier_name)
+            for transaction, tier_name in db.execute(
+                select(Transaction, TicketTierPrice.name)
+                .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
+                .where(Transaction.user_id == user.id)
+                .order_by(Transaction.id.desc())
+            )
+        ]
+        if can_see_payments
+        else []
+    )
     proof = db.scalars(
         select(StudentProof)
         .where(StudentProof.user_id == user.id)
@@ -384,6 +391,7 @@ def get_person(
         ),
         id=user.id,
         contact_hidden=not can_contact,
+        payments_hidden=not can_see_payments,
         account=PersonAccount(
             name=user.name if can_contact else None,
             email=user.email if can_contact else None,

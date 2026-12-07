@@ -353,6 +353,9 @@ class PersonTimelineEntry(BaseModel):
 class PersonDetail(BaseModel):
     id: int
     contact_hidden: bool
+    # True when the reader may not see payments (``payments`` is then empty): the page
+    # says so instead of claiming that the person paid nothing.
+    payments_hidden: bool = False
     account: PersonAccount
     tickets: list[PersonTicket]
     student: PersonStudent
