@@ -52,6 +52,7 @@ PER_ID_ROUTES = {
     "/api/admin/students/proofs/1/file": "not_found",
     "/api/admin/people/1": "not_found",
     "/api/admin/people/1/billing": "not_found",
+    "/api/admin/payments/1": "not_found",
 }
 
 

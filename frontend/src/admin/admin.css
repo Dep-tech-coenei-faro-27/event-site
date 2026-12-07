@@ -1394,3 +1394,30 @@
     white-space: normal;
   }
 }
+
+/* Pagamentos: cinco colunas curtas, por isso, com a tabela à vista (a partir dos 640 px), o espaço entre colunas é mais pequeno: com a barra lateral ao lado
+   (por volta dos 940 px) a tabela já não cabia e deslizava na horizontal. */
+@media (min-width: 640px) {
+  .adm .tablewrap.payments th, .adm .tablewrap.payments td { padding-left: 6px; padding-right: 6px; }
+}
+
+/* Pagamentos entre os 640 e os 767 px: a tabela normal continua (como nas Pessoas), com menos espaço entre colunas para o nome não partir em quatro linhas;
+   abaixo disso, cartões. */
+@media (min-width: 640px) and (max-width: 767px) {
+  .adm .tablewrap.payments { overflow-x: auto; }
+  .adm .tablewrap.payments table { display: table; }
+  .adm .tablewrap.payments thead { position: static; display: table-header-group; width: auto; height: auto; overflow: visible; clip: auto; }
+  .adm .tablewrap.payments tbody { display: table-row-group; }
+  .adm .tablewrap.payments tr { display: table-row; padding: 0; }
+  .adm .tablewrap.payments th, .adm .tablewrap.payments td { display: table-cell; padding: 12px 6px; border-bottom: 1px solid var(--adm-line); }
+  .adm .tablewrap.payments tr:last-child td, .adm .tablewrap.payments tr:last-child th { border-bottom: 0; }
+  .adm .tablewrap.payments td::before { display: none; }
+  .adm .tablewrap.payments th[scope='row'] { color: #fff; font-size: 14px; }
+  .adm .tablewrap.payments thead th { padding: 11px 6px; color: var(--adm-subtle); font: 600 10px Montserrat, system-ui, sans-serif; letter-spacing: 0.12em; text-transform: uppercase; white-space: nowrap; }
+}
+
+@media (min-width: 640px) and (max-width: 767px) {
+  .adm .tablewrap.payments .adm-nowrap {
+    white-space: normal;
+  }
+}

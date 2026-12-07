@@ -11,7 +11,11 @@ import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
 import RequirePermission from './RequirePermission';
+import PaymentPage from './payments/PaymentPage';
+import PaymentsPage from './payments/PaymentsPage';
 import PeoplePage from './people/PeoplePage';
+import { forgetScrolls } from './backLink';
+import { clearView as clearPaymentsView } from './payments/paymentsView';
 import { clearView } from './people/peopleView';
 import PersonPage from './people/PersonPage';
 import StudentsPage from './students/StudentsPage';
@@ -26,8 +30,15 @@ import './admin.css';
 export default function AdminRoutes() {
   const { user } = useAuth();
   useNoIndex();
-  // Sair do painel esquece a lista de Pessoas que estava guardada para o «Voltar».
-  useEffect(() => clearView, []);
+  // Sair do painel esquece as listas (Pessoas, Pagamentos) e as posições que estavam guardadas para o «Voltar».
+  useEffect(
+    () => () => {
+      clearView();
+      clearPaymentsView();
+      forgetScrolls();
+    },
+    [],
+  );
 
   // `key` = a conta: outra pessoa a entrar no mesmo separador nunca vê o estado da anterior.
   return (
@@ -72,6 +83,22 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="people.search">
                 <PersonPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="pagamentos"
+            element={
+              <RequirePermission permission="payments.read">
+                <PaymentsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="pagamentos/:reference"
+            element={
+              <RequirePermission permission="payments.read">
+                <PaymentPage />
               </RequirePermission>
             }
           />
