@@ -119,3 +119,27 @@ export function fetchPayments(options: { filters?: PaymentsFilters; beforeId?: n
 export function fetchPayment(reference: string, signal?: AbortSignal) {
   return adminApi.get<unknown>(`/payments/${encodeURIComponent(reference)}`, { signal }).then(parsePaymentDetail);
 }
+
+export interface PaymentRefunded {
+  reference: string;
+  amountCents: number;
+  /** O bilhete deste pagamento ficou cancelado e o lugar livre. */
+  ticketCancelled: boolean;
+  /** Já estava reembolsado: nada se fez agora. */
+  alreadyRefunded: boolean;
+}
+
+/**
+ * Devolve o dinheiro de um pagamento pelo Stripe (`payments.refund`). O motivo vem de uma lista fechada.
+ * Pede a palavra-passe outra vez se já passaram 5 minutos (o diálogo é o de `adminApi`).
+ */
+export const refundPayment = (reference: string, reason: string) =>
+  adminApi.post<unknown>(`/payments/${encodeURIComponent(reference)}/refund`, { reason }).then((raw): PaymentRefunded => {
+    if (!isObject(raw) || raw.status !== 'refunded') throw new InvalidResponseError('refund');
+    return {
+      reference: text(raw.reference, 'reference'),
+      amountCents: integer(raw.amount_cents, 'amount_cents'),
+      ticketCancelled: raw.ticket_cancelled === true,
+      alreadyRefunded: raw.already_refunded === true,
+    };
+  });

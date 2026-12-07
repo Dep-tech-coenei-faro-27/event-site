@@ -1,5 +1,7 @@
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
+import { formatEuros } from '../people/peopleText';
+import { refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
 
@@ -12,6 +14,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
   'people.resend_email': 'Email reenviado',
+  'payments.refund': 'Pagamento reembolsado',
+  'payments.refund_failed': 'Reembolso falhado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -127,6 +131,23 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: detail.kind === 'ticket' ? `Reenviou o email do bilhete a ${person}` : `Reenviou o email de verificação a ${person}`,
         note: null,
       };
+    case 'payments.refund':
+    case 'payments.refund_failed': {
+      const reason = str(detail.reason);
+      const amount = typeof detail.amount_cents === 'number' ? ` (${formatEuros(detail.amount_cents)})` : '';
+      const failed = entry.action === 'payments.refund_failed';
+      const parts = [
+        reason ? `Motivo: ${refundReasonLabel(reason)}` : null,
+        !failed && detail.ticket_cancelled === true ? 'O bilhete ficou cancelado' : null,
+      ].filter((part): part is string => part !== null);
+      return {
+        ...base,
+        what: failed
+          ? `Tentou reembolsar o pagamento ${entry.targetId ?? '?'}${amount}, mas o Stripe falhou`
+          : `Reembolsou o pagamento ${entry.targetId ?? '?'}${amount}`,
+        note: parts.length > 0 ? parts.join(' · ') : null,
+      };
+    }
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':

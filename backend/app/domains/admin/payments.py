@@ -1,12 +1,17 @@
 """The payments of the event in the panel: a list to search and the page of one payment.
 
-Read only. Money needs ``payments.read``; the name of the person needs
-``people.contact`` too. The tax number and the address of a payment are not here: they
-are opened apart, one person at a time and recorded, in ``GET /people/{id}/billing``.
-Nothing here is recorded in the audit log because nothing here is tax data (the page of
-a person works the same way).
+Reading needs ``payments.read``; the name of the person needs ``people.contact`` too.
+The tax number and the address of a payment are not here: they are opened apart, one
+person at a time and recorded, in ``GET /people/{id}/billing``. Reading is not recorded
+in the audit log because nothing read here is tax data (the page of a person works the
+same way).
+
+The one thing that changes money is ``POST /{reference}/refund`` (``payments.refund``,
+the password typed again, a reason from a closed list, always recorded). It uses the
+same ``refund_payment`` as the command line, which is safe to repeat.
 """
 
+import logging
 import re
 from datetime import UTC, datetime
 
@@ -18,7 +23,7 @@ from sqlalchemy.orm import Session
 from app.core.config import settings
 from app.core.rate_limit import RateLimit, enforce_rate_limit
 from app.db.session import get_db
-from app.domains.admin.audit import read_only_post
+from app.domains.admin.audit import AuditAction, audited, read_only_post, record
 from app.domains.admin.audit_search import (
     fold,
     fold_sql,
@@ -30,14 +35,23 @@ from app.domains.admin.dependencies import (
     StaffSession,
     require,
     require_any_staff,
+    require_recent_password,
 )
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import (
     PaymentDetail,
+    PaymentRefunded,
+    PaymentRefundRequest,
     PaymentRow,
     PaymentsPage,
     PaymentsSearchRequest,
     PaymentStatusFilter,
+)
+from app.domains.payments.gateway import (
+    MBWayGateway,
+    PaymentGatewayError,
+    RefundingGateway,
+    get_mbway_gateway,
 )
 from app.domains.payments.models import (
     TicketTier,
@@ -45,8 +59,11 @@ from app.domains.payments.models import (
     Transaction,
     TransactionStatus,
 )
-from app.domains.tickets.models import Ticket
+from app.domains.payments.service import PaymentError, refund_payment
+from app.domains.tickets.models import PaymentStatus, Ticket
 from app.domains.users.models import User
+
+logger = logging.getLogger(__name__)
 
 router = AdminRouter(
     prefix="/admin/payments",
@@ -288,4 +305,154 @@ def get_payment(
         expires_at=transaction.expires_at,
         ticket_status=str(ticket_status) if ticket_status is not None else None,
         person_linked=Permission.PEOPLE_SEARCH in staff.permissions,
+    )
+
+
+def payment_gateway() -> MBWayGateway:
+    """The provider, or a clear 503 while payments are off."""
+    try:
+        return get_mbway_gateway()
+    except HTTPException:
+        raise _error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "payments_off",
+            "Os pagamentos estão desligados: não há como devolver o dinheiro.",
+        ) from None
+
+
+def _refund_limit(db: Session, staff: StaffSession) -> None:
+    enforce_rate_limit(
+        db,
+        (
+            RateLimit(
+                "admin_payments_refund", settings.RATE_LIMIT_ADMIN_REFUND_PER_MINUTE, 60
+            ),
+        ),
+        str(staff.user.id),
+    )
+
+
+@router.post(
+    "/{reference}/refund",
+    response_model=PaymentRefunded,
+    openapi_extra=audited(AuditAction.PAYMENT_REFUND),
+)
+def refund(
+    reference: str,
+    payload: PaymentRefundRequest,
+    staff: StaffSession = Depends(require(Permission.PAYMENTS_REFUND)),
+    _recent: StaffSession = Depends(require_recent_password),
+    db: Session = Depends(get_db),
+    gateway: MBWayGateway = Depends(payment_gateway),
+) -> PaymentRefunded:
+    """Give the money of a payment back: ``refund_due`` or ``confirmed``.
+
+    A confirmed payment also cancels its ticket and frees the seat (the person can buy
+    again). Nobody refunds a payment of their own account. The entry is written and
+    committed **before** the provider is called (money must never leave without a
+    record of who asked); if the provider then fails, a second entry says so and the
+    payment stays as it was. Repeating it is safe: an already refunded payment answers
+    at once without a new entry, and the provider gets one idempotency key per payment.
+    """
+    _refund_limit(db, staff)
+    if len(reference) > REFERENCE_CHARS:
+        raise _error(
+            status.HTTP_404_NOT_FOUND, "not_found", "Pagamento não encontrado."
+        )
+    transaction = db.scalar(
+        select(Transaction).where(Transaction.reference == reference).with_for_update()
+    )
+    if transaction is None:
+        raise _error(
+            status.HTTP_404_NOT_FOUND, "not_found", "Pagamento não encontrado."
+        )
+    if transaction.user_id == staff.user.id:
+        raise _error(
+            status.HTTP_403_FORBIDDEN,
+            "own_payment",
+            "Não podes reembolsar um pagamento da tua própria conta. "
+            "Pede a outra pessoa com acesso.",
+        )
+    amount_cents = transaction.amount_cents
+    if transaction.status is TransactionStatus.REFUNDED:
+        return PaymentRefunded(
+            reference=reference,
+            status=transaction.status.value,
+            amount_cents=amount_cents,
+            ticket_cancelled=False,
+            already_refunded=True,
+        )
+    if transaction.status not in (
+        TransactionStatus.REFUND_DUE,
+        TransactionStatus.CONFIRMED,
+    ):
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "nothing_to_refund",
+            "Este pagamento não chegou a ser pago: não há dinheiro para devolver.",
+        )
+    if (
+        transaction.provider != gateway.name
+        or not transaction.provider_reference
+        or not isinstance(gateway, RefundingGateway)
+    ):
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "not_refundable_here",
+            "Este pagamento não se reembolsa daqui: faz-se no painel do fornecedor.",
+        )
+    ticket_cancelled = (
+        db.scalar(
+            select(Ticket.id).where(
+                Ticket.transaction_reference == reference,
+                Ticket.payment_status != PaymentStatus.CANCELLED,
+            )
+        )
+        is not None
+    )
+    detail = {
+        "reason": payload.reason,
+        "amount_cents": amount_cents,
+        "ticket_cancelled": ticket_cancelled,
+    }
+    record(
+        db,
+        AuditAction.PAYMENT_REFUND,
+        actor=staff.user,
+        target_type="payment",
+        target_id=reference,
+        detail=detail,
+    )
+    db.commit()
+    try:
+        refunded = refund_payment(db, reference, gateway)
+    except PaymentGatewayError as exc:
+        db.rollback()
+        logger.warning("Refund of %s failed at the provider: %s", reference, exc)
+        record(
+            db,
+            AuditAction.PAYMENT_REFUND_FAILED,
+            actor=staff.user,
+            target_type="payment",
+            target_id=reference,
+            detail={"reason": payload.reason, "amount_cents": amount_cents},
+        )
+        db.commit()
+        raise _error(
+            status.HTTP_502_BAD_GATEWAY,
+            "provider_error",
+            "O fornecedor não conseguiu devolver o dinheiro. O pagamento ficou como "
+            "estava: tenta outra vez daqui a pouco.",
+        ) from None
+    except PaymentError as exc:
+        db.rollback()
+        raise _error(
+            exc.status_code, "nothing_to_refund", "Este pagamento já não se reembolsa."
+        ) from None
+    return PaymentRefunded(
+        reference=reference,
+        status=refunded.status.value,
+        amount_cents=amount_cents,
+        ticket_cancelled=ticket_cancelled,
+        already_refunded=False,
     )
