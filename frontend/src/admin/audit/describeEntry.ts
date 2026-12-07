@@ -12,6 +12,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
   'people.resend_email': 'Email reenviado',
+  'payments.reconcile': 'Conferência com o Stripe',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -127,6 +128,14 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: detail.kind === 'ticket' ? `Reenviou o email do bilhete a ${person}` : `Reenviou o email de verificação a ${person}`,
         note: null,
       };
+    case 'payments.reconcile': {
+      const problems = typeof detail.problems === 'number' ? detail.problems : null;
+      return {
+        ...base,
+        what: 'Conferiu os pagamentos com o Stripe',
+        note: problems === null ? null : problems === 0 ? 'Tudo bateu' : problems === 1 ? '1 pagamento não bate' : `${problems} pagamentos não batem`,
+      };
+    }
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':

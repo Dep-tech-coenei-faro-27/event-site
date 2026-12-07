@@ -66,6 +66,8 @@ const MESSAGES: Record<string, string> = {
   institution_unknown: 'Essa instituição não existe.',
   nipc_conflict: 'Este NIPC já pertence a outra instituição. Escolhe essa ou fala com a equipa Tech.',
   file_reused: 'O mesmo ficheiro já verificou outra conta. Recusa este comprovativo.',
+  stripe_read_failed: 'Não foi possível ler o Stripe. Não ficou nada guardado: tenta outra vez daqui a pouco.',
+  stripe_not_configured: 'Não há ligação ao Stripe neste ambiente: não há nada para conferir.',
   // Só aparecem por engano de configuração: a equipa Tech tem de ser avisada.
   origin_not_allowed: 'O painel não está bem configurado neste endereço. Avisa a equipa Tech.',
   admin_header_missing: 'O painel não está bem configurado neste endereço. Avisa a equipa Tech.',

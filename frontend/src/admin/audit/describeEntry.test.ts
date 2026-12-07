@@ -69,6 +69,15 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(resend('verification')).toBe('Reenviou o email de verificação a Maria Silva');
   });
 
+  it('conferir com o Stripe: diz-se quantos não batem', () => {
+    const run = (problems: unknown) => describeEntry(entry({ action: 'payments.reconcile', targetType: 'reconcile_run', targetId: '4', detail: { problems, infos: 0 } }));
+    expect(run(0).what).toBe('Conferiu os pagamentos com o Stripe');
+    expect(run(0).note).toBe('Tudo bateu');
+    expect(run(1).note).toBe('1 pagamento não bate');
+    expect(run(6).note).toBe('6 pagamentos não batem');
+    expect(run('x').note).toBeNull();
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;
