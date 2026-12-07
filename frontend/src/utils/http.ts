@@ -21,7 +21,18 @@ export class NetworkError extends Error {
   }
 }
 
-type HttpOptions = Omit<RequestInit, 'body'> & { body?: unknown };
+type HttpOptions = Omit<RequestInit, 'body'> & {
+  body?: unknown;
+  /** `blob`: a resposta é um ficheiro (um CSV), devolvido com o nome que o servidor lhe deu. */
+  responseType?: 'blob';
+};
+
+export interface Download {
+  blob: Blob;
+  filename: string;
+  /** Quantas linhas leva (o servidor diz em `X-Rows`), se disser. */
+  rows: number | null;
+}
 
 let onUnauthorized: () => void = () => {};
 export const setUnauthorizedHandler = (fn: () => void) => {
@@ -40,7 +51,7 @@ export const setAdminUnauthorizedHandler = (fn: (() => void) | null) => {
 const ADMIN_SESSION_CODES = new Set(['admin_login_required', 'admin_session_expired']);
 
 export async function http<T = unknown>(path: string, options: HttpOptions = {}): Promise<T> {
-  const { body, headers, ...rest } = options;
+  const { body, headers, responseType, ...rest } = options;
 
   // Um ficheiro vai em multipart: o browser põe o Content-Type com o boundary.
   const isForm = body instanceof FormData;
@@ -85,5 +96,10 @@ export async function http<T = unknown>(path: string, options: HttpOptions = {})
     throw new ApiError(res.status, message, detail, res.headers.get('Retry-After'));
   }
 
+  if (responseType === 'blob') {
+    const named = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '');
+    const rows = Number(res.headers.get('X-Rows'));
+    return { blob: await res.blob(), filename: named?.[1] ?? 'ficheiro.csv', rows: Number.isInteger(rows) && rows > 0 ? rows : null } as T;
+  }
   return (res.status === 204 ? null : await res.json()) as T;
 }

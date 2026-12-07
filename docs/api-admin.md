@@ -140,6 +140,17 @@ Só se guardam letras, números e `_ - . / @`; o resto é deitado fora antes de 
 - `GET /api/admin/payments/{reference}`: a página de um pagamento: o mesmo que a linha, mais `provider`, `provider_reference` (o identificador no Stripe, para o achar no painel dele), `discount_code`, `expires_at`, `ticket_status` (do bilhete que este pagamento emitiu: `paid`, `pending`, `cancelled`, ou `null`) e `person_linked` (se quem lê pode abrir a ficha, `people.search`). Referência desconhecida ou com mais de 15 caracteres: `404 not_found`.
 - **Nunca** vêm o NIF, a morada, o telefone, tokens nem QR. O NIF e a morada abrem-se um a um em `GET /api/admin/people/{id}/billing`, com registo. Sem `people.contact`, `person_name` vem `null` e `contact_hidden: true`.
 
+## Exportar pagamentos (permissão `billing.export`: Tesoureiro, Presidente e Tech)
+
+`app/domains/admin/billing_export.py`. Para a faturação: um CSV com o que o Tesoureiro precisa para emitir faturas. É a coisa mais pessoal que o painel entrega de uma vez (nome, email, telefone, morada e NIF de várias pessoas), por isso tem a própria permissão (só quem já tem `billing.read`), pede a palavra-passe outra vez e fica no registo.
+
+- `POST /api/admin/billing/export` com `{"from": "AAAA-MM-DD", "to": "AAAA-MM-DD"}` (os dois dias entram; dia civil de Lisboa). É um `POST` porque grava no registo e devolve um ficheiro; o painel descarrega-o com `adminApi.download`.
+- Entram os pagamentos **recebidos** (`confirmed`, `refund_due`, `refunded`) cuja **data de pagamento** (`confirmed_at`, a que fica nas faturas) cai no intervalo, do mais antigo para o mais recente. Os que nunca receberam dinheiro (por pagar, falhados, expirados) não entram.
+- Colunas: `referencia, data_pagamento, estado, modalidade, quantidade, valor_eur, codigo_desconto, nome, email, telefone, morada, codigo_postal, localidade, nif, fornecedor`. Separador `;`, fim de linha `\r\n`, UTF-8 com BOM (o Excel português abre-o bem). Valores em euros com vírgula; célula que começa por `=`, `+`, `-`, `@` ou tabulação leva uma plica à frente (sem fórmulas).
+- Resposta: `200 text/csv` em *streaming*, `Content-Disposition: attachment; filename="pagamentos-DE_ATE.csv"`, `Cache-Control: no-store` e `X-Rows` (quantas linhas de dados).
+- Erros: `422 range_invalid` (de depois de até), `422 range_too_long` (mais de 366 dias), `422 too_many_rows` (mais de 10 000 pagamentos), `404 nothing_to_export`; `403 reauth_required` sem palavra-passe nos últimos 5 minutos. Limite: `RATE_LIMIT_ADMIN_BILLING_EXPORT_PER_HOUR` (5 por hora por conta).
+- Registo: `billing.export`, `target_type=billing_export`, `target_id="DE..ATE"`, `detail={from, to, rows}` (nunca os dados exportados). Grava-se **antes** de o ficheiro seguir.
+
 ## O que o frontend do painel espera
 
 O painel do site (`frontend/src/admin/`, em `/admin`, carregado sob pedido e com `noindex`) é só uma vista: decide o que **mostra** pelas permissões de `GET /me`, mas quem decide é sempre o servidor.

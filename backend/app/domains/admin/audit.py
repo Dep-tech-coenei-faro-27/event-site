@@ -79,6 +79,7 @@ class AuditAction(StrEnum):
     PEOPLE_RESEND_EMAIL = "people.resend_email"
     STUDENT_PROOF_APPROVE = "students.proof_approve"
     STUDENT_PROOF_REJECT = "students.proof_reject"
+    BILLING_EXPORT = "billing.export"
     REAUTH_FAILED = "session.reauth_failed"
     SESSION_LOGIN = "session.login"
     SESSION_LOGIN_FAILED = "session.login_failed"

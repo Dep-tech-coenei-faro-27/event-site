@@ -18,6 +18,7 @@ from app.core.middleware import (
     SecurityHeadersMiddleware,
     UnhandledExceptionMiddleware,
 )
+from app.domains.admin.billing_export import router as admin_billing_export_router
 from app.domains.admin.entry import session_router as admin_session_router
 from app.domains.admin.payments import router as admin_payments_router
 from app.domains.admin.people import router as admin_people_router
@@ -110,6 +111,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_people_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_payments_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_billing_export_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_student_proofs_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_session_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
