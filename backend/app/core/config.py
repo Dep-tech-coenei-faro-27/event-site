@@ -139,9 +139,15 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_BILLING_PER_MINUTE: int = Field(default=20, gt=0)
     # The billing export: every file holds the tax data of many people.
     RATE_LIMIT_ADMIN_BILLING_EXPORT_PER_HOUR: int = Field(default=5, gt=0)
+    # Taking a ticket away: each one is recorded and frees a seat.
+    RATE_LIMIT_ADMIN_TICKET_CANCEL_PER_MINUTE: int = Field(default=10, gt=0)
+    # «Conferir com o Stripe» reads every page of the account's payments: few per hour.
+    RATE_LIMIT_ADMIN_RECONCILE_PER_HOUR: int = Field(default=3, gt=0)
     # Emails sent again from a person's page: a ceiling per account of staff, so that a
     # stolen session cannot fill the queue (the wait per person is in the route).
     RATE_LIMIT_ADMIN_RESEND_PER_MINUTE: int = Field(default=10, gt=0)
+    # Giving money back from a payment's page: few, each one moves money.
+    RATE_LIMIT_ADMIN_REFUND_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)

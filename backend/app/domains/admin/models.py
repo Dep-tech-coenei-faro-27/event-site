@@ -165,3 +165,33 @@ class AdminReauth(Base):
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
     at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class ReconcileRun(Base):
+    """One run of «Conferir com o Stripe»: what did not match, kept to read again.
+
+    Only the problems and the information rows are stored (the thousands of payments
+    that match are not), as small JSON objects of references, ids, states and amounts.
+    **Never a name, an email, a phone or a tax number**: the page of the panel reads
+    this without asking for ``people.contact``. ``user_id`` is cleared (not the run)
+    if the account is deleted.
+    """
+
+    __tablename__ = "reconcile_runs"
+
+    id: Mapped[int] = mapped_column(_ID_TYPE, primary_key=True)
+    ran_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), index=True
+    )
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    # Counts and sums of each side (see ``reconcile.totals``), in cents.
+    totals: Mapped[dict] = mapped_column(_DETAIL_TYPE, nullable=False)
+    problem_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    info_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    findings: Mapped[list] = mapped_column(_DETAIL_TYPE, nullable=False)
+    # Findings beyond the cap that were not stored (the counts above are complete).
+    findings_left_out: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )

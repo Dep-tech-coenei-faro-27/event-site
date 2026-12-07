@@ -40,5 +40,7 @@ export function usePayment(reference: string | null) {
     setLoaded(null);
     setVersion((v) => v + 1);
   }, []);
-  return { state, retry };
+  // Recarrega sem apagar o que está à vista (depois de uma ação).
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { state, retry, reload };
 }

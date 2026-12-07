@@ -135,6 +135,11 @@ class Row:
 
     result: str = "ok"  # ok | info | PROBLEM
     note: str = ""
+    # What the note says, as a stable code (the panel writes its own sentence for each,
+    # in Portuguese; the English note above is for the command line). Empty when ok.
+    kind: str = ""
+    # A mismatch on a payment so young that the webhook may still be on its way.
+    recent: bool = False
     reference: str = ""
     payment_intent: str = ""
     stripe_status: str = ""
@@ -273,13 +278,14 @@ def _judge(row: Row, site: Transaction | None) -> None:
     """Set ``result`` and ``note`` of a row that has a Stripe side."""
     paid = row.paid_at_stripe
     if site is None and not row.reference.startswith(OUR_REFERENCE_PREFIX):
-        row.other, row.result = True, "other"
+        row.other, row.result, row.kind = True, "other", "other_product"
         row.note = "a payment of another product of the account, not compared"
         return
     if site is None:
         if paid:
-            row.result, row.note = (
+            row.result, row.kind, row.note = (
                 "PROBLEM",
+                "unknown_to_site",
                 "Stripe received this money and the site has no such payment",
             )
         else:
@@ -288,19 +294,22 @@ def _judge(row: Row, site: Transaction | None) -> None:
 
     counted = row.counted_by_site
     if paid and not counted:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "PROBLEM",
+            "not_counted",
             f"Stripe received the money but the site says {row.site_status}: "
             "no ticket and no invoice",
         )
     elif counted and not paid:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "PROBLEM",
+            "not_at_stripe",
             f"the site counts it as {row.site_status} but Stripe did not receive it",
         )
     elif paid and row.stripe_amount_cents != row.site_amount_cents:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "PROBLEM",
+            "amount_differs",
             f"Stripe received {_eur(row.stripe_amount_cents)} and the site "
             f"charged {_eur(row.site_amount_cents)}",
         )
@@ -320,6 +329,7 @@ def _flag_dispute(row: Row) -> None:
     if row.disputed and not row.other:
         before = f" ({row.note})" if row.note else ""
         row.result = "PROBLEM"
+        row.kind = "disputed"
         row.note = (
             "DISPUTED at Stripe (chargeback): answer it in the dashboard before the "
             f"deadline; the site does not know about it{before}"
@@ -334,6 +344,7 @@ def _soften(row: Row) -> None:
         and row.age_seconds < GRACE_SECONDS
     ):
         row.result = "info"
+        row.recent = True
         row.note = f"recent, may still be catching up: {row.note}"
 
 
@@ -345,30 +356,35 @@ def _judge_refund(row: Row, site: Transaction) -> None:
         # Expected, not a mistake: the ticket of a partial refund (or of a payment taken
         # back with no refund at all) is cancelled by hand with ``cancel_ticket``, which
         # marks it refunded without touching Stripe. Listed so it is seen.
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "info",
+            "ticket_cancelled_partial",
             "ticket cancelled on the site; Stripe has refunded "
             f"{_eur(refunded)} of {_eur(total)} (a partial refund, or none)",
         )
     elif site.status is TransactionStatus.CONFIRMED and full:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "PROBLEM",
+            "refunded_ticket_valid",
             "refunded in full at Stripe but the ticket is still valid on the site",
         )
     elif site.status is TransactionStatus.CONFIRMED and refunded:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "info",
+            "partial_refund_ticket_valid",
             f"partial refund of {_eur(refunded)} at Stripe: the ticket stays "
             "valid until it is cancelled by hand (cancel_ticket)",
         )
     elif site.status is TransactionStatus.REFUND_DUE and full:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "PROBLEM",
+            "refund_done_still_due",
             "already refunded at Stripe but the site still says refund_due",
         )
     elif site.status is TransactionStatus.REFUND_DUE:
-        row.result, row.note = (
+        row.result, row.kind, row.note = (
             "info",
+            "waiting_refund",
             "arrived without a ticket to give: waiting to be paid back "
             "(python -m app.domains.payments.refund --due)",
         )
@@ -424,6 +440,7 @@ def reconcile(
             row.age_seconds = int((now - made).total_seconds())
         if row.counted_by_site:
             row.result = "PROBLEM"
+            row.kind = "not_at_stripe"
             row.note = (
                 f"the site counts it as {row.site_status} "
                 "but Stripe has no such payment"
