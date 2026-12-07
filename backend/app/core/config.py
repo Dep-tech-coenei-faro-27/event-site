@@ -137,6 +137,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_PAYMENTS_PER_MINUTE: int = Field(default=120, gt=0)
     # Opening the tax data of a person: lower, each opening is recorded.
     RATE_LIMIT_ADMIN_BILLING_PER_MINUTE: int = Field(default=20, gt=0)
+    # The billing export: every file holds the tax data of many people.
+    RATE_LIMIT_ADMIN_BILLING_EXPORT_PER_HOUR: int = Field(default=5, gt=0)
     # Taking a ticket away: each one is recorded and frees a seat.
     RATE_LIMIT_ADMIN_TICKET_CANCEL_PER_MINUTE: int = Field(default=10, gt=0)
     # «Conferir com o Stripe» reads every page of the account's payments: few per hour.

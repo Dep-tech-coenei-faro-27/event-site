@@ -9,6 +9,7 @@ import StatusMessage from '../ui/StatusMessage';
 import { BTN_PRIMARY, BTN_SECONDARY, H2, HINT, INPUT, LABEL } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import { useDebouncedValue } from '../useDebouncedValue';
+import ExportDialog from './ExportDialog';
 import PaymentsTable from './PaymentsTable';
 import { STATUS_FILTERS } from './paymentsText';
 import { rememberScroll, saveView, savedView } from './paymentsView';
@@ -19,6 +20,7 @@ export default function PaymentsPage() {
   usePageMeta('Pagamentos · Painel ENEI 2027', 'Todos os pagamentos do site, com o estado de cada um.');
   const { profile, can } = useAdmin();
   const ids = useId();
+  const [exporting, setExporting] = useState(false);
   // Ao voltar da página de um pagamento, a lista está como estava: filtros, o que estava escrito, páginas carregadas e posição.
   const [saved] = useState(() => (profile ? savedView(profile.id) : null));
   const [status, setStatus] = useState(saved?.status ?? '');
@@ -165,6 +167,11 @@ export default function PaymentsPage() {
           <button type="button" onClick={refresh} className={BTN_SECONDARY}>
             Atualizar
           </button>
+          {can('billing.export') && (
+            <button type="button" onClick={() => setExporting(true)} className={BTN_SECONDARY}>
+              Exportar CSV…
+            </button>
+          )}
         </div>
 
         {loading && !stale && <LoadStatus state="loading" />}
@@ -217,6 +224,7 @@ export default function PaymentsPage() {
           </div>
         )}
       </section>
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
     </>
   );
 }

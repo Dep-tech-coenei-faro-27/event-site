@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal, get_args
 
 from pydantic import (
@@ -484,6 +484,15 @@ class PaymentDetail(PaymentRow):
     ticket_status: str | None
     # Whether the page of the person can be opened (``people.search``).
     person_linked: bool
+
+
+class BillingExportRequest(BaseModel):
+    """The days (Lisbon, both included) of the payments to export."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_day: date = Field(alias="from")
+    to_day: date = Field(alias="to")
 
 
 CancelTicketReason = Literal[

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseAuditEntry, parseAuditFilterOptions, parseAuditPage, type AuditEntry } from './auditApi';
-import { describeEntry } from './describeEntry';
+import { ACTION_LABELS, describeEntry } from './describeEntry';
 import { InvalidResponseError } from '../parse';
 
 const entry = (over: Partial<AuditEntry> = {}): AuditEntry => ({
@@ -60,6 +60,15 @@ describe('describeEntry: cada ação numa frase', () => {
       entry({ action: 'data.sensitive_read', targetType: 'user', detail: { fields: ['billing_address', 'billing_nif'] } }),
     );
     expect(billing.what).toBe('Abriu dados sensíveis (morada de faturação, NIF de faturação) de Maria Silva');
+  });
+
+  it('exportar os pagamentos diz o intervalo e quantos levava, sem dados pessoais', () => {
+    const out = describeEntry(
+      entry({ action: 'billing.export', targetType: 'billing_export', targetId: '2026-11-01..2026-11-30', detail: { from: '2026-11-01', to: '2026-11-30', rows: 128 } }),
+    );
+    expect(out.what).toBe('Exportou os pagamentos de 2026-11-01 a 2026-11-30, com nome, contactos e NIF');
+    expect(out.note).toBe('128 pagamentos');
+    expect(ACTION_LABELS['billing.export']).toBe('Pagamentos exportados');
   });
 
   it('reenviar um email: o tipo diz-se em palavras', () => {

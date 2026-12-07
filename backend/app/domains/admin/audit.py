@@ -81,6 +81,7 @@ class AuditAction(StrEnum):
     PAYMENT_REFUND_FAILED = "payments.refund_failed"
     STUDENT_PROOF_APPROVE = "students.proof_approve"
     STUDENT_PROOF_REJECT = "students.proof_reject"
+    BILLING_EXPORT = "billing.export"
     TICKET_CANCEL = "tickets.cancel"
     PAYMENT_RECONCILE = "payments.reconcile"
     REAUTH_FAILED = "session.reauth_failed"
