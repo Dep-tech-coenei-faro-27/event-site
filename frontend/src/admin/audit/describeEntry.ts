@@ -1,5 +1,6 @@
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
+import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { formatEuros } from '../people/peopleText';
 import { refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
@@ -14,6 +15,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
   'people.resend_email': 'Email reenviado',
+  'tickets.cancel': 'Bilhete retirado',
   'payments.reconcile': 'Conferência com o Stripe',
   'payments.refund': 'Pagamento reembolsado',
   'payments.refund_failed': 'Reembolso falhado',
@@ -132,6 +134,15 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: detail.kind === 'ticket' ? `Reenviou o email do bilhete a ${person}` : `Reenviou o email de verificação a ${person}`,
         note: null,
       };
+    case 'tickets.cancel': {
+      const reason = str(detail.reason);
+      const label = CANCEL_REASONS.find((r) => r.value === reason)?.label ?? reason;
+      return {
+        ...base,
+        what: `Retirou o bilhete do pagamento ${entry.targetId ?? '?'}, sem devolver dinheiro`,
+        note: label ? `Motivo: ${label}` : null,
+      };
+    }
     case 'payments.reconcile': {
       const problems = typeof detail.problems === 'number' ? detail.problems : null;
       return {

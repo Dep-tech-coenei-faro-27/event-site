@@ -333,7 +333,7 @@ describe('Pagamentos: reembolsar', () => {
 
   it.each([
     [502, 'provider_error', 'O fornecedor não conseguiu devolver o dinheiro. O pagamento ficou como estava: tenta outra vez daqui a pouco.'],
-    [403, 'own_payment', 'Não podes reembolsar um pagamento da tua própria conta. Pede a outra pessoa com acesso.'],
+    [403, 'own_payment', 'Não podes tratar de um pagamento da tua própria conta. Pede a outra pessoa com acesso.'],
     [409, 'nothing_to_refund', 'Este pagamento não chegou a ser pago: não há dinheiro para devolver.'],
   ])('o erro %s fica no diálogo, com a frase do servidor, e dá para tentar outra vez', async (status, code, message) => {
     await openRefund({ [REFUND]: error(status, code, message) });

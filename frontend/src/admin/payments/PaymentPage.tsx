@@ -9,6 +9,7 @@ import LoadStatus from '../ui/LoadStatus';
 import OriginLink from '../ui/OriginLink';
 import { BADGE_WARN, H2 } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
+import CancelTicketCard from './CancelTicketCard';
 import RefundCard from './RefundCard';
 import { isRefundable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
@@ -139,6 +140,10 @@ export default function PaymentPage() {
           <Fact label="Bilhete">{paymentTicketLabel(payment.ticketStatus)}</Fact>
         </dl>
       </section>
+
+      {can('tickets.cancel') && payment.status === 'confirmed' && payment.ticketStatus === 'paid' && (
+        <CancelTicketCard payment={payment} onDone={reload} />
+      )}
     </>
   );
 }
