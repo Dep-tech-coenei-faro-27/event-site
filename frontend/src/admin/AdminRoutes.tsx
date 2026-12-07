@@ -13,6 +13,7 @@ import AdminNotFound from './AdminNotFound';
 import RequirePermission from './RequirePermission';
 import PaymentPage from './payments/PaymentPage';
 import PaymentsPage from './payments/PaymentsPage';
+import ReconcilePage from './payments/ReconcilePage';
 import PeoplePage from './people/PeoplePage';
 import { forgetScrolls } from './backLink';
 import { clearView as clearPaymentsView } from './payments/paymentsView';
@@ -91,6 +92,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="payments.read">
                 <PaymentsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="pagamentos/conferencia"
+            element={
+              <RequirePermission permission="payments.reconcile">
+                <ReconcilePage />
               </RequirePermission>
             }
           />
