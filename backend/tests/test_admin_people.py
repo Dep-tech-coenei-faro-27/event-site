@@ -2,6 +2,7 @@
 what they never show), the tax data opened apart and recorded, and the name that the
 Mesa can correct and nothing else."""
 
+import re
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -9,6 +10,8 @@ from fastapi import status
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.core.email.models import EmailOutbox
+from app.core.email.templates import TICKET_EMAIL_SUBJECT, VERIFICATION_EMAIL_SUBJECT
 from app.domains.admin import people
 from app.domains.admin.audit import AuditAction
 from app.domains.admin.models import AdminAuditLog
@@ -578,6 +581,22 @@ def test_a_deactivated_account_shows_that_it_is(auth_client, db_session, crowd):
     assert row["is_active"] is False
 
 
+def test_the_list_says_who_has_not_confirmed_the_email(
+    auth_client, db_session, crowd, unverified
+):
+    reader(auth_client, db_session)
+
+    rows = {
+        row["email"]: row["email_verified"]
+        for row in auth_client.get(LIST_URL).json()["items"]
+    }
+
+    assert rows["nova@gmail.com"] is False
+    assert rows["ana@gmail.com"] is True
+    found = auth_client.post(SEARCH_URL, json={"q": "nova"}).json()["items"]
+    assert [row["email_verified"] for row in found] == [False]
+
+
 def test_an_unknown_person_is_a_404(auth_client, db_session):
     reader(auth_client, db_session)
 
@@ -782,6 +801,335 @@ def test_a_name_correction_needs_the_admin_headers(auth_client, db_session, crow
     assert response.status_code == status.HTTP_403_FORBIDDEN
     db_session.expire_all()
     assert db_session.get(User, crowd["bruno"].id).name == "Bruno Reis"
+
+
+# --- sending an email again -----------------------------------------------------------
+
+
+def resend_url(person_id: int, kind: str) -> str:
+    return f"{LIST_URL}/{person_id}/resend-{kind}"
+
+
+def outbox(db_session) -> list[EmailOutbox]:
+    db_session.expire_all()
+    return list(db_session.scalars(select(EmailOutbox).order_by(EmailOutbox.id)))
+
+
+@pytest.fixture
+def unverified(db_session, crowd):
+    return make_user(db_session, "nova@gmail.com", name="Nova Pessoa", verified=False)
+
+
+def test_the_mesa_sends_the_verification_email_again_and_it_works(
+    auth_client, db_session, unverified
+):
+    staff = reader(auth_client, db_session)
+
+    response = auth_client.post(resend_url(unverified.id, "verification"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"queued": True}
+    [email] = outbox(db_session)
+    assert email.to_email == "nova@gmail.com"
+    assert email.subject == VERIFICATION_EMAIL_SUBJECT
+    [entry] = entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL)
+    assert entry.actor_user_id == staff.id
+    assert entry.target_type == "user" and entry.target_id == str(unverified.id)
+    assert entry.detail == {"kind": "verification"}
+    assert email.dedupe_key == f"resend-verification:{unverified.id}:{entry.id}"
+    # The link in the email verifies the account (and the answer never held it).
+    token = re.search(r"token=([\w.\-]+)", email.html_body).group(1)
+    assert token not in response.text
+    auth_client.headers.pop("X-Admin-Request", None)
+    verified = auth_client.post("/api/auth/verify-email", json={"token": token})
+    assert verified.status_code == 200
+    db_session.expire_all()
+    assert db_session.get(User, unverified.id).is_verified is True
+
+
+def test_the_mesa_sends_the_ticket_email_again_with_the_qr(
+    auth_client, db_session, crowd
+):
+    reader(auth_client, db_session)
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"queued": True}
+    [email] = outbox(db_session)
+    assert email.to_email == "ana@gmail.com"
+    assert email.subject == TICKET_EMAIL_SUBJECT
+    assert email.inline_images
+    [entry] = entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL)
+    assert entry.detail == {"kind": "ticket"}
+    # Its own key: the first email's one (``ticket:<id>``) would have sent nothing.
+    assert email.dedupe_key == f"resend-ticket:{crowd['ana'].id}:{entry.id}"
+    assert "qr-ENEI" not in response.text
+
+
+def test_a_resend_goes_to_the_account_and_never_to_an_address_in_the_request(
+    auth_client, db_session, unverified
+):
+    reader(auth_client, db_session)
+
+    auth_client.post(
+        resend_url(unverified.id, "verification"),
+        json={"email": "outro@gmail.com", "to": "outro@gmail.com"},
+    )
+
+    assert [email.to_email for email in outbox(db_session)] == ["nova@gmail.com"]
+
+
+def test_the_log_of_a_resend_has_no_address_token_or_link(
+    auth_client, db_session, unverified
+):
+    reader(auth_client, db_session)
+    auth_client.post(resend_url(unverified.id, "verification"))
+
+    [entry] = entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL)
+
+    text = str(entry.detail) + entry.actor_label
+    assert "nova" not in text and "@" not in text and "token" not in text
+
+
+def test_a_verified_account_has_nothing_to_verify(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "verification"))
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["detail"]["code"] == "already_verified"
+    assert outbox(db_session) == []
+    assert entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL) == []
+
+
+def test_an_inactive_account_gets_no_verification_email(
+    auth_client, db_session, unverified
+):
+    reader(auth_client, db_session)
+    unverified.is_active = False
+    db_session.commit()
+
+    response = auth_client.post(resend_url(unverified.id, "verification"))
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["detail"]["code"] == "account_inactive"
+    assert outbox(db_session) == []
+
+
+@pytest.mark.parametrize("who", ["bruno", "carla", "eva"])
+def test_only_a_paid_ticket_has_an_email_to_send(auth_client, db_session, crowd, who):
+    """Pending, cancelled and none at all."""
+    reader(auth_client, db_session)
+
+    response = auth_client.post(resend_url(crowd[who].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["detail"]["code"] == "no_paid_ticket"
+    assert outbox(db_session) == []
+    assert entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL) == []
+
+
+@pytest.mark.parametrize(
+    "department", [Department.MESA, Department.PRESIDENTE, Department.TECH]
+)
+def test_the_mesa_and_the_full_access_departments_may_resend(
+    auth_client, db_session, crowd, department
+):
+    reader(auth_client, db_session, department)
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_200_OK
+
+
+@pytest.mark.parametrize(
+    "department",
+    [
+        Department.TESOUREIRO,
+        Department.LOGISTICA,
+        Department.COMERCIAL,
+        Department.MARKETING,
+    ],
+)
+def test_the_other_departments_cannot_resend(
+    auth_client, db_session, crowd, unverified, department
+):
+    reader(auth_client, db_session, department)
+
+    for url in (
+        resend_url(crowd["ana"].id, "ticket-email"),
+        resend_url(unverified.id, "verification"),
+    ):
+        assert auth_client.post(url).status_code == status.HTTP_403_FORBIDDEN
+    assert outbox(db_session) == []
+    assert entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL) == []
+
+
+def test_resending_to_nobody_is_a_404(auth_client, db_session):
+    reader(auth_client, db_session)
+
+    for kind in ("verification", "ticket-email"):
+        assert auth_client.post(resend_url(99999, kind)).status_code == 404
+
+
+def test_a_resend_needs_the_admin_headers(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+    auth_client.headers.pop("X-Admin-Request")
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_403_FORBIDDEN
+    assert outbox(db_session) == []
+
+
+def test_the_same_email_waits_ten_minutes_for_the_same_person(
+    auth_client, db_session, crowd
+):
+    reader(auth_client, db_session)
+    url = resend_url(crowd["ana"].id, "ticket-email")
+    assert auth_client.post(url).status_code == 200
+
+    again = auth_client.post(url)
+
+    assert again.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert again.json()["detail"]["code"] == "resend_too_soon"
+    assert "10 minutos" in again.json()["detail"]["message"]
+    assert 590 <= int(again.headers["Retry-After"]) <= 600
+    assert len(outbox(db_session)) == 1
+    assert len(entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL)) == 1
+
+
+def test_the_page_says_when_each_email_can_be_sent_again(
+    auth_client, db_session, crowd
+):
+    reader(auth_client, db_session)
+    before = auth_client.get(person_url(crowd["ana"].id)).json()
+    assert before["resend_ticket_after"] is None
+    assert before["resend_verification_after"] is None
+
+    auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+    after = auth_client.get(person_url(crowd["ana"].id)).json()
+
+    assert after["resend_verification_after"] is None
+    ready = datetime.fromisoformat(after["resend_ticket_after"])
+    assert (
+        timedelta(minutes=9, seconds=50)
+        < ready - datetime.now(UTC)
+        <= timedelta(minutes=10)
+    )
+    # Another person is not held back.
+    other = auth_client.get(person_url(crowd["bruno"].id)).json()
+    assert other["resend_ticket_after"] is None
+
+
+def test_the_wait_is_not_told_to_who_cannot_resend(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+    auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+    reader(auth_client, db_session, Department.LOGISTICA, email="log@example.com")
+
+    page = auth_client.get(person_url(crowd["ana"].id)).json()
+
+    assert page["resend_ticket_after"] is None
+    assert page["resend_verification_after"] is None
+
+
+def test_the_wait_is_for_the_person_whoever_asks(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+    url = resend_url(crowd["ana"].id, "ticket-email")
+    assert auth_client.post(url).status_code == 200
+    reader(auth_client, db_session, Department.TECH, email="tech@example.com")
+
+    again = auth_client.post(url)
+
+    assert again.status_code == status.HTTP_429_TOO_MANY_REQUESTS
+    assert len(outbox(db_session)) == 1
+
+
+def test_each_kind_and_each_person_has_its_own_wait(
+    auth_client, db_session, crowd, unverified
+):
+    reader(auth_client, db_session)
+    assert (
+        auth_client.post(resend_url(crowd["ana"].id, "ticket-email")).status_code == 200
+    )
+
+    # Another kind to the same person, and the same kind to another person.
+    crowd["ana"].is_verified = False
+    db_session.commit()
+    assert (
+        auth_client.post(resend_url(crowd["ana"].id, "verification")).status_code == 200
+    )
+    assert (
+        auth_client.post(resend_url(unverified.id, "verification")).status_code == 200
+    )
+    assert len(outbox(db_session)) == 3
+
+
+def test_after_ten_minutes_the_email_can_be_sent_again(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+    url = resend_url(crowd["ana"].id, "ticket-email")
+    assert auth_client.post(url).status_code == 200
+    [entry] = entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL)
+    entry.at = datetime.now(UTC) - timedelta(minutes=10, seconds=5)
+    db_session.commit()
+
+    assert auth_client.post(url).status_code == 200
+    assert len(outbox(db_session)) == 2
+
+
+def test_a_resend_that_cannot_be_queued_leaves_no_entry(
+    auth_client, db_session, crowd, monkeypatch
+):
+    """The entry and the email are one thing: no email without its entry, no entry
+    without its email."""
+    reader(auth_client, db_session)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("queue down")
+
+    monkeypatch.setattr(people, "queue_ticket_email_again", broken)
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+    # The test shares one session with the app; in production ``get_db`` closes it
+    # without a commit, which is this rollback: what was not committed is gone.
+    db_session.rollback()
+    assert entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL) == []
+    assert outbox(db_session) == []
+
+
+def test_the_ticket_email_never_goes_to_another_address_than_the_holders(
+    auth_client, db_session, crowd
+):
+    """If a payment were ever under another account than its ticket, nothing is sent."""
+    reader(auth_client, db_session)
+    payment = db_session.scalar(
+        select(Transaction).where(Transaction.reference == "ENEI-0000000101")
+    )
+    payment.user_id = crowd["bruno"].id
+    db_session.commit()
+
+    response = auth_client.post(resend_url(crowd["ana"].id, "ticket-email"))
+
+    assert response.status_code == status.HTTP_500_INTERNAL_SERVER_ERROR
+    db_session.rollback()
+    assert outbox(db_session) == []
+    assert entries(db_session, AuditAction.PEOPLE_RESEND_EMAIL) == []
+
+
+def test_resends_are_limited_per_account_of_staff(auth_client, db_session, crowd):
+    reader(auth_client, db_session)
+    limit = settings.RATE_LIMIT_ADMIN_RESEND_PER_MINUTE
+
+    codes = [
+        auth_client.post(resend_url(99999, "ticket-email")).status_code
+        for _ in range(limit + 1)
+    ]
+
+    assert codes[:limit] == [status.HTTP_404_NOT_FOUND] * limit
+    assert codes[limit] == status.HTTP_429_TOO_MANY_REQUESTS
 
 
 # --- the limit ------------------------------------------------------------------------

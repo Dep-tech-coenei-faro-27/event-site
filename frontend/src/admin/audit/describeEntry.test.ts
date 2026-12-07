@@ -62,6 +62,13 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(billing.what).toBe('Abriu dados sensíveis (morada de faturação, NIF de faturação) de Maria Silva');
   });
 
+  it('reenviar um email: o tipo diz-se em palavras', () => {
+    const resend = (kind: unknown) =>
+      describeEntry(entry({ action: 'people.resend_email', targetType: 'user', detail: { kind } })).what;
+    expect(resend('ticket')).toBe('Reenviou o email do bilhete a Maria Silva');
+    expect(resend('verification')).toBe('Reenviou o email de verificação a Maria Silva');
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;
