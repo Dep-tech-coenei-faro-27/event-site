@@ -133,6 +133,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_STUDENT_PROOFS_PER_MINUTE: int = Field(default=60, gt=0)
     # The people list and the page of a person (the search runs as the person types).
     RATE_LIMIT_ADMIN_PEOPLE_PER_MINUTE: int = Field(default=120, gt=0)
+    # The payments list and the page of a payment (the search runs as the person types).
+    RATE_LIMIT_ADMIN_PAYMENTS_PER_MINUTE: int = Field(default=120, gt=0)
     # Opening the tax data of a person: lower, each opening is recorded.
     RATE_LIMIT_ADMIN_BILLING_PER_MINUTE: int = Field(default=20, gt=0)
     # Emails sent again from a person's page: a ceiling per account of staff, so that a

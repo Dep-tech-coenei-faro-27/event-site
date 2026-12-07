@@ -1,11 +1,13 @@
 import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import { useBack, useRestoreScroll } from '../backLink';
 import { usePageMeta } from '../../utils/usePageMeta';
 import { AdminError } from '../adminApi';
 import { formatDateTime } from '../format';
 import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
 import LoadStatus from '../ui/LoadStatus';
+import OriginLink from '../ui/OriginLink';
 import StatusMessage from '../ui/StatusMessage';
 import { BADGE, BADGE_INFO, BADGE_WARN, BTN_SECONDARY, H2, HINT } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
@@ -24,6 +26,7 @@ import {
   timelineLabel,
   tierLabel,
 } from './peopleText';
+import { paymentPath } from '../payments/paymentsText';
 import { usePerson } from './usePerson';
 
 const parseId = (raw: string | undefined): number | null => (raw && /^[1-9]\d{0,9}$/.test(raw) ? Number(raw) : null);
@@ -52,13 +55,16 @@ export default function PersonPage() {
   const [problem, setProblem] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   usePageMeta('Pessoa · Painel ENEI 2027', 'A ficha de uma pessoa: conta, bilhete, estudante e pagamentos.');
+  // O «voltar» leva ao sítio de onde se veio (a lista, ou o pagamento).
+  const backTarget = useBack({ to: '/admin/pessoas', label: '← Voltar às pessoas' });
+  useRestoreScroll(state.status === 'ready');
 
   if (!profile) return null;
 
   const back = (
     <p style={{ margin: '0 0 12px' }}>
-      <Link to="/admin/pessoas" className="adm-link">
-        ← Voltar às pessoas
+      <Link to={backTarget.to} state={{ restore: true }} className="adm-link">
+        {backTarget.label}
       </Link>
     </p>
   );
@@ -260,7 +266,11 @@ export default function PersonPage() {
             {person.payments.map((payment) => (
               <li key={payment.reference}>
                 <dl className="adm-facts">
-                  <Fact label="Referência">{payment.reference}</Fact>
+                  <Fact label="Referência">
+                    <OriginLink to={paymentPath(payment.reference)} backLabel="← Voltar à pessoa" className="adm-link">
+                      {payment.reference}
+                    </OriginLink>
+                  </Fact>
                   <Fact label="Modalidade">{payment.tierName ?? '—'}{payment.quantity > 1 ? ` × ${payment.quantity}` : ''}</Fact>
                   <Fact label="Valor">{formatEuros(payment.amountCents)}</Fact>
                   <Fact label="Estado">

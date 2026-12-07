@@ -77,7 +77,7 @@ describe('Pessoas: a ficha', () => {
     expect(screen.getAllByText('Experiência completa').length).toBeGreaterThan(0);
     expect(screen.getByText('M')).toBeTruthy();
     expect(screen.getByText('Verificado')).toBeTruthy();
-    expect(screen.getByText('ENEI-0000000009')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ENEI-0000000009' }).getAttribute('href')).toBe('/admin/pagamentos/ENEI-0000000009');
     expect(screen.getByText(/75,50/)).toBeTruthy();
     expect(screen.getByText('AMIGO')).toBeTruthy();
     const timeline = within(screen.getByRole('heading', { name: 'Cronologia' }).closest('section')!);

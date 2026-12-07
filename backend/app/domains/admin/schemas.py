@@ -403,3 +403,62 @@ class PersonEmailQueued(BaseModel):
     QR or the address)."""
 
     queued: Literal[True] = True
+
+
+# The states of a payment as the list filters them: ``closed`` joins the two that ended
+# without money (the person did not pay in time, or the provider refused it).
+PaymentStatusFilter = Literal[
+    "pending", "confirmed", "refund_due", "refunded", "closed"
+]
+
+
+class PaymentRow(BaseModel):
+    """A payment in the list. Never the tax number, the address or the phone."""
+
+    reference: str
+    person_id: int
+    # The name needs ``people.contact``; without it only the id of the person is shown.
+    person_name: str | None
+    contact_hidden: bool
+    tier_name: str | None
+    quantity: int
+    amount_cents: int
+    status: str
+    # Waiting and already past its deadline: the site settles these by itself, the list
+    # only puts them in sight.
+    overdue: bool
+    created_at: datetime
+    confirmed_at: datetime | None
+
+
+class PaymentsPage(BaseModel):
+    items: list[PaymentRow]
+    # Pass it back as ``before_id`` for the next (older) page; null on the last one.
+    next_before_id: int | None
+
+
+class PaymentsSearchRequest(BaseModel):
+    """A search of the payments list. A ``POST`` so that what is typed travels in the
+    body, not in a URL that the access logs keep."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    q: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+    tier: TicketTier | None = None
+    status: PaymentStatusFilter | None = None
+    limit: int = Field(default=50, ge=1, le=100)
+    before_id: int | None = Field(default=None, gt=0)
+
+
+class PaymentDetail(PaymentRow):
+    provider: str
+    # The identifier of the payment at the provider, to find it in its dashboard.
+    provider_reference: str | None
+    discount_code: str | None
+    expires_at: datetime
+    # The ticket it issued: ``paid``, ``pending`` or ``cancelled``; null if none.
+    ticket_status: str | None
+    # Whether the page of the person can be opened (``people.search``).
+    person_linked: bool
