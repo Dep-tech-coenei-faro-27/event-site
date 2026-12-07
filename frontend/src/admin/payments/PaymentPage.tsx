@@ -9,6 +9,7 @@ import LoadStatus from '../ui/LoadStatus';
 import OriginLink from '../ui/OriginLink';
 import { BADGE_WARN, H2 } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
+import CancelTicketCard from './CancelTicketCard';
 import { paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
 
@@ -24,10 +25,10 @@ const Fact = ({ label, children }: { label: string; children: React.ReactNode })
 
 /** A página de um pagamento. Só quem tem `payments.read` chega aqui. Só leitura, e nunca NIF nem morada. */
 export default function PaymentPage() {
-  const { profile } = useAdmin();
+  const { profile, can } = useAdmin();
   const params = useParams();
   const reference = parseReference(params.reference);
-  const { state, retry } = usePayment(reference);
+  const { state, retry, reload } = usePayment(reference);
   usePageMeta('Pagamento · Painel ENEI 2027', 'A página de um pagamento: valor, estado, bilhete e pessoa.');
   // O «voltar» leva ao sítio de onde se veio (a lista, ou a ficha da pessoa).
   const backTarget = useBack({ to: '/admin/pagamentos', label: '← Voltar aos pagamentos' });
@@ -136,6 +137,10 @@ export default function PaymentPage() {
           <Fact label="Bilhete">{paymentTicketLabel(payment.ticketStatus)}</Fact>
         </dl>
       </section>
+
+      {can('tickets.cancel') && payment.status === 'confirmed' && payment.ticketStatus === 'paid' && (
+        <CancelTicketCard payment={payment} onDone={reload} />
+      )}
     </>
   );
 }

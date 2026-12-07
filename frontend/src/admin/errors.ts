@@ -57,6 +57,8 @@ const MESSAGES: Record<string, string> = {
   account_inactive: 'Esta conta está desativada.',
   no_paid_ticket: 'Esta pessoa não tem um bilhete pago.',
   resend_too_soon: 'Este email já foi enviado há pouco.',
+  own_payment: 'Não podes tratar de um pagamento da tua própria conta. Pede a outra pessoa com acesso.',
+  no_ticket_to_cancel: 'Este pagamento não tem nenhum bilhete para retirar.',
   query_empty: 'Escreve pelo menos uma letra ou um número.',
   query_too_long: 'Escreve no máximo 6 palavras.',
   invalid_page: 'Não foi possível carregar essa página da lista. Atualiza e tenta outra vez.',

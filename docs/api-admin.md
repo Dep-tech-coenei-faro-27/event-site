@@ -140,6 +140,15 @@ Só se guardam letras, números e `_ - . / @`; o resto é deitado fora antes de 
 - `GET /api/admin/payments/{reference}`: a página de um pagamento: o mesmo que a linha, mais `provider`, `provider_reference` (o identificador no Stripe, para o achar no painel dele), `discount_code`, `expires_at`, `ticket_status` (do bilhete que este pagamento emitiu: `paid`, `pending`, `cancelled`, ou `null`) e `person_linked` (se quem lê pode abrir a ficha, `people.search`). Referência desconhecida ou com mais de 15 caracteres: `404 not_found`.
 - **Nunca** vêm o NIF, a morada, o telefone, tokens nem QR. O NIF e a morada abrem-se um a um em `GET /api/admin/people/{id}/billing`, com registo. Sem `people.contact`, `person_name` vem `null` e `contact_hidden: true`.
 
+## Retirar o bilhete de um pagamento (permissão `tickets.cancel`: Tesoureiro, Presidente e Tech)
+
+`app/domains/admin/cancel_ticket.py`. É a versão do painel do comando `python -m app.domains.payments.cancel_ticket`: para quando o dinheiro **não** se devolve ou já foi tratado fora do site (um reembolso parcial feito à mão no Stripe, uma disputa perdida, um pagamento que o Stripe nunca recebeu). **Nunca fala com o Stripe** e funciona mesmo com os pagamentos desligados.
+
+- `POST /api/admin/payments/{reference}/cancel-ticket {reason}` (palavra-passe outra vez; `RATE_LIMIT_ADMIN_TICKET_CANCEL_PER_MINUTE` = 10 por minuto e por conta): cancela o bilhete **deste** pagamento, liberta o lugar e põe o pagamento em `refunded` (deixa de ser uma venda válida); a pessoa pode comprar outra vez. Responde `{reference, status, already_cancelled}`.
+- `reason` é de uma lista fechada: `partial_refund_by_hand`, `dispute_lost`, `not_at_stripe`, `other` (outro valor ou um campo a mais: `422`). Sem texto livre, para o registo nunca guardar dados pessoais.
+- Só pagamentos `confirmed` com bilhete ativo; outro estado: `409 no_ticket_to_cancel`. Repetir é seguro: um bilhete já cancelado responde `already_cancelled: true` sem entrada nova. Pagamento desconhecido ou com referência de mais de 15 caracteres: `404 not_found`. **Ninguém retira o bilhete de um pagamento da própria conta** (`403 own_payment`).
+- Regista `tickets.cancel` (`target_type` `payment`, `target_id` a referência, `detail` só `reason`) na **mesma transação** que o cancelamento: ou fica tudo, ou nada.
+
 ## O que o frontend do painel espera
 
 O painel do site (`frontend/src/admin/`, em `/admin`, carregado sob pedido e com `noindex`) é só uma vista: decide o que **mostra** pelas permissões de `GET /me`, mas quem decide é sempre o servidor.

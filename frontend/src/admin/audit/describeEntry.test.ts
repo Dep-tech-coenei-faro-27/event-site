@@ -69,6 +69,12 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(resend('verification')).toBe('Reenviou o email de verificação a Maria Silva');
   });
 
+  it('retirar um bilhete: o motivo diz-se em palavras e nunca se fala em dinheiro devolvido', () => {
+    const cancel = describeEntry(entry({ action: 'tickets.cancel', targetType: 'payment', targetId: 'ENEI-0000000401', detail: { reason: 'dispute_lost' } }));
+    expect(cancel.what).toBe('Retirou o bilhete do pagamento ENEI-0000000401, sem devolver dinheiro');
+    expect(cancel.note).toBe('Motivo: Disputa perdida');
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;

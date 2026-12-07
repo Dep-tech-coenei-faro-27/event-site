@@ -137,6 +137,8 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_PAYMENTS_PER_MINUTE: int = Field(default=120, gt=0)
     # Opening the tax data of a person: lower, each opening is recorded.
     RATE_LIMIT_ADMIN_BILLING_PER_MINUTE: int = Field(default=20, gt=0)
+    # Taking a ticket away: each one is recorded and frees a seat.
+    RATE_LIMIT_ADMIN_TICKET_CANCEL_PER_MINUTE: int = Field(default=10, gt=0)
     # Emails sent again from a person's page: a ceiling per account of staff, so that a
     # stolen session cannot fill the queue (the wait per person is in the route).
     RATE_LIMIT_ADMIN_RESEND_PER_MINUTE: int = Field(default=10, gt=0)

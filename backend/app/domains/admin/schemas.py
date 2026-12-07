@@ -462,3 +462,25 @@ class PaymentDetail(PaymentRow):
     ticket_status: str | None
     # Whether the page of the person can be opened (``people.search``).
     person_linked: bool
+
+
+CancelTicketReason = Literal[
+    "partial_refund_by_hand", "dispute_lost", "not_at_stripe", "other"
+]
+
+
+class TicketCancelRequest(BaseModel):
+    """Why the ticket is taken away: a closed list, so the audit log never holds free
+    text (which could hold a name or an email)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    reason: CancelTicketReason
+
+
+class TicketCancelled(BaseModel):
+    reference: str
+    # The payment after it: ``refunded`` (it is no longer a valid sale), whatever money
+    # went back, which this does not touch.
+    status: str
+    already_cancelled: bool

@@ -1,5 +1,6 @@
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
+import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
 
@@ -12,6 +13,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
   'people.resend_email': 'Email reenviado',
+  'tickets.cancel': 'Bilhete retirado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -127,6 +129,15 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: detail.kind === 'ticket' ? `Reenviou o email do bilhete a ${person}` : `Reenviou o email de verificação a ${person}`,
         note: null,
       };
+    case 'tickets.cancel': {
+      const reason = str(detail.reason);
+      const label = CANCEL_REASONS.find((r) => r.value === reason)?.label ?? reason;
+      return {
+        ...base,
+        what: `Retirou o bilhete do pagamento ${entry.targetId ?? '?'}, sem devolver dinheiro`,
+        note: label ? `Motivo: ${label}` : null,
+      };
+    }
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':
