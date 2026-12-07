@@ -19,7 +19,6 @@ from app.core.email.templates import (
     VERIFICATION_EMAIL_SUBJECT,
     build_password_changed_email,
     build_password_reset_email,
-    build_verification_email,
 )
 from app.core.rate_limit import (
     RateLimit,
@@ -30,7 +29,6 @@ from app.core.rate_limit import (
 from app.core.security import (
     ACCESS_COOKIE_NAME,
     create_access_token,
-    create_email_verification_token,
     create_password_reset_token,
     decode_email_verification_token,
     decode_password_reset_token,
@@ -62,6 +60,7 @@ from app.domains.auth.schemas import (
 )
 from app.domains.auth.service import (
     authenticate_user,
+    build_verification_message,
     get_password_reset_token,
     register_reset_token,
     revoke_token,
@@ -122,12 +121,7 @@ def _limit_token_attempts(db: Session, name: str, request: Request) -> None:
 
 
 def _send_verification_email(email_sender: EmailSender, user: User) -> None:
-    verification_token = create_email_verification_token(user.email, user.password_hash)
-    verification_url = (
-        f"{settings.FRONTEND_URL}{settings.FRONTEND_VERIFY_PATH}"
-        f"?token={verification_token}"
-    )
-    html_body, text_body = build_verification_email(user.name, verification_url)
+    html_body, text_body = build_verification_message(user)
     try:
         email_sender.send_html(
             to_email=user.email,

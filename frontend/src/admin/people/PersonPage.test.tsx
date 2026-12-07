@@ -232,6 +232,155 @@ describe('Pessoas: corrigir o nome', () => {
   });
 });
 
+describe('Pessoas: reenviar emails', () => {
+  const RESEND = [...READ, 'people.resend_email'];
+  const unverified = { account: { ...PERSON.account, email_verified: false }, tickets: [] };
+  const tooSoon = () =>
+    new Response(JSON.stringify({ detail: { code: 'resend_too_soon', message: 'x' } }), {
+      status: 429,
+      headers: { 'Content-Type': 'application/json', 'Retry-After': '420' },
+    });
+
+  it('sem people.resend_email não há o cartão', async () => {
+    await openPerson(READ);
+    expect(screen.queryByRole('heading', { name: 'Emails' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Reenviar/ })).toBeNull();
+  });
+
+  it('conta verificada com bilhete pago: só o email do bilhete', async () => {
+    await openPerson(RESEND);
+    expect(screen.getByRole('button', { name: 'Reenviar email do bilhete' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reenviar email de verificação' })).toBeNull();
+  });
+
+  it('conta por verificar sem bilhete pago: só o email de verificação', async () => {
+    await openPerson(RESEND, ficha(unverified));
+    expect(screen.getByRole('button', { name: 'Reenviar email de verificação' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Reenviar email do bilhete' })).toBeNull();
+  });
+
+  it('conta desativada não recebe verificação, e sem nada para reenviar não há cartão', async () => {
+    await openPerson(RESEND, ficha({ ...unverified, account: { ...unverified.account, is_active: false } }));
+    expect(screen.queryByRole('heading', { name: 'Emails' })).toBeNull();
+  });
+
+  it('confirma com o email à vista, faz POST sem corpo e diz que ficou na fila', async () => {
+    const { calls } = await openPerson(RESEND, { 'POST /admin/people/9/resend-ticket-email': () => json(200, { queued: true }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reenviar o email do bilhete' });
+    expect(within(dialog).getByText('ana@example.com')).toBeTruthy();
+    expect(within(dialog).getByText(/Fica no registo de ações/)).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Email do bilhete na fila.');
+    const post = calls.find((c) => c.method === 'POST')!;
+    expect(post.path).toBe('/admin/people/9/resend-ticket-email');
+    expect(post.headers['X-Admin-Request']).toBe('1');
+    expect(post.body).toBeUndefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('o email de verificação vai para a sua rota', async () => {
+    const { calls } = await openPerson(RESEND, {
+      ...ficha(unverified),
+      'POST /admin/people/9/resend-verification': () => json(200, { queued: true }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email de verificação' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Email de verificação na fila.');
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/admin/people/9/resend-verification')).toBe(true);
+  });
+
+  it('com contactos ocultos o diálogo não mostra o email', async () => {
+    await openPerson(['people.search', 'people.resend_email'], {
+      'GET /admin/people/9': () =>
+        json(200, { ...PERSON, contact_hidden: true, account: { ...PERSON.account, name: null, email: null, phone: null } }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/para o email da conta/)).toBeTruthy();
+  });
+
+  it('enviado há pouco (por quem for): o botão está indisponível e diz quando volta', async () => {
+    const after = new Date(Date.now() + 7 * 60000 - 5000).toISOString();
+    const { calls } = await openPerson(RESEND, ficha({ resend_ticket_after: after }));
+    const button = screen.getByRole('button', { name: 'Reenviar email do bilhete' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(screen.getByText('Enviado há pouco. Volta a estar disponível dentro de 7 minutos.')).toBeTruthy();
+    expect(button.getAttribute('aria-describedby')).toBe('ticket-wait');
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+
+  it('a espera de um tipo não prende o outro', async () => {
+    const after = new Date(Date.now() + 5 * 60000).toISOString();
+    await openPerson(RESEND, ficha({ ...unverified, tickets: PERSON.tickets, resend_ticket_after: after }));
+    expect((screen.getByRole('button', { name: 'Reenviar email do bilhete' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: 'Reenviar email de verificação' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('com a espera acabada o botão volta sozinho', async () => {
+    const after = new Date(Date.now() + 800).toISOString();
+    await openPerson(RESEND, ficha({ resend_ticket_after: after }));
+    const button = screen.getByRole('button', { name: 'Reenviar email do bilhete' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    await waitFor(() => expect(button.disabled).toBe(false), { timeout: 4000 });
+    expect(screen.queryByText(/Enviado há pouco/)).toBeNull();
+  });
+
+  it('depois de enviar, recarrega a ficha e o botão fica indisponível', async () => {
+    let sentAt: string | null = null;
+    await openPerson(RESEND, {
+      'GET /admin/people/9': () => json(200, { ...PERSON, resend_ticket_after: sentAt }),
+      'POST /admin/people/9/resend-ticket-email': () => {
+        sentAt = new Date(Date.now() + 10 * 60000).toISOString();
+        return json(200, { queued: true });
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enviar' }));
+    await screen.findByText('Email do bilhete na fila.');
+    await waitFor(() =>
+      expect((screen.getByRole('button', { name: 'Reenviar email do bilhete' }) as HTMLButtonElement).disabled).toBe(true),
+    );
+    expect(screen.getByText(/dentro de 10 minutos/)).toBeTruthy();
+  });
+
+  it('se outra pessoa enviou entretanto (429), o limite de espera diz quanto falta e deixa o diálogo aberto', async () => {
+    const { calls } = await openPerson(RESEND, { 'POST /admin/people/9/resend-ticket-email': tooSoon });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar' }));
+    await within(dialog).findByText('Este email já foi enviado há pouco. Tenta novamente dentro de 7 minutos.');
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'POST')).toHaveLength(1);
+  });
+
+  it('se a ficha já não é a que se vê (409), diz-o e recarrega-a', async () => {
+    let loads = 0;
+    await openPerson(RESEND, {
+      'GET /admin/people/9': () => {
+        loads += 1;
+        return json(200, PERSON);
+      },
+      'POST /admin/people/9/resend-ticket-email': () => json(409, { detail: { code: 'no_paid_ticket', message: 'x' } }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Enviar' }));
+    await within(dialog).findByText('Esta pessoa não tem um bilhete pago.');
+    await waitFor(() => expect(loads).toBe(2));
+  });
+
+  it('sem falhas de acessibilidade, com o diálogo aberto', async () => {
+    await openPerson(RESEND);
+    fireEvent.click(screen.getByRole('button', { name: 'Reenviar email do bilhete' }));
+    await screen.findByRole('dialog');
+    const results = await axe(document.body, AXE);
+    expect(results.violations.map((v) => v.id)).toEqual([]);
+  });
+});
+
 describe('Pessoas: as regras do nome', () => {
   it('as mesmas que o servidor', () => {
     expect(nameProblem('')).toBe('Escreve o nome.');

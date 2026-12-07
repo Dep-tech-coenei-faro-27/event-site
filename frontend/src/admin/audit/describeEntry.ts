@@ -11,6 +11,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
+  'people.resend_email': 'Email reenviado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -120,6 +121,12 @@ export function describeEntry(entry: AuditEntry): EntryText {
     }
     case 'people.fix_name':
       return { ...base, what: `Corrigiu o nome de ${person}`, note: null };
+    case 'people.resend_email':
+      return {
+        ...base,
+        what: detail.kind === 'ticket' ? `Reenviou o email do bilhete a ${person}` : `Reenviou o email de verificação a ${person}`,
+        note: null,
+      };
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };
     case 'session.login_failed':

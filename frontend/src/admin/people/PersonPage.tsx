@@ -10,6 +10,7 @@ import StatusMessage from '../ui/StatusMessage';
 import { BADGE, BADGE_INFO, BADGE_WARN, BTN_SECONDARY, H2, HINT } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import BillingCard from './BillingCard';
+import EmailsCard from './EmailsCard';
 import FixNameDialog from './FixNameDialog';
 import { fixName, type PersonDetail } from './peopleApi';
 import { renameInView } from './peopleView';
@@ -177,6 +178,19 @@ export default function PersonPage() {
           </p>
         )}
       </section>
+
+      {can('people.resend_email') && (
+        <EmailsCard
+          key={person.id}
+          personId={person.id}
+          email={account.email}
+          canVerify={account.isActive && !account.emailVerified}
+          canTicket={person.tickets.some((ticket) => ticket.status === 'paid')}
+          verificationAfter={person.resendVerificationAfter}
+          ticketAfter={person.resendTicketAfter}
+          onChanged={reload}
+        />
+      )}
 
       <section aria-labelledby="ticket-title" className="card">
         <h2 id="ticket-title" className={H2}>
