@@ -21,6 +21,7 @@ const row = (id: number, name: string, extra: Record<string, unknown> = {}) => (
   ticket_tier: 'completo',
   ticket_status: 'paid',
   student_status: 'none',
+  email_verified: true,
   is_active: true,
   created_at: '2026-11-01T10:00:00Z',
   ...extra,
@@ -61,6 +62,16 @@ describe('Pessoas: a lista', () => {
     expect(within(rows[2]).getByText('Conta desativada')).toBeTruthy();
     expect(within(rows[2]).getByText('Cancelado')).toBeTruthy();
     expect(screen.getByText('3 contas carregadas.')).toBeTruthy();
+  });
+
+  it('avisa, na linha, de quem ainda não confirmou o email', async () => {
+    await openList({
+      'GET /admin/people?limit=50': () =>
+        json(200, { items: [ANA, row(8, 'Duarte Melo', { email_verified: false })], next_before_id: null }),
+    });
+    const rows = within(screen.getByRole('table', { name: 'Pessoas' })).getAllByRole('row').slice(1);
+    expect(within(rows[0]).queryByText('Email por confirmar')).toBeNull();
+    expect(within(rows[1]).getByText('Email por confirmar')).toBeTruthy();
   });
 
   it('sem permissão de contacto, a pessoa vê só o número da conta', async () => {

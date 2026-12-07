@@ -23,6 +23,7 @@ export default function PeopleTable({ people, empty, onOpen }: { people: PersonR
           ) : (
             person.email && <span className="adm-sub" style={{ overflowWrap: 'anywhere' }}>{person.email}</span>
           )}
+          {!person.emailVerified && <span className={`${BADGE_WARN} mt-1`}>Email por confirmar</span>}
           {!person.isActive && <span className={`${BADGE} mt-1`}>Conta desativada</span>}
         </>
       ),

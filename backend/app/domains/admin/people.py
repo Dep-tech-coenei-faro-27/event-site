@@ -10,7 +10,9 @@ an email changed by someone else, plus a new password asked for, would hand over
 account (decided on 4/12).
 """
 
+import math
 import re
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy import case, exists, func, or_, select
@@ -18,6 +20,8 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.email.outbox import enqueue_email
+from app.core.email.templates import VERIFICATION_EMAIL_SUBJECT
 from app.core.rate_limit import RateLimit, enforce_rate_limit
 from app.db.session import get_db
 from app.domains.admin.audit import (
@@ -39,6 +43,7 @@ from app.domains.admin.dependencies import (
     require,
     require_any_staff,
 )
+from app.domains.admin.models import AdminAuditLog
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import (
     PeoplePage,
@@ -47,6 +52,7 @@ from app.domains.admin.schemas import (
     PersonBilling,
     PersonBillingItem,
     PersonDetail,
+    PersonEmailQueued,
     PersonNameFix,
     PersonNameFixed,
     PersonPayment,
@@ -57,7 +63,9 @@ from app.domains.admin.schemas import (
     PersonTimelineEntry,
     TicketStatusFilter,
 )
+from app.domains.auth.service import build_verification_message
 from app.domains.payments.models import TicketTier, TicketTierPrice, Transaction
+from app.domains.payments.service import queue_ticket_email_again
 from app.domains.students.models import (
     ProofEventKind,
     StudentProof,
@@ -72,6 +80,8 @@ router = AdminRouter(
     dependencies=[Depends(require_any_staff)],
 )
 
+# The same email is not sent to the same person twice within this time, whoever asks.
+RESEND_WAIT = timedelta(minutes=10)
 MAX_WORDS = 6
 MAX_WORD_CHARS = 64
 # Letters (after folding), digits and the punctuation of emails, phones and references.
@@ -108,6 +118,22 @@ def _limit_billing(db: Session, staff: StaffSession) -> None:
             RateLimit(
                 "admin_people_billing",
                 settings.RATE_LIMIT_ADMIN_BILLING_PER_MINUTE,
+                60,
+            ),
+        ),
+        str(staff.user.id),
+    )
+
+
+def _limit_resend(db: Session, staff: StaffSession) -> None:
+    """Emails sent again: a ceiling per account of staff, on top of the wait per person,
+    so that a stolen session cannot fill the queue with many different people."""
+    enforce_rate_limit(
+        db,
+        (
+            RateLimit(
+                "admin_people_resend",
+                settings.RATE_LIMIT_ADMIN_RESEND_PER_MINUTE,
                 60,
             ),
         ),
@@ -182,6 +208,7 @@ def _row(user: User, ticket: Ticket | None, can_contact: bool) -> PersonRow:
         ticket_tier=str(ticket.ticket_tier) if ticket and ticket.ticket_tier else None,
         ticket_status=str(ticket.payment_status) if ticket else None,
         student_status=str(user.student_verification_status),
+        email_verified=user.is_verified,
         is_active=user.is_active,
         created_at=user.created_at,
     )
@@ -347,7 +374,14 @@ def get_person(
     for event in events:
         moments.append((event.created_at, f"proof_{event.kind}"))
 
+    may_resend = Permission.PEOPLE_RESEND_EMAIL in staff.permissions
     return PersonDetail(
+        resend_verification_after=(
+            _resend_available_at(db, user.id, "verification") if may_resend else None
+        ),
+        resend_ticket_after=(
+            _resend_available_at(db, user.id, "ticket") if may_resend else None
+        ),
         id=user.id,
         contact_hidden=not can_contact,
         account=PersonAccount(
@@ -481,3 +515,153 @@ def fix_name(
     )
     db.commit()
     return PersonNameFixed(id=user.id, changed=True)
+
+
+def _lock_person(db: Session, person_id: int) -> User:
+    """The person, locked until the answer: two clicks at once (or two people of the
+    staff) are served one after the other, so the wait below cannot be skipped."""
+    user = db.scalar(select(User).where(User.id == person_id).with_for_update())
+    if user is None:
+        raise _error(status.HTTP_404_NOT_FOUND, "not_found", "Pessoa não encontrada.")
+    return user
+
+
+def _resend_available_at(db: Session, user_id: int, kind: str) -> datetime | None:
+    """When an email of this kind can be sent again to this person, or ``None`` if it
+    can be now. Counted in the log of actions, not in memory: it holds across restarts
+    and across the staff, whoever sent the last one."""
+    now = datetime.now(UTC)
+    recent = db.execute(
+        select(AdminAuditLog.at, AdminAuditLog.detail).where(
+            AdminAuditLog.action == AuditAction.PEOPLE_RESEND_EMAIL.value,
+            AdminAuditLog.target_type == "user",
+            AdminAuditLog.target_id == str(user_id),
+            AdminAuditLog.at >= now - RESEND_WAIT,
+        )
+    ).all()
+    moments = [
+        at if at.tzinfo else at.replace(tzinfo=UTC)
+        for at, detail in recent
+        if detail.get("kind") == kind
+    ]
+    if not moments:
+        return None
+    return max(moments) + RESEND_WAIT
+
+
+def _refuse_if_sent_lately(db: Session, user: User, kind: str) -> None:
+    """429 if an email of this kind was sent again to this person in the last minutes,
+    by anyone."""
+    available_at = _resend_available_at(db, user.id, kind)
+    if available_at is None:
+        return
+    seconds = max(1, math.ceil((available_at - datetime.now(UTC)).total_seconds()))
+    minutes = math.ceil(seconds / 60)
+    unit = "minuto" if minutes == 1 else "minutos"
+    exc = _error(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "resend_too_soon",
+        f"Este email já foi enviado há pouco. Tenta outra vez dentro de {minutes} "
+        f"{unit}.",
+    )
+    exc.headers = {"Retry-After": str(seconds)}
+    raise exc
+
+
+def _queue_resend(
+    db: Session, staff: StaffSession, user: User, kind: str, send
+) -> PersonEmailQueued:
+    """Record the resend, then queue the email: the queue commits both together. If
+    either fails nothing is kept, so an email is never sent without its entry."""
+    entry = record(
+        db,
+        AuditAction.PEOPLE_RESEND_EMAIL,
+        actor=staff.user,
+        target_type="user",
+        target_id=user.id,
+        detail={"kind": kind},
+    )
+    send(f"resend-{kind}:{user.id}:{entry.id}")
+    return PersonEmailQueued()
+
+
+@router.post(
+    "/{person_id}/resend-verification",
+    response_model=PersonEmailQueued,
+    openapi_extra=audited(AuditAction.PEOPLE_RESEND_EMAIL),
+)
+def resend_verification(
+    person_id: int,
+    staff: StaffSession = Depends(require(Permission.PEOPLE_RESEND_EMAIL)),
+    db: Session = Depends(get_db),
+) -> PersonEmailQueued:
+    """Send the verification email again, to the address of the account and nowhere
+    else. The answer never carries the link: whoever asks cannot verify the account."""
+    _limit(db, staff)
+    _limit_resend(db, staff)
+    user = _lock_person(db, person_id)
+    if not user.is_active:
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "account_inactive",
+            "Esta conta está desativada.",
+        )
+    if user.is_verified:
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "already_verified",
+            "Esta conta já tem o email verificado.",
+        )
+    _refuse_if_sent_lately(db, user, "verification")
+    html, text = build_verification_message(user)
+
+    def send(key: str) -> None:
+        enqueue_email(
+            db,
+            user.email,
+            VERIFICATION_EMAIL_SUBJECT,
+            html,
+            text_body=text,
+            dedupe_key=key,
+        )
+
+    return _queue_resend(db, staff, user, "verification", send)
+
+
+@router.post(
+    "/{person_id}/resend-ticket-email",
+    response_model=PersonEmailQueued,
+    openapi_extra=audited(AuditAction.PEOPLE_RESEND_EMAIL),
+)
+def resend_ticket_email(
+    person_id: int,
+    staff: StaffSession = Depends(require(Permission.PEOPLE_RESEND_EMAIL)),
+    db: Session = Depends(get_db),
+) -> PersonEmailQueued:
+    """Send the email with the ticket again, to the address of the account. The answer
+    never carries the QR."""
+    _limit(db, staff)
+    _limit_resend(db, staff)
+    user = _lock_person(db, person_id)
+    ticket = db.scalars(
+        select(Ticket)
+        .where(
+            Ticket.user_id == user.id,
+            Ticket.payment_status == PaymentStatus.PAID,
+            Ticket.qr_payload.is_not(None),
+        )
+        .order_by(Ticket.id.desc())
+        .limit(1)
+    ).first()
+    if ticket is None:
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "no_paid_ticket",
+            "Esta pessoa não tem um bilhete pago.",
+        )
+    _refuse_if_sent_lately(db, user, "ticket")
+
+    def send(key: str) -> None:
+        queue_ticket_email_again(db, ticket, dedupe_key=key)
+
+    return _queue_resend(db, staff, user, "ticket", send)

@@ -13,6 +13,8 @@ export interface PersonRow {
   /** `paid`, `pending`, `cancelled`, ou `null` se a pessoa nunca teve bilhete. */
   ticketStatus: string | null;
   studentStatus: string;
+  /** `false` quando o email da conta ainda não foi confirmado. */
+  emailVerified: boolean;
   isActive: boolean;
   createdAt: Date | null;
 }
@@ -50,6 +52,7 @@ export function parsePersonRow(raw: unknown): PersonRow {
     ticketTier: optionalText(raw.ticket_tier, 'ticket_tier'),
     ticketStatus: optionalText(raw.ticket_status, 'ticket_status'),
     studentStatus: text(raw.student_status, 'student_status'),
+    emailVerified: raw.email_verified !== false,
     isActive: raw.is_active !== false,
     createdAt: optionalDate(raw.created_at, 'created_at'),
   };
@@ -137,6 +140,9 @@ export interface PersonDetail {
   payments: PersonPayment[];
   /** `kind` é um código que o ecrã traduz (`peopleText`); um código novo vê-se como veio. */
   timeline: { at: Date; kind: string }[];
+  /** Quando cada email volta a poder ser reenviado (se foi enviado há pouco, por quem for); `null` = já. */
+  resendVerificationAfter: Date | null;
+  resendTicketAfter: Date | null;
 }
 
 const integer = (value: unknown, what: string): number => {
@@ -220,6 +226,8 @@ export function parsePersonDetail(raw: unknown): PersonDetail {
       },
       'timeline',
     ),
+    resendVerificationAfter: optionalDate(raw.resend_verification_after, 'resend_verification_after'),
+    resendTicketAfter: optionalDate(raw.resend_ticket_after, 'resend_ticket_after'),
   };
 }
 
@@ -261,3 +269,11 @@ export const fixName = (id: number, name: string) =>
     if (!isObject(raw) || typeof raw.changed !== 'boolean') throw new InvalidResponseError('name fix');
     return raw.changed;
   });
+
+/** Põe na fila outra vez um email da pessoa: sempre para o email da conta, e a resposta nunca traz o link nem o QR. */
+export const resendEmail = (id: number, kind: 'verification' | 'ticket') =>
+  adminApi
+    .post<unknown>(`/people/${id}/${kind === 'verification' ? 'resend-verification' : 'resend-ticket-email'}`)
+    .then((raw) => {
+      if (!isObject(raw) || raw.queued !== true) throw new InvalidResponseError('email resend');
+    });

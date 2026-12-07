@@ -753,8 +753,16 @@ def queue_missing_ticket_emails(
     return count
 
 
-def _queue_ticket_email(db: Session, transaction: Transaction, ticket: Ticket) -> None:
-    """Queue the email with the ticket QR, once per ticket.
+def _queue_ticket_email(
+    db: Session,
+    transaction: Transaction,
+    ticket: Ticket,
+    *,
+    dedupe_key: str | None = None,
+) -> None:
+    """Queue the email with the ticket QR, once per ticket (unless a key is given).
+
+    ``dedupe_key`` is only for a deliberate second email (``queue_ticket_email_again``).
 
     The dedupe key makes a repeated callback or poll a no-op. The ticket row is
     locked first: the transaction lock is gone once the ticket is
@@ -772,8 +780,25 @@ def _queue_ticket_email(db: Session, transaction: Transaction, ticket: Ticket) -
         html,
         text_body=text,
         inline_images={TICKET_QR_CID: render_qr_png(ticket.qr_payload)},
-        dedupe_key=f"ticket:{ticket.id}",
+        dedupe_key=dedupe_key or f"ticket:{ticket.id}",
     )
+
+
+def queue_ticket_email_again(db: Session, ticket: Ticket, *, dedupe_key: str) -> None:
+    """Queue the ticket email once more, on purpose (someone asked for it).
+
+    The key must be new: the first email's key (``ticket:<id>``) would return that
+    email and send nothing. The sweep looks only for that first key, so this never
+    confuses it.
+    Commits (the queue does), and with it whatever the caller flushed before.
+    """
+    transaction = db.scalar(
+        select(Transaction).where(Transaction.reference == ticket.transaction_reference)
+    )
+    if transaction is None or transaction.user_id != ticket.user_id:
+        # The email goes to the payer's address: it must be the ticket holder's.
+        raise LookupError("the ticket has no payment of its own holder")
+    _queue_ticket_email(db, transaction, ticket, dedupe_key=dedupe_key)
 
 
 _asked_at: dict[str, float] = {}

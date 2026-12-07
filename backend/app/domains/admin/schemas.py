@@ -266,6 +266,9 @@ class PersonRow(BaseModel):
     ticket_tier: str | None
     ticket_status: str | None
     student_status: str
+    # Whether the email was confirmed: a person who says "I got no email" is one tap
+    # away from the page where the verification can be sent again.
+    email_verified: bool
     is_active: bool
     created_at: datetime | None
 
@@ -355,6 +358,10 @@ class PersonDetail(BaseModel):
     student: PersonStudent
     payments: list[PersonPayment]
     timeline: list[PersonTimelineEntry]
+    # When each email can be sent again, if one was sent lately (by anyone). Only for
+    # who may resend; ``None`` means "now" (or "not yours to know").
+    resend_verification_after: datetime | None = None
+    resend_ticket_after: datetime | None = None
 
 
 class PersonBillingItem(BaseModel):
@@ -386,3 +393,10 @@ class PersonNameFix(BaseModel):
 class PersonNameFixed(BaseModel):
     id: int
     changed: bool
+
+
+class PersonEmailQueued(BaseModel):
+    """The answer to a resend: that it is queued and nothing else (never the link, the
+    QR or the address)."""
+
+    queued: Literal[True] = True
