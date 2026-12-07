@@ -247,7 +247,11 @@ export default function PersonPage() {
         <h2 id="payments-title" className={H2}>
           Pagamentos
         </h2>
-        {person.payments.length === 0 ? (
+        {person.paymentsHidden ? (
+          <p className="empty" style={{ marginTop: 12 }}>
+            Os pagamentos só os vê quem tem acesso ao dinheiro (Tesoureiro). O estado do bilhete está em «Bilhete».
+          </p>
+        ) : person.payments.length === 0 ? (
           <p className="empty" style={{ marginTop: 12 }}>
             Nenhum pagamento.
           </p>

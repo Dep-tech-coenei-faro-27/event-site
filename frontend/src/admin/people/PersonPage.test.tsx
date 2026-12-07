@@ -85,6 +85,13 @@ describe('Pessoas: a ficha', () => {
     expect(timeline.getByText('Criou a conta')).toBeTruthy();
   });
 
+  it('sem acesso a pagamentos, a ficha diz que estão ocultos e não afirma que não há nada', async () => {
+    await openPerson(READ, ficha({ payments: [], payments_hidden: true }));
+    expect(screen.getByText(/Os pagamentos só os vê quem tem acesso ao dinheiro/)).toBeTruthy();
+    expect(screen.queryByText('Nenhum pagamento.')).toBeNull();
+    expect(screen.queryByText('ENEI-0000000009')).toBeNull();
+  });
+
   it('nunca mostra NIF nem morada, e sem billing.read nem há o botão', async () => {
     await openPerson(READ);
     expect(screen.queryByText('123456789')).toBeNull();
