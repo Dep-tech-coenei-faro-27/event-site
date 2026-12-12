@@ -165,7 +165,8 @@ describe('Acessos: tirar', () => {
     revokeButton().focus();
     fireEvent.click(revokeButton());
     const box = await dialog('Tirar o acesso Mesa do evento');
-    expect(document.activeElement).toBe(within(box).getByLabelText('Motivo'));
+    // O foco chega depois de o diálogo aparecer (efeito): com a máquina carregada, não é logo.
+    await waitFor(() => expect(document.activeElement).toBe(within(box).getByLabelText('Motivo')));
     fireEvent.keyDown(box, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(revokeButton());
@@ -252,7 +253,7 @@ describe('Acessos: confirmar a palavra-passe', () => {
       'POST /admin/reauth': () => json(200, { valid_until: '2026-11-01T11:00:00Z', valid_for_seconds: 900 }),
     });
     const reauth = await dialog('Confirma a tua palavra-passe');
-    expect(document.activeElement).toBe(within(reauth).getByLabelText('Palavra-passe'));
+    await waitFor(() => expect(document.activeElement).toBe(within(reauth).getByLabelText('Palavra-passe')));
     type(within(reauth).getByLabelText('Palavra-passe'), 'Password123!');
     fireEvent.click(within(reauth).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
