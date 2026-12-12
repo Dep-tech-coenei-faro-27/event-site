@@ -165,7 +165,8 @@ describe('Acessos: tirar', () => {
     revokeButton().focus();
     fireEvent.click(revokeButton());
     const box = await dialog('Tirar o acesso Mesa do evento');
-    expect(document.activeElement).toBe(within(box).getByLabelText('Motivo'));
+    // O foco chega depois de o diálogo aparecer (efeito): com a máquina carregada, não é logo.
+    await waitFor(() => expect(document.activeElement).toBe(within(box).getByLabelText('Motivo')));
     fireEvent.keyDown(box, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(revokeButton());
@@ -252,7 +253,7 @@ describe('Acessos: confirmar a palavra-passe', () => {
       'POST /admin/reauth': () => json(200, { valid_until: '2026-11-01T11:00:00Z', valid_for_seconds: 900 }),
     });
     const reauth = await dialog('Confirma a tua palavra-passe');
-    expect(document.activeElement).toBe(within(reauth).getByLabelText('Palavra-passe'));
+    await waitFor(() => expect(document.activeElement).toBe(within(reauth).getByLabelText('Palavra-passe')));
     type(within(reauth).getByLabelText('Palavra-passe'), 'Password123!');
     fireEvent.click(within(reauth).getByRole('button', { name: 'Confirmar' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -412,6 +413,22 @@ describe('Acessos: dar', () => {
     type(box, 'mariax');
     expect(await screen.findByText(/Não encontrámos nenhuma conta com «mariax»/)).toBeTruthy();
     expect(countCalls(calls, 'POST /admin/access/search')).toBe(1);
+  });
+
+  it('um campo (nome=, email=) vai sempre ao servidor: nunca se refina no browser', async () => {
+    const { calls } = await openPage({ 'POST /admin/access/search': () => json(200, [MARIA]) });
+    const box = screen.getByLabelText('Nome ou email');
+    type(box, 'mar'); // veio completa...
+    await screen.findByText('Maria Candidata');
+    type(box, 'nome=mar'); // ...mas contém «mar»: mesmo assim é o servidor que responde
+    await waitFor(() => expect(countCalls(calls, 'POST /admin/access/search')).toBe(2), { timeout: 1500 });
+    type(box, 'nome=mar email=maria'); // e a pesquisa de campo também não serve para refinar a seguinte
+    await waitFor(() => expect(countCalls(calls, 'POST /admin/access/search')).toBe(3), { timeout: 1500 });
+    expect(calls.filter((c) => c.path === '/admin/access/search').map((c) => c.body)).toEqual([
+      { q: 'mar' },
+      { q: 'nome=mar' },
+      { q: 'nome=mar email=maria' },
+    ]);
   });
 
   it('voltar a um texto já pesquisado responde da memória', async () => {

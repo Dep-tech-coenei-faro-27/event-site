@@ -14,6 +14,9 @@ interface Entry {
   basis: unknown;
 }
 
+/** O texto usa um campo (`nome=ana`, `email:ana`): só o servidor sabe responder. */
+const hasField = (text: string) => /[=:]/.test(text);
+
 /**
  * A resposta para `key` sem perguntar ao servidor, ou `null` se for preciso perguntar:
  * 1. a mesma pesquisa já feita;
@@ -24,10 +27,12 @@ interface Entry {
 function answerFromCache(cache: Map<string, Entry>, key: string, basis: unknown): Candidate[] | null {
   const exact = cache.get(key);
   if (exact && exact.basis === basis) return exact.items;
+  // Com `nome=` ou `email=` o servidor lê campos e várias condições: nada se refina aqui.
+  if (hasField(key)) return null;
   let best: [string, Entry] | null = null;
   for (const entry of cache) {
     const [shorter, value] = entry;
-    if (value.basis !== basis || !value.complete || !key.includes(shorter)) continue;
+    if (value.basis !== basis || !value.complete || hasField(shorter) || !key.includes(shorter)) continue;
     if (!best || shorter.length > best[0].length) best = entry;
   }
   if (!best) return null;
