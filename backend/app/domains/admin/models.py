@@ -1,9 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     BigInteger,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -194,4 +195,59 @@ class ReconcileRun(Base):
     # Findings beyond the cap that were not stored (the counts above are complete).
     findings_left_out: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
+    )
+
+
+class PaymentRefund(Base):
+    """Each time money went back to a person: how much, why, when it was asked and who
+    did it. The state of a payment cannot say this (a partial refund leaves the payment
+    ``refunded`` with only a part of the money paid back), and the revenue report needs
+    «how much was returned, and when».
+
+    ``kind``: ``full`` (the 2.1 refund of the whole payment), ``partial`` (a part, asked
+    for by the person; the ticket is taken away) or ``registered`` (one already done in
+    the Stripe dashboard, read back from Stripe). ``status``: ``started`` (written and
+    committed **before** Stripe is called, so money never leaves without a record),
+    ``done`` or ``failed``. ``client_key`` is what the screen generated for this try:
+    repeating the same request finds the same row. **No name, email, phone or free
+    text**: ``reason`` is from a closed list.
+    """
+
+    __tablename__ = "payment_refunds"
+    __table_args__ = (
+        CheckConstraint(
+            "kind IN ('full', 'partial', 'registered')", name="ck_payment_refunds_kind"
+        ),
+        CheckConstraint(
+            "status IN ('started', 'done', 'failed')", name="ck_payment_refunds_status"
+        ),
+        CheckConstraint("amount_cents > 0", name="ck_payment_refunds_amount"),
+        # One refund being made per payment at a time (a second «started» is refused).
+        Index(
+            "uq_payment_refunds_one_started",
+            "reference",
+            unique=True,
+            postgresql_where=text("status = 'started'"),
+            sqlite_where=text("status = 'started'"),
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(_ID_TYPE, primary_key=True)
+    reference: Mapped[str] = mapped_column(String(15), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(12), nullable=False)
+    amount_cents: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    # The day the person asked (the email), which is what the deadline counts.
+    requested_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    provider_refund_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    client_key: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    done_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )

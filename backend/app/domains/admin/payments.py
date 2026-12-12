@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, Query, status
 from sqlalchemy import func, or_, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -37,11 +37,13 @@ from app.domains.admin.dependencies import (
     require_any_staff,
     require_recent_password,
 )
+from app.domains.admin.models import PaymentRefund
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import (
     PaymentDetail,
     PaymentRefunded,
     PaymentRefundRequest,
+    PaymentRefundRow,
     PaymentRow,
     PaymentsPage,
     PaymentsSearchRequest,
@@ -267,6 +269,37 @@ def search_payments(
         ) from None
 
 
+def _refund_rows(
+    db: Session, reference: str, can_contact: bool
+) -> list[PaymentRefundRow]:
+    """The refunds of a payment that happened or are half way (a failed try is only in
+    the audit log), oldest first. Who did it only for whoever may see names."""
+    rows = db.execute(
+        select(PaymentRefund, User.name)
+        .outerjoin(User, User.id == PaymentRefund.user_id)
+        .where(PaymentRefund.reference == reference, PaymentRefund.status != "failed")
+        .order_by(PaymentRefund.id)
+    )
+    return [
+        PaymentRefundRow(
+            kind=refund.kind,
+            amount_cents=refund.amount_cents,
+            reason=refund.reason,
+            requested_on=refund.requested_on,
+            status=refund.status,
+            created_at=refund.created_at,
+            done_at=refund.done_at,
+            by_name=name if can_contact else None,
+            resume_key=(
+                refund.client_key.removeprefix("partial-")
+                if refund.status == "started" and refund.kind == "partial"
+                else None
+            ),
+        )
+        for refund, name in rows
+    ]
+
+
 @router.get("/{reference}", response_model=PaymentDetail)
 def get_payment(
     reference: str,
@@ -305,6 +338,7 @@ def get_payment(
         expires_at=transaction.expires_at,
         ticket_status=str(ticket_status) if ticket_status is not None else None,
         person_linked=Permission.PEOPLE_SEARCH in staff.permissions,
+        refunds=_refund_rows(db, transaction.reference, _can_contact(staff)),
     )
 
 
@@ -330,6 +364,35 @@ def _refund_limit(db: Session, staff: StaffSession) -> None:
         ),
         str(staff.user.id),
     )
+
+
+def _remember_full_refund(
+    db: Session, reference: str, amount_cents: int, reason: str, staff: StaffSession
+) -> None:
+    """Leave a row for a whole refund too, so «how much went back, and when» is in one
+    place. The money is already back: a failure here is logged, never shown as a failed
+    refund."""
+    key = f"full-{reference}"
+    try:
+        if db.scalar(select(PaymentRefund.id).where(PaymentRefund.client_key == key)):
+            return
+        now = datetime.now(UTC)
+        db.add(
+            PaymentRefund(
+                reference=reference,
+                kind="full",
+                amount_cents=amount_cents,
+                reason=reason,
+                status="done",
+                client_key=key,
+                user_id=staff.user.id,
+                done_at=now,
+            )
+        )
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Could not record the refund of %s", reference)
 
 
 @router.post(
@@ -374,6 +437,16 @@ def refund(
             "Pede a outra pessoa com acesso.",
         )
     amount_cents = transaction.amount_cents
+    if db.scalar(
+        select(PaymentRefund.id).where(
+            PaymentRefund.reference == reference, PaymentRefund.status == "started"
+        )
+    ):
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "refund_in_progress",
+            "Há um reembolso parcial a meio neste pagamento: retoma-o primeiro.",
+        )
     if transaction.status is TransactionStatus.REFUNDED:
         return PaymentRefunded(
             reference=reference,
@@ -449,6 +522,7 @@ def refund(
         raise _error(
             exc.status_code, "nothing_to_refund", "Este pagamento já não se reembolsa."
         ) from None
+    _remember_full_refund(db, reference, amount_cents, payload.reason, staff)
     return PaymentRefunded(
         reference=reference,
         status=refunded.status.value,

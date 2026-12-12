@@ -1,7 +1,7 @@
 import json
 import re
 import warnings
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -148,6 +148,9 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_RESEND_PER_MINUTE: int = Field(default=10, gt=0)
     # Giving money back from a payment's page: few, each one moves money.
     RATE_LIMIT_ADMIN_REFUND_PER_MINUTE: int = Field(default=10, gt=0)
+    # The last day (included) on which a person may have asked for a partial refund: the
+    # date of the request counts, not the day it is accepted (policy of 7/11).
+    PARTIAL_REFUND_LAST_REQUEST_DAY: date = date(2027, 2, 28)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)

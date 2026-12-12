@@ -274,8 +274,11 @@ def _site_side(row: Row, site: Transaction, tiers: dict[int, str]) -> None:
     )
 
 
-def _judge(row: Row, site: Transaction | None) -> None:
-    """Set ``result`` and ``note`` of a row that has a Stripe side."""
+def _judge(
+    row: Row, site: Transaction | None, registered: dict[str, int] | None = None
+) -> None:
+    """Set ``result`` and ``note`` of a row that has a Stripe side. ``registered`` is
+    what the site recorded as given back, per reference (the panel's refunds table)."""
     paid = row.paid_at_stripe
     if site is None and not row.reference.startswith(OUR_REFERENCE_PREFIX):
         row.other, row.result, row.kind = True, "other", "other_product"
@@ -314,7 +317,7 @@ def _judge(row: Row, site: Transaction | None) -> None:
             f"charged {_eur(row.site_amount_cents)}",
         )
     elif paid:
-        _judge_refund(row, site)
+        _judge_refund(row, site, registered)
     else:
         row.unfinished = True  # neither side counts it: a payment that did not happen
 
@@ -348,11 +351,25 @@ def _soften(row: Row) -> None:
         row.note = f"recent, may still be catching up: {row.note}"
 
 
-def _judge_refund(row: Row, site: Transaction) -> None:
+def _judge_refund(
+    row: Row, site: Transaction, registered: dict[str, int] | None = None
+) -> None:
     refunded = row.stripe_refunded_cents
     total = row.stripe_amount_cents
     full = refunded > 0 and refunded >= (total or 0)
-    if site.status is TransactionStatus.REFUNDED and not full:
+    # What the site wrote down as given back (only the panel writes it): when it has a
+    # figure for this payment, Stripe has to agree with it.
+    noted = (registered or {}).get(site.reference)
+    if noted is not None and not full and noted != refunded:
+        row.result, row.kind, row.note = (
+            "PROBLEM",
+            "refund_not_registered",
+            f"Stripe has refunded {_eur(refunded)} and the site recorded "
+            f"{_eur(noted)}: a refund was made (or undone) outside the panel",
+        )
+    elif noted is not None and not full and site.status is TransactionStatus.REFUNDED:
+        return  # the partial refund the panel made: Stripe and the site agree
+    elif site.status is TransactionStatus.REFUNDED and not full:
         # Expected, not a mistake: the ticket of a partial refund (or of a payment taken
         # back with no refund at all) is cancelled by hand with ``cancel_ticket``, which
         # marks it refunded without touching Stripe. Listed so it is seen.
@@ -395,8 +412,12 @@ def reconcile(
     transactions: Iterable[Transaction],
     tiers: dict[int, str] | None = None,
     now: datetime | None = None,
+    registered: dict[str, int] | None = None,
 ) -> Report:
     """Pair every PaymentIntent with the site's payment and judge each pair.
+
+    ``registered`` is the cents the site recorded as refunded, by reference (see
+    ``admin.reconcile.refunded_cents``); without it a partial refund is only listed.
 
     Every payment of either side is a row, so the same result serves the comparison
     and the listings; ``Row.unfinished`` marks the ones that are not a sale.
@@ -424,7 +445,7 @@ def reconcile(
         if site is not None:
             seen.add(site.reference)
             _site_side(row, site, tiers)
-        _judge(row, site)
+        _judge(row, site, registered)
         _soften(row)
         _flag_dispute(row)
         report.rows.append(row)
