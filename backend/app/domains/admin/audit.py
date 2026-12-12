@@ -79,6 +79,8 @@ class AuditAction(StrEnum):
     PEOPLE_RESEND_EMAIL = "people.resend_email"
     PAYMENT_REFUND = "payments.refund"
     PAYMENT_REFUND_FAILED = "payments.refund_failed"
+    PAYMENT_PARTIAL_REFUND = "payments.partial_refund"
+    PAYMENT_PARTIAL_REFUND_FAILED = "payments.partial_refund_failed"
     STUDENT_PROOF_APPROVE = "students.proof_approve"
     STUDENT_PROOF_REJECT = "students.proof_reject"
     BILLING_EXPORT = "billing.export"

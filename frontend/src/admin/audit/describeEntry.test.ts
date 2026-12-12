@@ -107,6 +107,17 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(describeEntry(entry({ ...base, action: 'payments.refund', detail: {} })).what).toBe('Reembolsou o pagamento ENEI-0000000202');
   });
 
+  it('um reembolso parcial: valor, motivo, dia do pedido e bilhete; a falha diz-se', () => {
+    const base = { targetType: 'payment', targetId: 'ENEI-0000000202' };
+    const detail = { reason: 'personal_or_health', amount_cents: 2000, requested_on: '2027-01-05', ticket_cancelled: true };
+    const done = describeEntry(entry({ ...base, action: 'payments.partial_refund', detail }));
+    expect(done.what).toBe('Reembolsou em parte o pagamento ENEI-0000000202 (20,00\u00a0€)');
+    expect(done.note).toBe('Motivo: Motivo pessoal ou de saúde · Pedido a 05/01/2027 · O bilhete ficou retirado');
+    const failed = describeEntry(entry({ ...base, action: 'payments.partial_refund_failed', detail }));
+    expect(failed.what).toBe('Tentou reembolsar em parte o pagamento ENEI-0000000202 (20,00\u00a0€), mas o Stripe falhou');
+    expect(failed.note).toBe('Motivo: Motivo pessoal ou de saúde · Pedido a 05/01/2027');
+  });
+
   it('sincronizar um pagamento: o valor e de que estado vinha', () => {
     const done = describeEntry(
       entry({ targetType: 'payment', targetId: 'ENEI-0000000202', action: 'payments.sync', detail: { from_status: 'expired', amount_cents: 4594 } }),

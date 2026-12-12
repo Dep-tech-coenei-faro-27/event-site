@@ -16,7 +16,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -31,6 +31,7 @@ from app.domains.admin.dependencies import (
     require_any_staff,
     require_recent_password,
 )
+from app.domains.admin.models import PaymentRefund
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import BillingExportRequest
 from app.domains.payments.models import (
@@ -61,6 +62,7 @@ STATUS_TEXT = {
     TransactionStatus.REFUND_DUE: "A reembolsar",
     TransactionStatus.REFUNDED: "Reembolsado",
 }
+PART_TEXT = "Reembolsado em parte"
 HEADER = (
     "referencia",
     "data_pagamento",
@@ -77,6 +79,7 @@ HEADER = (
     "localidade",
     "nif",
     "fornecedor",
+    "reembolsado_eur",
 )
 # A cell that starts like this is read by a spreadsheet as a formula.
 FORMULA_STARTS = ("=", "+", "-", "@", "\t", "\r", "\n")
@@ -108,11 +111,23 @@ def _stamp(moment: datetime) -> str:
 def _rows(db: Session, first: date, last: date) -> list[tuple]:
     start, _ = _day_range(first)
     _, end = _day_range(last)
+    # What the panel gave back, payment by payment (a part, or all of it): an invoice
+    # of a payment refunded in part must not be credited in full.
+    given_back = (
+        select(
+            PaymentRefund.reference.label("reference"),
+            func.sum(PaymentRefund.amount_cents).label("cents"),
+        )
+        .where(PaymentRefund.status == "done")
+        .group_by(PaymentRefund.reference)
+        .subquery()
+    )
     return list(
         db.execute(
-            select(Transaction, User, TicketTierPrice.name)
+            select(Transaction, User, TicketTierPrice.name, given_back.c.cents)
             .join(User, User.id == Transaction.user_id)
             .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
+            .outerjoin(given_back, given_back.c.reference == Transaction.reference)
             .where(
                 Transaction.status.in_(EXPORTED),
                 Transaction.confirmed_at >= start,
@@ -135,12 +150,18 @@ def _csv(rows: list[tuple]) -> Iterator[bytes]:
     separator and a comma for the cents, as a Portuguese spreadsheet expects."""
     yield "\ufeff".encode()
     yield _line(list(HEADER))
-    for transaction, user, tier in rows:
+    for transaction, user, tier, given_back in rows:
+        # «Reembolsado» is all of it; a part is said as such, with the value.
+        in_part = (
+            transaction.status is TransactionStatus.REFUNDED
+            and given_back is not None
+            and given_back < transaction.amount_cents
+        )
         yield _line(
             [
                 cell(transaction.reference),
                 _stamp(transaction.confirmed_at),
-                STATUS_TEXT[transaction.status],
+                PART_TEXT if in_part else STATUS_TEXT[transaction.status],
                 cell(tier),
                 transaction.quantity,
                 euros(transaction.amount_cents),
@@ -153,6 +174,7 @@ def _csv(rows: list[tuple]) -> Iterator[bytes]:
                 cell(transaction.billing_city),
                 cell(transaction.nif),
                 cell(transaction.provider),
+                "" if given_back is None else euros(given_back),
             ]
         )
 

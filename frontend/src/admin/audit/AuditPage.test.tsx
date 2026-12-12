@@ -442,11 +442,11 @@ describe('Registo de ações: pesquisa', () => {
     expect(alert.textContent).toMatch(/Não foi possível pesquisar o registo/);
   });
 
-  it('um campo que não existe diz que campos há', async () => {
+  it('um campo que não existe diz que não existe', async () => {
     await openPage({ [SEARCH]: () => json(422, { detail: { code: 'query_field_unknown', message: 'x' } }) });
     search('foo=bar');
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/Usa data=, hora=, quem=, para=, acao= ou detalhe=/);
+    expect(alert.textContent).toMatch(/Esse campo não existe nesta pesquisa/);
   });
 
   it('uma pesquisa que demora demasiado diz para pedir menos', async () => {

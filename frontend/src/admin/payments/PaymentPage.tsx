@@ -12,8 +12,10 @@ import OriginLink from '../ui/OriginLink';
 import { BADGE_WARN, H2 } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import CancelTicketCard from './CancelTicketCard';
+import PartialRefundCard, { type PartialRefundNotice } from './PartialRefundCard';
 import RefundCard from './RefundCard';
-import SyncCard, { type SyncNotice } from './SyncCard';
+import RefundHistoryCard from './RefundHistoryCard';
+import SyncCard from './SyncCard';
 import { isRefundable, isSyncable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
 
@@ -34,7 +36,7 @@ export default function PaymentPage() {
   const reference = parseReference(params.reference);
   const { state, retry, reload } = usePayment(reference);
   // O resultado de uma ação vive aqui: o cartão que a fez pode desaparecer quando o estado muda.
-  const [notice, setNotice] = useState<SyncNotice | null>(null);
+  const [notice, setNotice] = useState<PartialRefundNotice | null>(null);
   usePageMeta('Pagamento · Painel ENEI 2027', 'A página de um pagamento: valor, estado, bilhete e pessoa.');
   // O «voltar» leva ao sítio de onde se veio (a lista, ou a ficha da pessoa).
   const backTarget = useBack({ to: '/admin/pagamentos', label: '← Voltar aos pagamentos' });
@@ -111,15 +113,31 @@ export default function PaymentPage() {
         </dl>
       </section>
 
-      {can('payments.reconcile') && isSyncable(payment) && <SyncCard
+      {can('payments.reconcile') && isSyncable(payment) && (
+        <SyncCard
           payment={payment}
           onDone={(result) => {
             setNotice(result);
             reload();
           }}
-        />}
+        />
+      )}
 
       {can('payments.refund') && isRefundable(payment.status) && <RefundCard payment={payment} onDone={reload} />}
+
+      {can('payments.refund') && can('tickets.cancel') && payment.status === 'confirmed' && payment.ticketStatus === 'paid' && (
+        <PartialRefundCard
+          payment={payment}
+          onDone={(result) => {
+            setNotice(result);
+            reload();
+          }}
+        />
+      )}
+
+      {payment.refunds.length > 0 && (
+        <RefundHistoryCard payment={payment} canResume={can('payments.refund') && can('tickets.cancel')} onDone={reload} />
+      )}
 
       <section aria-labelledby="payment-provider-title" className="card">
         <h2 id="payment-provider-title" className={H2}>

@@ -25,6 +25,8 @@ export function describeFinding(f: ReconcileFinding): string {
         return `Bilhete cancelado no site; o Stripe devolveu ${eur(f.stripeRefundedCents)} de ${eur(f.stripeAmountCents)} (reembolso parcial, ou nenhum).`;
       case 'refund_done_still_due':
         return 'Já reembolsado no Stripe, mas o site ainda diz «A reembolsar».';
+      case 'refund_not_registered':
+        return `O Stripe devolveu ${eur(f.stripeRefundedCents)}, mas o site tem registado outro valor: confirma no painel do Stripe e regista a diferença.`;
       case 'disputed':
         return 'Disputa aberta pelo banco da pessoa (chargeback): responde no painel do Stripe antes do prazo. O site não sabe desta disputa.';
       case 'waiting_refund':

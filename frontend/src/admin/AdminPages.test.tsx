@@ -133,7 +133,7 @@ describe('casca do painel', () => {
     expect(document.activeElement).not.toBe(main);
     fireEvent.click(link);
     await screen.findByRole('heading', { level: 1, name: /Olá, Rita/ });
-    expect(document.activeElement).toBe(main);
+    await waitFor(() => expect(document.activeElement).toBe(main));
   });
 });
 
