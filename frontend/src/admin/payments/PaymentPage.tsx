@@ -15,7 +15,8 @@ import CancelTicketCard from './CancelTicketCard';
 import PartialRefundCard, { type PartialRefundNotice } from './PartialRefundCard';
 import RefundCard from './RefundCard';
 import RefundHistoryCard from './RefundHistoryCard';
-import { isRefundable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
+import SyncCard from './SyncCard';
+import { isRefundable, isSyncable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
 
 /** As referências do site: `ENEI-` e dez letras ou números. Qualquer outra coisa nem se pede ao servidor. */
@@ -111,6 +112,16 @@ export default function PaymentPage() {
           <Fact label="Prazo">{formatDateTime(payment.expiresAt)}</Fact>
         </dl>
       </section>
+
+      {can('payments.reconcile') && isSyncable(payment) && (
+        <SyncCard
+          payment={payment}
+          onDone={(result) => {
+            setNotice(result);
+            reload();
+          }}
+        />
+      )}
 
       {can('payments.refund') && isRefundable(payment.status) && <RefundCard payment={payment} onDone={reload} />}
 

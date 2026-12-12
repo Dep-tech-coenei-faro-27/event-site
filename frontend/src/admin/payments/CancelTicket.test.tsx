@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { json, type Handler } from '../../test/adminApiStub';
@@ -103,7 +103,10 @@ describe('Pagamento: retirar o bilhete', () => {
     expect(post.headers['X-Admin-Request']).toBe('1');
     expect(post.body).toEqual({ reason: 'partial_refund_by_hand' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+    // O recarregamento é um efeito, depois de o resultado aparecer: com a máquina carregada, não é logo.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1),
+    );
   });
 
   it('já retirado: diz que já estava', async () => {

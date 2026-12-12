@@ -222,3 +222,32 @@ export const partialRefundPayment = (reference: string, request: PartialRefundRe
         resumed: raw.resumed === true,
       };
     });
+
+export interface PaymentSyncOutcome {
+  reference: string;
+  /** `synced`, `refund_due`, `already_counted`, `not_paid_at_stripe` ou `not_found_at_stripe`. */
+  outcome: 'synced' | 'refund_due' | 'already_counted' | 'not_paid_at_stripe' | 'not_found_at_stripe';
+  status: string;
+  stripeStatus: string | null;
+  ticketIssued: boolean;
+}
+
+const SYNC_OUTCOMES = ['synced', 'refund_due', 'already_counted', 'not_paid_at_stripe', 'not_found_at_stripe'] as const;
+
+/**
+ * Pergunta ao Stripe por um pagamento que o site não conta e, se ele o recebeu, conta-o (`payments.reconcile`).
+ * Pede a palavra-passe outra vez se já passaram 5 minutos (o diálogo é o de `adminApi`).
+ */
+export const syncPayment = (reference: string) =>
+  adminApi.post<unknown>(`/payments/${encodeURIComponent(reference)}/sync`).then((raw): PaymentSyncOutcome => {
+    if (!isObject(raw)) throw new InvalidResponseError('sync');
+    const outcome = SYNC_OUTCOMES.find((known) => known === raw.outcome);
+    if (!outcome) throw new InvalidResponseError('sync outcome');
+    return {
+      reference: text(raw.reference, 'reference'),
+      outcome,
+      status: text(raw.status, 'status'),
+      stripeStatus: optionalText(raw.stripe_status, 'stripe_status'),
+      ticketIssued: raw.ticket_issued === true,
+    };
+  });

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { json, type Handler } from '../../test/adminApiStub';
@@ -131,7 +131,10 @@ describe('Pagamento: reembolso parcial', () => {
     expect(post.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
     expect(post.body).toEqual({ amount_cents: 2000, reason: 'personal_or_health', requested_on: '2027-01-05' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+    // O recarregamento é um efeito, depois de o resultado aparecer: com a máquina carregada, não é logo.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1),
+    );
   });
 
   it('o mesmo pedido já feito diz-se', async () => {

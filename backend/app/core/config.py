@@ -151,6 +151,9 @@ class Settings(BaseSettings):
     # The last day (included) on which a person may have asked for a partial refund: the
     # date of the request counts, not the day it is accepted (policy of 7/11).
     PARTIAL_REFUND_LAST_REQUEST_DAY: date = date(2027, 2, 28)
+
+    # Syncing a payment with Stripe from its page: it asks Stripe each time.
+    RATE_LIMIT_ADMIN_SYNC_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)

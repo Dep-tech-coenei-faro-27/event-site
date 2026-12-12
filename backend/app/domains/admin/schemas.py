@@ -563,6 +563,20 @@ class TicketCancelled(BaseModel):
     already_cancelled: bool
 
 
+class PaymentSynced(BaseModel):
+    reference: str
+    # ``synced`` (Stripe had the money and the site now counts it), ``refund_due``
+    # (counted, but there is no ticket to give: it has to be paid back),
+    # ``already_counted`` (nothing to do), ``not_paid_at_stripe`` or
+    # ``not_found_at_stripe`` (Stripe has no money for it: nothing changed).
+    outcome: str
+    # The payment on the site after it.
+    status: str
+    # What Stripe says about it (``pending``, ``failed``, ``expired``...), when read.
+    stripe_status: str | None
+    ticket_issued: bool
+
+
 class ReconcileFinding(BaseModel):
     """One payment that does not match (or needs a look). Ids, states and amounts:
     never a name, an email, a phone or a tax number."""

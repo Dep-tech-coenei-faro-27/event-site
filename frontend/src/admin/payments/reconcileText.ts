@@ -10,7 +10,7 @@ export function describeFinding(f: ReconcileFinding): string {
   const body = (() => {
     switch (f.kind) {
       case 'not_counted':
-        return `O Stripe recebeu ${eur(f.stripeAmountCents)} e o site não o contou: está como «${site}», sem bilhete.`;
+        return `O Stripe recebeu ${eur(f.stripeAmountCents)} e o site não o contou: está como «${site}», sem bilhete. Abre o pagamento e usa «Sincronizar com o Stripe».`;
       case 'amount_differs':
         return `O Stripe recebeu ${eur(f.stripeAmountCents)} e o site cobrou ${eur(f.siteAmountCents)}.`;
       case 'not_at_stripe':
