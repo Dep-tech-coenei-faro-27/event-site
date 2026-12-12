@@ -2,7 +2,7 @@ import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { formatEuros } from '../people/peopleText';
-import { refundReasonLabel } from '../payments/paymentsText';
+import { formatDay, partialRefundReasonLabel, refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
 
@@ -20,6 +20,8 @@ export const ACTION_LABELS: Record<string, string> = {
   'payments.reconcile': 'Conferência com o Stripe',
   'payments.refund': 'Pagamento reembolsado',
   'payments.refund_failed': 'Reembolso falhado',
+  'payments.partial_refund': 'Pagamento reembolsado em parte',
+  'payments.partial_refund_failed': 'Reembolso parcial falhado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -174,6 +176,25 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: failed
           ? `Tentou reembolsar o pagamento ${entry.targetId ?? '?'}${amount}, mas o Stripe falhou`
           : `Reembolsou o pagamento ${entry.targetId ?? '?'}${amount}`,
+        note: parts.length > 0 ? parts.join(' · ') : null,
+      };
+    }
+    case 'payments.partial_refund':
+    case 'payments.partial_refund_failed': {
+      const reason = str(detail.reason);
+      const amount = typeof detail.amount_cents === 'number' ? ` (${formatEuros(detail.amount_cents)})` : '';
+      const failed = entry.action === 'payments.partial_refund_failed';
+      const asked = str(detail.requested_on);
+      const parts = [
+        reason ? `Motivo: ${partialRefundReasonLabel(reason)}` : null,
+        asked ? `Pedido a ${formatDay(asked)}` : null,
+        !failed && detail.ticket_cancelled === true ? 'O bilhete ficou retirado' : null,
+      ].filter((part): part is string => part !== null);
+      return {
+        ...base,
+        what: failed
+          ? `Tentou reembolsar em parte o pagamento ${entry.targetId ?? '?'}${amount}, mas o Stripe falhou`
+          : `Reembolsou em parte o pagamento ${entry.targetId ?? '?'}${amount}`,
         note: parts.length > 0 ? parts.join(' · ') : null,
       };
     }

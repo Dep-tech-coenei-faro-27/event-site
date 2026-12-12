@@ -12,7 +12,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -26,7 +26,7 @@ from app.domains.admin.dependencies import (
     require_any_staff,
     require_recent_password,
 )
-from app.domains.admin.models import ReconcileRun
+from app.domains.admin.models import PaymentRefund, ReconcileRun
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import (
     ReconcileFinding,
@@ -139,6 +139,20 @@ def _out(db: Session, run: ReconcileRun) -> ReconcileRunOut:
     )
 
 
+def refunded_cents(db: Session) -> dict[str, int]:
+    """What the site recorded as given back for each payment that has a partial or a
+    registered refund done (a whole refund is judged by its state, as before)."""
+    rows = db.execute(
+        select(PaymentRefund.reference, func.sum(PaymentRefund.amount_cents))
+        .where(
+            PaymentRefund.status == "done",
+            PaymentRefund.kind.in_(("partial", "registered")),
+        )
+        .group_by(PaymentRefund.reference)
+    )
+    return {reference: int(total) for reference, total in rows}
+
+
 @router.post(
     "",
     response_model=ReconcileRunOut,
@@ -179,7 +193,13 @@ def run_reconcile(
         ) from None
     # The site is read after Stripe: a payment confirmed meanwhile is in both.
     transactions = engine.load_transactions(db, None)
-    report = engine.reconcile(intents, transactions, engine.load_tiers(db), now=started)
+    report = engine.reconcile(
+        intents,
+        transactions,
+        engine.load_tiers(db),
+        now=started,
+        registered=refunded_cents(db),
+    )
 
     wanted = report.problems + report.infos
     kept = [_finding(row) for row in wanted[:MAX_FINDINGS]]

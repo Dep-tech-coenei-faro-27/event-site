@@ -100,6 +100,55 @@ def test_a_refunded_ticket_matches_a_full_refund_and_a_partial_one_is_listed():
     assert "partial refund, or none" in bad.infos[0].note
 
 
+def test_a_partial_refund_the_panel_made_is_not_listed_at_all():
+    """The site wrote down 10.00 EUR and Stripe gave back the same: nothing to see."""
+    report = rec.reconcile(
+        [intent(1, refunded=1000)],
+        [tx(1, S.REFUNDED)],
+        registered={"ENEI-0000000001": 1000},
+    )
+
+    assert report.problems == [] and report.infos == []
+
+
+def test_a_refund_at_stripe_that_the_site_did_not_write_down_is_a_problem():
+    """Stripe gave back more (someone refunded on top of it in the dashboard)."""
+    more = rec.reconcile(
+        [intent(1, refunded=1500)],
+        [tx(1, S.REFUNDED)],
+        registered={"ENEI-0000000001": 1000},
+    )
+    less = rec.reconcile(
+        [intent(1, refunded=0)],
+        [tx(1, S.REFUNDED)],
+        registered={"ENEI-0000000001": 1000},
+    )
+
+    for report, wanted in ((more, "15.00 EUR"), (less, "0.00 EUR")):
+        (row,) = report.problems
+        assert row.kind == "refund_not_registered"
+        assert wanted in row.note and "10.00 EUR" in row.note
+
+
+def test_a_payment_with_no_refund_written_down_is_judged_as_before():
+    report = rec.reconcile(
+        [intent(1, refunded=1000)], [tx(1, S.REFUNDED)], registered={}
+    )
+
+    assert report.problems == []
+    assert "partial refund, or none" in report.infos[0].note
+
+
+def test_what_the_site_wrote_for_another_payment_changes_nothing_here():
+    report = rec.reconcile(
+        [intent(1, refunded=1000)],
+        [tx(1, S.REFUNDED)],
+        registered={"ENEI-0000000002": 1000},
+    )
+
+    assert "partial refund, or none" in report.infos[0].note
+
+
 def test_a_payment_waiting_to_be_paid_back_is_only_listed():
     report = rec.reconcile([intent(1)], [tx(1, S.REFUND_DUE)])
 

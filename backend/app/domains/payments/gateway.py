@@ -24,9 +24,19 @@ class PaymentGatewayError(RuntimeError):
     ``code`` is the provider's own error code when it gave one (Stripe's ``code``).
     """
 
-    def __init__(self, message: str = "", *, code: str | None = None) -> None:
+    def __init__(
+        self, message: str = "", *, code: str | None = None, status: int | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        # The HTTP status the provider answered with, when it answered.
+        self.status = status
+
+
+class RefundOutcomeUnknownError(PaymentGatewayError):
+    """A refund was asked for and the answer does not say if the money went back
+    (a 5xx, a cut connection, an answer that cannot be read). Never treat it as a
+    refund that did not happen: it is asked again with the same key."""
 
 
 class AlreadyRefundedError(PaymentGatewayError):
@@ -85,6 +95,29 @@ class RefundingGateway(Protocol):
         description: str,
     ) -> str:
         """Refund the whole payment and return the provider's refund id."""
+        ...
+
+
+@runtime_checkable
+class PartRefundingGateway(Protocol):
+    """A gateway that can give back only a part of a payment."""
+
+    name: str
+
+    def refund_part(
+        self,
+        *,
+        reference: str,
+        provider_reference: str | None,
+        charged_cents: int,
+        refund_cents: int,
+        idempotency_key: str,
+        description: str,
+        resuming: bool = False,
+    ) -> str:
+        """Refund ``refund_cents`` of a payment of ``charged_cents`` and return the
+        provider's refund id. ``idempotency_key`` is one per refund: asking again with
+        the same key (``resuming``) returns the same refund, never a second one."""
         ...
 
 
@@ -280,6 +313,7 @@ _PAYMENT_REFERENCE = re.compile(r"ENEI-[A-Z0-9]{10}")
 _STRIPE_REFUND_ID = re.compile(r"(?:re|pyr)_[A-Za-z0-9]+")
 # ``pending``: Stripe accepted the refund and the money is on its way back.
 _STRIPE_REFUND_OK = {"succeeded", "pending"}
+_STRIPE_REFUND_FAILED = {"failed", "canceled"}
 
 
 def _ended_intent(intent: dict) -> TransactionStatus | None:
@@ -374,7 +408,7 @@ class StripeMBWayGateway:
                 body = response.read()
         except error.HTTPError as exc:
             message, code = self._describe_http_error(exc)
-            raise PaymentGatewayError(message, code=code) from exc
+            raise PaymentGatewayError(message, code=code, status=exc.code) from exc
         except error.URLError as exc:
             raise PaymentGatewayError(f"stripe unreachable: {exc.reason}") from exc
         try:
@@ -575,6 +609,131 @@ class StripeMBWayGateway:
             )
         return refund_id
 
+    def refund_part(
+        self,
+        *,
+        reference: str,
+        provider_reference: str | None,
+        charged_cents: int,
+        refund_cents: int,
+        idempotency_key: str,
+        description: str,
+        resuming: bool = False,
+    ) -> str:
+        """Give back ``refund_cents`` of the payment through ``POST /refunds``.
+
+        Nothing is refunded unless the PaymentIntent is this payment's, was paid, was
+        paid for exactly what we charged, and nothing of it was refunded yet (someone
+        may have refunded part of it in the Stripe dashboard): a second refund on top
+        would give back more than the person asked for. ``resuming`` is the one case
+        where money may already be back: repeating a refund that was started. Then,
+        if the payment already shows exactly this refund, that refund is returned
+        without asking Stripe for another (its idempotency keys last 24 hours only);
+        if it shows nothing, the refund is asked for with the same key; anything else
+        is refused. An answer that does not say if the money went back raises
+        ``RefundOutcomeUnknownError``.
+        """
+        if not 0 < refund_cents < charged_cents:
+            raise PaymentGatewayError(
+                "a partial refund is more than 0 and less than all"
+            )
+        if not provider_reference or not _STRIPE_INTENT_ID.fullmatch(
+            provider_reference
+        ):
+            raise PaymentGatewayError("not a Stripe PaymentIntent id")
+        intent = self._http_request(
+            "GET",
+            f"{self.base_url}/payment_intents/{provider_reference}"
+            "?expand%5B%5D=latest_charge",
+            None,
+            self._headers(),
+        )
+        if (intent.get("metadata") or {}).get("reference") != reference:
+            raise PaymentGatewayError("PaymentIntent does not belong to this payment")
+        if intent.get("status") != "succeeded":
+            raise PaymentGatewayError(
+                "the PaymentIntent was not paid: nothing to refund"
+            )
+        if intent.get("currency") != "eur" or (
+            intent.get("amount_received") != charged_cents
+        ):
+            raise PaymentGatewayError(
+                "the PaymentIntent was paid for another amount than charged"
+            )
+        charge = intent.get("latest_charge")
+        already = charge.get("amount_refunded") if isinstance(charge, dict) else None
+        if type(already) is not int:
+            raise PaymentGatewayError("stripe response is missing the refunded amount")
+        if already and not resuming:
+            raise PaymentGatewayError(
+                "part of this payment was already refunded at the provider"
+            )
+        if already:
+            # Resuming and money is already back. Stripe keeps an idempotency key for
+            # 24 hours only, so asking again could make a SECOND refund: look for the
+            # one that is there instead, and only if it is exactly this one.
+            if already != refund_cents:
+                raise PaymentGatewayError(
+                    "the payment has other refunds at the provider: needs a look"
+                )
+            return self._existing_refund(provider_reference, refund_cents)
+        form = {
+            "payment_intent": str(provider_reference),
+            "amount": str(refund_cents),
+            "reason": "requested_by_customer",
+            "metadata[description]": description,
+            "metadata[reference]": reference,
+        }
+        headers = self._headers({"Idempotency-Key": idempotency_key})
+        try:
+            refund = self._http_request(
+                "POST", f"{self.base_url}/refunds", form, headers
+            )
+        except PaymentGatewayError as exc:
+            # A refusal (4xx other than "request in progress") means nothing was
+            # refunded; anything else may have been done by Stripe.
+            if exc.status is not None and 400 <= exc.status < 500 and exc.status != 409:
+                raise
+            raise RefundOutcomeUnknownError(str(exc), code=exc.code) from exc
+        except OSError as exc:  # a timeout while waiting for the answer
+            raise RefundOutcomeUnknownError(f"stripe did not answer: {exc}") from exc
+        return self._checked_refund(refund, refund_cents)
+
+    def _checked_refund(self, refund: dict, refund_cents: int) -> str:
+        """The id of a refund Stripe answered with, if it is the one asked for."""
+        refund_id = refund.get("id")
+        if not isinstance(refund_id, str) or not _STRIPE_REFUND_ID.fullmatch(refund_id):
+            raise RefundOutcomeUnknownError("stripe response is missing the refund id")
+        if refund.get("status") in _STRIPE_REFUND_FAILED:
+            raise PaymentGatewayError(
+                f"the refund was not accepted (status {refund.get('status')!r})"
+            )
+        if refund.get("status") not in _STRIPE_REFUND_OK:
+            raise RefundOutcomeUnknownError(
+                f"the refund has an unknown status {refund.get('status')!r}"
+            )
+        if refund.get("amount") != refund_cents:
+            raise RefundOutcomeUnknownError("stripe refunded another amount than asked")
+        return refund_id
+
+    def _existing_refund(self, provider_reference: str, refund_cents: int) -> str:
+        """The refund of exactly ``refund_cents`` that this payment already has."""
+        listed = self._http_request(
+            "GET",
+            f"{self.base_url}/refunds?payment_intent={provider_reference}&limit=10",
+            None,
+            self._headers(),
+        )
+        items = listed.get("data")
+        for item in items if isinstance(items, list) else []:
+            if (
+                isinstance(item, dict)
+                and item.get("amount") == refund_cents
+                and item.get("status") in _STRIPE_REFUND_OK
+            ):
+                return self._checked_refund(item, refund_cents)
+        raise PaymentGatewayError("the refund that was started cannot be found")
+
     def cancel_payment(
         self, *, reference: str, provider_reference: str | None
     ) -> TransactionStatus:
@@ -703,6 +862,20 @@ class SimulatedMBWayGateway:
     ) -> str:
         """Nothing moves: lets the refund flow be tried locally."""
         return f"SIMREFUND-{reference}"
+
+    def refund_part(
+        self,
+        *,
+        reference: str,
+        provider_reference: str | None,
+        charged_cents: int,
+        refund_cents: int,
+        idempotency_key: str,
+        description: str,
+        resuming: bool = False,
+    ) -> str:
+        """Nothing moves: lets the partial refund flow be tried locally."""
+        return f"SIMPART-{idempotency_key}"
 
     def _created_at(self, provider_reference: str | None) -> int | None:
         if not provider_reference:
