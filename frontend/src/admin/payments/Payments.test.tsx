@@ -344,7 +344,10 @@ describe('Pagamentos: reembolsar', () => {
     expect(post.headers['X-Admin-Request']).toBe('1');
     expect(post.body).toEqual({ reason: 'duplicate' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+    // O recarregamento é um efeito, depois de o resultado aparecer: com a máquina carregada, não é logo.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1),
+    );
   });
 
   it('já reembolsado: diz que já estava', async () => {

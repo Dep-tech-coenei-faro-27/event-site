@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { json, type Handler } from '../../test/adminApiStub';
@@ -96,7 +96,10 @@ describe('Pagamento: sincronizar com o Stripe', () => {
     await screen.findByText('Confirmado', { selector: 'span' }, SLOW);
     expect(screen.queryByRole('button', { name: 'Sincronizar…' })).toBeNull();
     expect(screen.getByText('O Stripe recebeu o dinheiro: o pagamento fica contado e o bilhete foi emitido.')).toBeTruthy();
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+    // O recarregamento é um efeito, depois de o resultado aparecer: com a máquina carregada, não é logo.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1),
+    );
   });
 
   it.each([
