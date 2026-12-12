@@ -11,11 +11,10 @@ account (decided on 4/12).
 """
 
 import math
-import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi import Depends, HTTPException, Query, status
-from sqlalchemy import case, exists, func, or_, select
+from sqlalchemy import ColumnElement, case, exists, false, func, or_, select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
@@ -31,12 +30,7 @@ from app.domains.admin.audit import (
     record,
     record_sensitive_read,
 )
-from app.domains.admin.audit_search import (
-    fold,
-    fold_sql,
-    limit_query_time,
-    took_too_long,
-)
+from app.domains.admin.audit_search import limit_query_time, took_too_long
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
@@ -63,6 +57,17 @@ from app.domains.admin.schemas import (
     PersonTimelineEntry,
     TicketStatusFilter,
 )
+from app.domains.admin.search_terms import (
+    KEEP_CONTACT_TEXT,
+    SearchError,
+    Term,
+    between,
+    date_value_ranges,
+    fold_sql,
+    minute_between,
+    read_terms,
+    time_bounds,
+)
 from app.domains.auth.service import build_verification_message
 from app.domains.payments.models import TicketTier, TicketTierPrice, Transaction
 from app.domains.payments.service import queue_ticket_email_again
@@ -82,10 +87,26 @@ router = AdminRouter(
 
 # The same email is not sent to the same person twice within this time, whoever asks.
 RESEND_WAIT = timedelta(minutes=10)
-MAX_WORDS = 6
-MAX_WORD_CHARS = 64
-# Letters (after folding), digits and the punctuation of emails, phones and references.
-KEEP = re.compile(r"[^a-z0-9@._+\-]")
+
+# What can come before ``=`` or ``:`` in the search box, in Portuguese and in English.
+FIELDS = {
+    "nome": "name",
+    "name": "name",
+    "email": "email",
+    "telefone": "phone",
+    "phone": "phone",
+    "ref": "ref",
+    "referencia": "ref",
+    "reference": "ref",
+    "data": "date",
+    "date": "date",
+    "hora": "time",
+    "time": "time",
+}
+KINDS = {"date": "date", "time": "time"}
+# Only for whoever may see contact details: searching what you may not read would tell
+# you what it is, one guess at a time.
+CONTACT_FIELDS = frozenset({"name", "email", "phone"})
 # The events of a proof that say something to a person reading the timeline.
 TIMELINE_PROOF_EVENTS = {
     ProofEventKind.SUBMITTED,
@@ -145,24 +166,21 @@ def _can_contact(staff: StaffSession) -> bool:
     return Permission.PEOPLE_CONTACT in staff.permissions
 
 
-def _words(query: str) -> list[str]:
-    """The words to look for, folded (no case, no accents) and cleaned: only letters,
-    digits and ``@ . _ + -`` are kept, so a word is never a wildcard or punctuation."""
-    words = [KEEP.sub("", word)[:MAX_WORD_CHARS] for word in fold(query).split()]
-    words = [word for word in words if word]
-    if not words:
-        raise _error(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "query_empty",
-            "Escreve pelo menos uma letra ou um número.",
+def _terms(query: str, can_contact: bool) -> list[Term]:
+    """What was typed, as terms (see ``search_terms.read_terms``)."""
+    try:
+        return read_terms(
+            query,
+            FIELDS,
+            KINDS,
+            text_keep=KEEP_CONTACT_TEXT,
+            restricted=CONTACT_FIELDS,
+            allowed=can_contact,
         )
-    if len(words) > MAX_WORDS:
+    except SearchError as error:
         raise _error(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "query_too_long",
-            f"Escreve no máximo {MAX_WORDS} palavras.",
-        )
-    return words
+            status.HTTP_422_UNPROCESSABLE_CONTENT, error.code, error.message
+        ) from None
 
 
 def _word_matches(word: str, can_contact: bool):
@@ -182,6 +200,37 @@ def _word_matches(word: str, can_contact: bool):
             func.replace(User.phone, " ", "").contains(word, autoescape=True)
         )
     return or_(*options)
+
+
+def _reference_hit(word: str) -> ColumnElement[bool]:
+    return exists().where(
+        Transaction.user_id == User.id,
+        func.lower(Transaction.reference).contains(word, autoescape=True),
+    )
+
+
+def _term_matches(
+    term: Term, db: Session, can_contact: bool, today: date
+) -> ColumnElement[bool]:
+    word = term.value
+    if term.field is None:
+        return _word_matches(word, can_contact)
+    if not word:  # a field whose value had nothing usable in it matches nothing
+        return false()
+    match term.field:
+        case "ref":
+            return _reference_hit(word)
+        case "name":
+            return fold_sql(User.name).contains(word, autoescape=True)
+        case "email":
+            return func.lower(User.email).contains(word, autoescape=True)
+        case "phone":
+            digits = word.replace(" ", "")
+            return func.replace(User.phone, " ", "").contains(digits, autoescape=True)
+        case "date":
+            return between(User.created_at, date_value_ranges(word, today))
+        case _:  # "time"
+            return minute_between(db, User.created_at, time_bounds(word))
 
 
 def _shown_ticket_id():
@@ -218,7 +267,7 @@ def _page(
     db: Session,
     staff: StaffSession,
     *,
-    words: list[str],
+    terms: list[Term],
     tier: TicketTier | None,
     ticket_status: TicketStatusFilter | None,
     student: StudentVerificationStatus | None,
@@ -227,8 +276,9 @@ def _page(
 ) -> PeoplePage:
     can_contact = _can_contact(staff)
     statement = select(User, Ticket).outerjoin(Ticket, Ticket.id == _shown_ticket_id())
-    for word in words:
-        statement = statement.where(_word_matches(word, can_contact))
+    today = datetime.now(UTC).date()
+    for term in terms:
+        statement = statement.where(_term_matches(term, db, can_contact, today))
     if tier is not None:
         statement = statement.where(Ticket.ticket_tier == tier)
     if ticket_status == "none":
@@ -269,7 +319,7 @@ def list_people(
     return _page(
         db,
         staff,
-        words=[],
+        terms=[],
         tier=tier,
         ticket_status=ticket_status,
         student=student,
@@ -285,16 +335,18 @@ def search_people(
     db: Session = Depends(get_db),
 ) -> PeoplePage:
     """Search by name, reference of a payment and, with ``people.contact``, email and
-    phone: every word typed must match. A ``POST`` so that what is typed travels in the
+    phone, or by ``field=value`` (``data=``, ``hora=``, ``ref=`` and, with
+    ``people.contact``, ``nome=``, ``email=`` and ``telefone=``): every term typed must
+    match. A ``POST`` so that what is typed travels in the
     body, not in a URL that the access logs keep. At most four seconds on PostgreSQL."""
     _limit(db, staff)
-    words = _words(payload.q)
+    terms = _terms(payload.q, _can_contact(staff))
     limit_query_time(db)
     try:
         return _page(
             db,
             staff,
-            words=words,
+            terms=terms,
             tier=payload.tier,
             ticket_status=payload.status,
             student=payload.student,

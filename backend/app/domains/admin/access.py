@@ -14,16 +14,24 @@ The functions change and record but do **not commit**: the caller does, after
 everything succeeded (the route, or the command line).
 """
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, false, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domains.admin.audit import AuditAction, AuditDetailError, check_detail, record
 from app.domains.admin.models import StaffAccess
 from app.domains.admin.permissions import FULL_ACCESS, Department
+from app.domains.admin.search_terms import (
+    KEEP_CONTACT_TEXT,
+    SearchError,
+    Term,
+    fold_sql,
+    parse,
+)
 from app.domains.users.models import User
 
 # One character: the panel searches as the person types, so there is no minimum to wait
@@ -32,6 +40,11 @@ from app.domains.users.models import User
 MIN_SEARCH_CHARS = 1
 MAX_SEARCH_RESULTS = 10
 MAX_REASON_CHARS = 200
+
+# What can come before ``=`` or ``:`` when looking for an account: only name and email,
+# so that nobody picks the account by anything else (or gives access to a similar one).
+SEARCH_FIELDS = {"nome": "name", "name": "name", "email": "email"}
+_FIELD_MARK = re.compile(r"[=:]")
 
 
 @dataclass
@@ -234,8 +247,34 @@ def _like_pattern(text_value: str) -> str:
     return f"%{escaped.lower()}%"
 
 
+def _term_hit(term: Term) -> ColumnElement[bool]:
+    word = term.value
+    if term.field is None:  # a free word: in the name or in the email
+        return or_(
+            fold_sql(User.name).contains(word, autoescape=True),
+            func.lower(User.email).contains(word, autoescape=True),
+        )
+    if not word:  # a field whose value had nothing usable in it matches nothing
+        return false()
+    if term.field == "name":
+        return fold_sql(User.name).contains(word, autoescape=True)
+    return func.lower(User.email).contains(word, autoescape=True)
+
+
+def _field_conditions(query: str) -> list[ColumnElement[bool]]:
+    """The conditions of a search that uses ``nome=`` or ``email=`` (every term has to
+    match). A field with nothing typed yet finds nobody: the list of all accounts is
+    not something to show."""
+    try:
+        terms, _ = parse(query, SEARCH_FIELDS, text_keep=KEEP_CONTACT_TEXT)
+    except SearchError as error:
+        raise AccessError(error.code, error.message, status_code=422) from None
+    return [_term_hit(term) for term in terms] or [false()]
+
+
 def search_candidates(db: Session, query: str) -> list[tuple[User, frozenset]]:
-    """Accounts that can receive access, found by part of the name or the email.
+    """Accounts that can receive access, found by part of the name or the email, or by
+    ``nome=`` and ``email=`` for more than one thing at once.
 
     Verified and active ones only, at most ``MAX_SEARCH_RESULTS``, with the
     departments each already holds. The query comes in a request body, never in the
@@ -248,18 +287,20 @@ def search_candidates(db: Session, query: str) -> list[tuple[User, frozenset]]:
             f"Type at least {MIN_SEARCH_CHARS} characters.",
             status_code=422,
         )
-    pattern = _like_pattern(query)
+    if _FIELD_MARK.search(query):
+        wanted = _field_conditions(query)
+    else:
+        pattern = _like_pattern(query)
+        wanted = [
+            or_(
+                func.lower(User.name).like(pattern, escape="\\"),
+                func.lower(User.email).like(pattern, escape="\\"),
+            )
+        ]
     users = list(
         db.scalars(
             select(User)
-            .where(
-                User.is_verified.is_(True),
-                User.is_active.is_(True),
-                or_(
-                    func.lower(User.name).like(pattern, escape="\\"),
-                    func.lower(User.email).like(pattern, escape="\\"),
-                ),
-            )
+            .where(User.is_verified.is_(True), User.is_active.is_(True), *wanted)
             .order_by(User.name, User.id)
             .limit(MAX_SEARCH_RESULTS)
         )

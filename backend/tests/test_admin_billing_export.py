@@ -78,7 +78,9 @@ def entries(db_session):
     db_session.expire_all()
     return list(
         db_session.scalars(
-            select(AdminAuditLog).where(AdminAuditLog.action == "billing.export")
+            select(AdminAuditLog)
+            .where(AdminAuditLog.action == "billing.export")
+            .order_by(AdminAuditLog.id)
         )
     )
 
