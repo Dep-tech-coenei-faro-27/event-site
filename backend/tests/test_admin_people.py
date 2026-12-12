@@ -409,10 +409,10 @@ def test_a_search_with_nothing_to_look_for_is_refused(auth_client, db_session, q
 def test_a_search_with_too_many_words_is_refused(auth_client, db_session):
     reader(auth_client, db_session)
 
-    response = auth_client.post(SEARCH_URL, json={"q": "a b c d e f g"})
+    response = auth_client.post(SEARCH_URL, json={"q": "a b c d e f g h i"})
 
     assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
-    assert response.json()["detail"]["code"] == "query_too_long"
+    assert response.json()["detail"]["code"] == "query_invalid"
 
 
 def test_the_search_text_is_only_read_from_the_body(auth_client, db_session, crowd):
