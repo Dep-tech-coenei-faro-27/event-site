@@ -107,6 +107,15 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(describeEntry(entry({ ...base, action: 'payments.refund', detail: {} })).what).toBe('Reembolsou o pagamento ENEI-0000000202');
   });
 
+  it('sincronizar um pagamento: o valor e de que estado vinha', () => {
+    const done = describeEntry(
+      entry({ targetType: 'payment', targetId: 'ENEI-0000000202', action: 'payments.sync', detail: { from_status: 'expired', amount_cents: 4594 } }),
+    );
+    expect(done.what).toBe('Sincronizou o pagamento ENEI-0000000202 (45,94\u00a0€) com o Stripe');
+    expect(done.note).toBe('Estava «Expirou»');
+    expect(describeEntry(entry({ action: 'payments.sync', detail: {} })).note).toBeNull();
+  });
+
   it('alterar uma definição: sim/não, números, datas de Lisboa e repor', () => {
     const set = (old: unknown, value: unknown) =>
       describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: 'sales_open', detail: { key: 'sales_open', old, new: value } })).what;

@@ -89,6 +89,17 @@ class RefundingGateway(Protocol):
 
 
 @runtime_checkable
+class RefundReadingGateway(Protocol):
+    """A gateway that can say how much of a payment was already given back."""
+
+    name: str
+
+    def refunded_cents(self, *, reference: str, provider_reference: str | None) -> int:
+        """The money already refunded at the provider for this payment, in cents."""
+        ...
+
+
+@runtime_checkable
 class LookupGateway(Protocol):
     """A gateway that can find a payment again by our reference."""
 
@@ -492,6 +503,27 @@ class StripeMBWayGateway:
         intent = self._intent_of(reference, provider_reference)
         received = intent.get("amount_received")
         return intent.get("currency"), received if type(received) is int else None
+
+    def refunded_cents(self, *, reference: str, provider_reference: str | None) -> int:
+        """How much of this payment Stripe already gave back (0 if nothing)."""
+        if not provider_reference or not _STRIPE_INTENT_ID.fullmatch(
+            provider_reference
+        ):
+            raise PaymentGatewayError("not a Stripe PaymentIntent id")
+        intent = self._http_request(
+            "GET",
+            f"{self.base_url}/payment_intents/{provider_reference}"
+            "?expand%5B%5D=latest_charge",
+            None,
+            self._headers(),
+        )
+        if (intent.get("metadata") or {}).get("reference") != reference:
+            raise PaymentGatewayError("PaymentIntent does not belong to this payment")
+        charge = intent.get("latest_charge")
+        refunded = charge.get("amount_refunded") if isinstance(charge, dict) else None
+        if type(refunded) is not int:
+            raise PaymentGatewayError("stripe response is missing the refunded amount")
+        return refunded
 
     def find_payment(self, *, reference: str) -> str | None:
         """Find the PaymentIntent we made for this reference, by its metadata.

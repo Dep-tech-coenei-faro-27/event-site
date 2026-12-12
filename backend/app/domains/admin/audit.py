@@ -84,6 +84,7 @@ class AuditAction(StrEnum):
     BILLING_EXPORT = "billing.export"
     TICKET_CANCEL = "tickets.cancel"
     PAYMENT_RECONCILE = "payments.reconcile"
+    PAYMENT_SYNC = "payments.sync"
     REAUTH_FAILED = "session.reauth_failed"
     SESSION_LOGIN = "session.login"
     SESSION_LOGIN_FAILED = "session.login_failed"

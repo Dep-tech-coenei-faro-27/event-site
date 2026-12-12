@@ -40,6 +40,10 @@ export const refundReasonLabel = (reason: string): string => REFUND_REASONS.find
 /** Só se devolve o que chegou: à espera de devolução, ou pago (e então o bilhete deste pagamento cancela-se). */
 export const isRefundable = (status: string): boolean => status === 'refund_due' || status === 'confirmed';
 
+/** Um pagamento do Stripe que o site não conta (por pagar, falhado ou expirado): pode ter dinheiro que o site não viu. */
+export const isSyncable = (payment: Pick<PaymentRow, 'status'> & { provider: string }): boolean =>
+  payment.provider === 'stripe' && ['pending', 'failed', 'expired'].includes(payment.status);
+
 export const paymentPath = (reference: string) => `/admin/pagamentos/${encodeURIComponent(reference)}`;
 
 /** Quem o pagamento é: o nome, ou o número da conta quando o teu departamento não vê contactos. */
