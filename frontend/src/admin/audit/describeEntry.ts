@@ -2,7 +2,7 @@ import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { formatEuros } from '../people/peopleText';
-import { refundReasonLabel } from '../payments/paymentsText';
+import { formatDay, partialRefundReasonLabel, paymentStatusLabel, refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
 
@@ -18,8 +18,11 @@ export const ACTION_LABELS: Record<string, string> = {
   'billing.export': 'Pagamentos exportados',
   'tickets.cancel': 'Bilhete retirado',
   'payments.reconcile': 'Conferência com o Stripe',
+  'payments.sync': 'Pagamento sincronizado com o Stripe',
   'payments.refund': 'Pagamento reembolsado',
   'payments.refund_failed': 'Reembolso falhado',
+  'payments.partial_refund': 'Pagamento reembolsado em parte',
+  'payments.partial_refund_failed': 'Reembolso parcial falhado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -160,6 +163,15 @@ export function describeEntry(entry: AuditEntry): EntryText {
         note: problems === null ? null : problems === 0 ? 'Tudo bateu' : problems === 1 ? '1 pagamento não bate' : `${problems} pagamentos não batem`,
       };
     }
+    case 'payments.sync': {
+      const from = str(detail.from_status);
+      const amount = typeof detail.amount_cents === 'number' ? ` (${formatEuros(detail.amount_cents)})` : '';
+      return {
+        ...base,
+        what: `Sincronizou o pagamento ${entry.targetId ?? '?'}${amount} com o Stripe`,
+        note: from ? `Estava «${paymentStatusLabel(from)}»` : null,
+      };
+    }
     case 'payments.refund':
     case 'payments.refund_failed': {
       const reason = str(detail.reason);
@@ -174,6 +186,25 @@ export function describeEntry(entry: AuditEntry): EntryText {
         what: failed
           ? `Tentou reembolsar o pagamento ${entry.targetId ?? '?'}${amount}, mas o Stripe falhou`
           : `Reembolsou o pagamento ${entry.targetId ?? '?'}${amount}`,
+        note: parts.length > 0 ? parts.join(' · ') : null,
+      };
+    }
+    case 'payments.partial_refund':
+    case 'payments.partial_refund_failed': {
+      const reason = str(detail.reason);
+      const amount = typeof detail.amount_cents === 'number' ? ` (${formatEuros(detail.amount_cents)})` : '';
+      const failed = entry.action === 'payments.partial_refund_failed';
+      const asked = str(detail.requested_on);
+      const parts = [
+        reason ? `Motivo: ${partialRefundReasonLabel(reason)}` : null,
+        asked ? `Pedido a ${formatDay(asked)}` : null,
+        !failed && detail.ticket_cancelled === true ? 'O bilhete ficou retirado' : null,
+      ].filter((part): part is string => part !== null);
+      return {
+        ...base,
+        what: failed
+          ? `Tentou reembolsar em parte o pagamento ${entry.targetId ?? '?'}${amount}, mas o Stripe falhou`
+          : `Reembolsou em parte o pagamento ${entry.targetId ?? '?'}${amount}`,
         note: parts.length > 0 ? parts.join(' · ') : null,
       };
     }

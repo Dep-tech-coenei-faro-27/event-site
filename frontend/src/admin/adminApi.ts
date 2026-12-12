@@ -81,6 +81,8 @@ export interface AdminRequestOptions {
   download?: boolean;
   /** Não avisa o AdminContext (é o próprio contexto a pedir `/admin/me`: evita ciclos). */
   quiet?: boolean;
+  /** A chave que torna uma escrita repetível sem a fazer duas vezes (cabeçalho `Idempotency-Key`). */
+  idempotencyKey?: string;
 }
 
 async function send<T>(method: string, path: string, options: AdminRequestOptions, mayRetry: boolean): Promise<T> {
@@ -91,7 +93,10 @@ async function send<T>(method: string, path: string, options: AdminRequestOption
       signal: options.signal,
       responseType: options.download ? 'blob' : undefined,
       // A verificação das escritas do servidor exige este cabeçalho: é posto aqui, num só sítio.
-      headers: { 'X-Admin-Request': '1' },
+      headers: {
+        'X-Admin-Request': '1',
+        ...(options.idempotencyKey ? { 'Idempotency-Key': options.idempotencyKey } : {}),
+      },
     });
   } catch (err) {
     if (!(err instanceof ApiError)) throw err; // falha de rede: quem chamou decide

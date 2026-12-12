@@ -166,4 +166,31 @@ describe('Pessoas: a pesquisa', () => {
     search('qualquer');
     await screen.findByText('A pesquisa demorou demasiado. Tenta com menos palavras ou com uma data.');
   });
+
+  it('envia os campos (data=, nome=, …) tal como foram escritos', async () => {
+    const { calls } = await openList({
+      'POST /admin/people/search': () => json(200, { items: [], next_before_id: null }),
+    });
+    search('data=01/01/2026..12/12/2026 nome="ana maria"');
+    await waitFor(() => expect(calls.filter((c) => c.path === '/admin/people/search')).toHaveLength(1));
+    expect(calls.find((c) => c.path === '/admin/people/search')?.body).toMatchObject({
+      q: 'data=01/01/2026..12/12/2026 nome="ana maria"',
+    });
+  });
+
+  it('um campo que não existe, ou que o departamento não pode usar, diz porquê', async () => {
+    await openList({
+      'POST /admin/people/search': () => json(422, { detail: { code: 'query_field_unknown', message: 'x' } }),
+    });
+    search('cor=azul');
+    await screen.findByText(/Esse campo não existe nesta pesquisa/);
+  });
+
+  it('sem os contactos, pesquisar por email diz que o departamento não pesquisa por esse campo', async () => {
+    await openList({
+      'POST /admin/people/search': () => json(422, { detail: { code: 'query_field_not_allowed', message: 'x' } }),
+    });
+    search('email=ana@');
+    await screen.findByText(/O teu departamento não pesquisa por esse campo/);
+  });
 });

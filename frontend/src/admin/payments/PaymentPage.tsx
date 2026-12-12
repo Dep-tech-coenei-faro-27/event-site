@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBack, useRestoreScroll } from '../backLink';
 import { usePageMeta } from '../../utils/usePageMeta';
@@ -6,12 +7,16 @@ import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
 import { formatEuros, orDash } from '../people/peopleText';
 import LoadStatus from '../ui/LoadStatus';
+import StatusMessage from '../ui/StatusMessage';
 import OriginLink from '../ui/OriginLink';
 import { BADGE_WARN, H2 } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import CancelTicketCard from './CancelTicketCard';
+import PartialRefundCard, { type PartialRefundNotice } from './PartialRefundCard';
 import RefundCard from './RefundCard';
-import { isRefundable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
+import RefundHistoryCard from './RefundHistoryCard';
+import SyncCard from './SyncCard';
+import { isRefundable, isSyncable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
 
 /** As referências do site: `ENEI-` e dez letras ou números. Qualquer outra coisa nem se pede ao servidor. */
@@ -30,6 +35,8 @@ export default function PaymentPage() {
   const params = useParams();
   const reference = parseReference(params.reference);
   const { state, retry, reload } = usePayment(reference);
+  // O resultado de uma ação vive aqui: o cartão que a fez pode desaparecer quando o estado muda.
+  const [notice, setNotice] = useState<PartialRefundNotice | null>(null);
   usePageMeta('Pagamento · Painel ENEI 2027', 'A página de um pagamento: valor, estado, bilhete e pessoa.');
   // O «voltar» leva ao sítio de onde se veio (a lista, ou a ficha da pessoa).
   const backTarget = useBack({ to: '/admin/pagamentos', label: '← Voltar aos pagamentos' });
@@ -80,6 +87,8 @@ export default function PaymentPage() {
     <>
       <PageHero title={payment.reference}>{formatEuros(payment.amountCents)}</PageHero>
 
+      <StatusMessage kind={notice?.kind ?? 'success'} message={notice?.text ?? null} />
+
       <section aria-labelledby="payment-title" className="card">
         {back}
         <h2 id="payment-title" className={H2}>
@@ -104,7 +113,31 @@ export default function PaymentPage() {
         </dl>
       </section>
 
+      {can('payments.reconcile') && isSyncable(payment) && (
+        <SyncCard
+          payment={payment}
+          onDone={(result) => {
+            setNotice(result);
+            reload();
+          }}
+        />
+      )}
+
       {can('payments.refund') && isRefundable(payment.status) && <RefundCard payment={payment} onDone={reload} />}
+
+      {can('payments.refund') && can('tickets.cancel') && payment.status === 'confirmed' && payment.ticketStatus === 'paid' && (
+        <PartialRefundCard
+          payment={payment}
+          onDone={(result) => {
+            setNotice(result);
+            reload();
+          }}
+        />
+      )}
+
+      {payment.refunds.length > 0 && (
+        <RefundHistoryCard payment={payment} canResume={can('payments.refund') && can('tickets.cancel')} onDone={reload} />
+      )}
 
       <section aria-labelledby="payment-provider-title" className="card">
         <h2 id="payment-provider-title" className={H2}>

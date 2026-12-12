@@ -44,6 +44,25 @@ export interface PaymentDetail extends PaymentRow {
   ticketStatus: string | null;
   /** A ficha da pessoa só se abre com `people.search`. */
   personLinked: boolean;
+  /** Cada vez que o dinheiro voltou (por inteiro ou em parte), do mais antigo para o mais recente. */
+  refunds: PaymentRefundRow[];
+}
+
+export interface PaymentRefundRow {
+  /** `full`, `partial` ou `registered` (feito à mão no Stripe e registado aqui). */
+  kind: string;
+  amountCents: number;
+  reason: string;
+  /** O dia do pedido por email, como o servidor o dá (AAAA-MM-DD). */
+  requestedOn: string | null;
+  /** `started` (a meio: o Stripe pode não ter chegado a fazer) ou `done`. */
+  status: string;
+  createdAt: Date;
+  doneAt: Date | null;
+  /** Só com acesso a contactos. */
+  byName: string | null;
+  /** Só num reembolso parcial a meio: a chave com que se retoma. */
+  resumeKey: string | null;
 }
 
 const integer = (value: unknown, what: string): number => {
@@ -72,6 +91,21 @@ function parseRow(raw: unknown): PaymentRow {
 
 export const parsePaymentRow = parseRow;
 
+function parseRefund(raw: unknown): PaymentRefundRow {
+  if (!isObject(raw)) throw new InvalidResponseError('refund row');
+  return {
+    kind: text(raw.kind, 'kind'),
+    amountCents: integer(raw.amount_cents, 'amount_cents'),
+    reason: text(raw.reason, 'reason'),
+    requestedOn: optionalText(raw.requested_on, 'requested_on'),
+    status: text(raw.status, 'status'),
+    createdAt: date(raw.created_at, 'created_at'),
+    doneAt: optionalDate(raw.done_at, 'done_at'),
+    byName: optionalText(raw.by_name, 'by_name'),
+    resumeKey: optionalText(raw.resume_key, 'resume_key'),
+  };
+}
+
 export function parsePaymentsPage(raw: unknown): PaymentsPage {
   if (!isObject(raw)) throw new InvalidResponseError('payments page');
   const next = raw.next_before_id;
@@ -91,6 +125,8 @@ export function parsePaymentDetail(raw: unknown): PaymentDetail {
     expiresAt: date(raw.expires_at, 'expires_at'),
     ticketStatus: optionalText(raw.ticket_status, 'ticket_status'),
     personLinked: raw.person_linked === true,
+    // Um servidor mais antigo não manda a lista: é como se nada tivesse voltado.
+    refunds: raw.refunds == null ? [] : parseList(raw.refunds, parseRefund, 'refunds'),
   };
 }
 
@@ -141,5 +177,77 @@ export const refundPayment = (reference: string, reason: string) =>
       amountCents: integer(raw.amount_cents, 'amount_cents'),
       ticketCancelled: raw.ticket_cancelled === true,
       alreadyRefunded: raw.already_refunded === true,
+    };
+  });
+
+export interface PaymentPartRefunded {
+  reference: string;
+  chargedCents: number;
+  refundedCents: number;
+  /** O bilhete ficou retirado e o lugar livre. */
+  ticketCancelled: boolean;
+  /** O mesmo pedido já tinha sido feito: nada se fez agora. */
+  alreadyDone: boolean;
+  /** Um reembolso que tinha ficado a meio acabou agora. */
+  resumed: boolean;
+}
+
+export interface PartialRefundRequest {
+  amountCents: number;
+  /** `cannot_attend`, `personal_or_health` ou `other`. */
+  reason: string;
+  /** O dia em que a pessoa pediu por email (AAAA-MM-DD). */
+  requestedOn: string;
+}
+
+/**
+ * Devolve parte do dinheiro pelo Stripe e retira o bilhete (`payments.refund` e `tickets.cancel`).
+ * `key` identifica este pedido: repetir com a mesma chave nunca devolve duas vezes.
+ */
+export const partialRefundPayment = (reference: string, request: PartialRefundRequest, key: string) =>
+  adminApi
+    .post<unknown>(
+      `/payments/${encodeURIComponent(reference)}/partial-refund`,
+      { amount_cents: request.amountCents, reason: request.reason, requested_on: request.requestedOn },
+      { idempotencyKey: key },
+    )
+    .then((raw): PaymentPartRefunded => {
+      if (!isObject(raw) || typeof raw.refunded_cents !== 'number') throw new InvalidResponseError('partial refund');
+      return {
+        reference: text(raw.reference, 'reference'),
+        chargedCents: integer(raw.charged_cents, 'charged_cents'),
+        refundedCents: integer(raw.refunded_cents, 'refunded_cents'),
+        ticketCancelled: raw.ticket_cancelled === true,
+        alreadyDone: raw.already_done === true,
+        resumed: raw.resumed === true,
+      };
+    });
+
+export interface PaymentSyncOutcome {
+  reference: string;
+  /** `synced`, `refund_due`, `already_counted`, `not_paid_at_stripe` ou `not_found_at_stripe`. */
+  outcome: 'synced' | 'refund_due' | 'already_counted' | 'not_paid_at_stripe' | 'not_found_at_stripe';
+  status: string;
+  stripeStatus: string | null;
+  ticketIssued: boolean;
+}
+
+const SYNC_OUTCOMES = ['synced', 'refund_due', 'already_counted', 'not_paid_at_stripe', 'not_found_at_stripe'] as const;
+
+/**
+ * Pergunta ao Stripe por um pagamento que o site não conta e, se ele o recebeu, conta-o (`payments.reconcile`).
+ * Pede a palavra-passe outra vez se já passaram 5 minutos (o diálogo é o de `adminApi`).
+ */
+export const syncPayment = (reference: string) =>
+  adminApi.post<unknown>(`/payments/${encodeURIComponent(reference)}/sync`).then((raw): PaymentSyncOutcome => {
+    if (!isObject(raw)) throw new InvalidResponseError('sync');
+    const outcome = SYNC_OUTCOMES.find((known) => known === raw.outcome);
+    if (!outcome) throw new InvalidResponseError('sync outcome');
+    return {
+      reference: text(raw.reference, 'reference'),
+      outcome,
+      status: text(raw.status, 'status'),
+      stripeStatus: optionalText(raw.stripe_status, 'stripe_status'),
+      ticketIssued: raw.ticket_issued === true,
     };
   });

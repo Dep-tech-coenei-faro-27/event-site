@@ -21,11 +21,13 @@ from app.core.middleware import (
 from app.domains.admin.billing_export import router as admin_billing_export_router
 from app.domains.admin.cancel_ticket import router as admin_cancel_ticket_router
 from app.domains.admin.entry import session_router as admin_session_router
+from app.domains.admin.partial_refund import router as admin_partial_refund_router
 from app.domains.admin.payments import router as admin_payments_router
 from app.domains.admin.people import router as admin_people_router
 from app.domains.admin.reconcile import router as admin_reconcile_router
 from app.domains.admin.router import router as admin_router
 from app.domains.admin.student_proofs import router as admin_student_proofs_router
+from app.domains.admin.sync_payment import router as admin_sync_payment_router
 from app.domains.auth.router import router as auth_router
 from app.domains.health.router import router as health_router
 from app.domains.payments.events import events
@@ -115,7 +117,9 @@ def create_app() -> FastAPI:
     app.include_router(admin_payments_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_billing_export_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_cancel_ticket_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_partial_refund_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_reconcile_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_sync_payment_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_student_proofs_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_session_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payments_router, prefix=settings.API_V1_PREFIX)

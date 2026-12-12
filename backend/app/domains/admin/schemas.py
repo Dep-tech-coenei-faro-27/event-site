@@ -474,6 +474,22 @@ class PaymentRefunded(BaseModel):
     already_refunded: bool
 
 
+class PaymentRefundRow(BaseModel):
+    """One time money went back (see ``PaymentRefund``): no free text, no contacts."""
+
+    kind: str  # full, partial or registered
+    amount_cents: int
+    reason: str
+    requested_on: date | None
+    status: str  # started, done or failed
+    created_at: datetime
+    done_at: datetime | None
+    # Who did it; only for whoever may see names (``people.contact``).
+    by_name: str | None
+    # A refund left half way: what the screen sends again to finish it (partial only).
+    resume_key: str | None
+
+
 class PaymentDetail(PaymentRow):
     provider: str
     # The identifier of the payment at the provider, to find it in its dashboard.
@@ -484,6 +500,36 @@ class PaymentDetail(PaymentRow):
     ticket_status: str | None
     # Whether the page of the person can be opened (``people.search``).
     person_linked: bool
+    # Every refund of this payment, oldest first.
+    refunds: list[PaymentRefundRow] = []
+
+
+PartialRefundReason = Literal["cannot_attend", "personal_or_health", "other"]
+
+
+class PartialRefundRequest(BaseModel):
+    """A part of the money goes back, and the ticket is taken away. The reason is from
+    a closed list (the log never holds free text); ``requested_on`` is the day the
+    person asked by email, which is what the deadline counts."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    amount_cents: int = Field(gt=0, le=1_000_000)
+    reason: PartialRefundReason
+    requested_on: date
+
+
+class PartialRefunded(BaseModel):
+    reference: str
+    status: str
+    charged_cents: int
+    refunded_cents: int
+    # The ticket was taken away and its seat freed.
+    ticket_cancelled: bool
+    # The same request had already been done: nothing was done now.
+    already_done: bool
+    # A refund that had been left half way was finished now.
+    resumed: bool
 
 
 class BillingExportRequest(BaseModel):
@@ -515,6 +561,20 @@ class TicketCancelled(BaseModel):
     # went back, which this does not touch.
     status: str
     already_cancelled: bool
+
+
+class PaymentSynced(BaseModel):
+    reference: str
+    # ``synced`` (Stripe had the money and the site now counts it), ``refund_due``
+    # (counted, but there is no ticket to give: it has to be paid back),
+    # ``already_counted`` (nothing to do), ``not_paid_at_stripe`` or
+    # ``not_found_at_stripe`` (Stripe has no money for it: nothing changed).
+    outcome: str
+    # The payment on the site after it.
+    status: str
+    # What Stripe says about it (``pending``, ``failed``, ``expired``...), when read.
+    stripe_status: str | None
+    ticket_issued: bool
 
 
 class ReconcileFinding(BaseModel):

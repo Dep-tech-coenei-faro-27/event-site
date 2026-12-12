@@ -163,6 +163,31 @@ describe('Pagamentos: a pesquisa', () => {
     expect(searchCalls(calls).at(-1)?.body).toEqual({ q: 'zzz', limit: 50, status: 'confirmed' });
   });
 
+  it('envia os campos (data=, valor=, …) tal como foram escritos', async () => {
+    const { calls } = await openList({
+      'POST /admin/payments/search': () => json(200, { items: [ANA], next_before_id: null }),
+    });
+    search('data=05/12/2026..10/12/2026 valor=10..50 codigo="early bird"');
+    await waitFor(() => expect(searchCalls(calls)).toHaveLength(1));
+    expect(searchCalls(calls)[0].body).toEqual({ q: 'data=05/12/2026..10/12/2026 valor=10..50 codigo="early bird"', limit: 50 });
+  });
+
+  it('um campo que não existe diz que não existe', async () => {
+    await openList({
+      'POST /admin/payments/search': () => json(422, { detail: { code: 'query_field_unknown', message: 'x' } }),
+    });
+    search('cor=azul');
+    await screen.findByText(/Esse campo não existe nesta pesquisa/);
+  });
+
+  it('um campo que o departamento não pode usar diz que não pode', async () => {
+    await openList({
+      'POST /admin/payments/search': () => json(422, { detail: { code: 'query_field_not_allowed', message: 'x' } }),
+    });
+    search('email=ana@');
+    await screen.findByText(/O teu departamento não pesquisa por esse campo/);
+  });
+
   it('«Limpar pesquisa» esvazia a caixa e volta à lista', async () => {
     await openList({ 'POST /admin/payments/search': () => json(200, { items: [ANA], next_before_id: null }) });
     search('ana');
@@ -319,7 +344,10 @@ describe('Pagamentos: reembolsar', () => {
     expect(post.headers['X-Admin-Request']).toBe('1');
     expect(post.body).toEqual({ reason: 'duplicate' });
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1);
+    // O recarregamento é um efeito, depois de o resultado aparecer: com a máquina carregada, não é logo.
+    await waitFor(() =>
+      expect(calls.filter((c) => c.method === 'GET' && c.path === `/admin/payments/${REF}`).length).toBeGreaterThan(1),
+    );
   });
 
   it('já reembolsado: diz que já estava', async () => {

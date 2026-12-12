@@ -12,7 +12,7 @@ from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.domains.admin import billing_export
-from app.domains.admin.models import AdminAuditLog
+from app.domains.admin.models import AdminAuditLog, PaymentRefund
 from app.domains.admin.permissions import PERMISSIONS, Department, Permission
 from app.domains.payments.models import TransactionStatus
 from tests.admin_helpers import (
@@ -78,7 +78,9 @@ def entries(db_session):
     db_session.expire_all()
     return list(
         db_session.scalars(
-            select(AdminAuditLog).where(AdminAuditLog.action == "billing.export")
+            select(AdminAuditLog)
+            .where(AdminAuditLog.action == "billing.export")
+            .order_by(AdminAuditLog.id)
         )
     )
 
@@ -125,6 +127,7 @@ def test_the_columns_and_what_each_one_holds(auth_client, db_session, shop):
         "localidade": "Faro",
         "nif": NIF,
         "fornecedor": "stripe",
+        "reembolsado_eur": "",
     }
 
 
@@ -134,7 +137,7 @@ def test_the_file_is_made_for_a_portuguese_spreadsheet(auth_client, db_session, 
     response = auth_client.post(URL, json=RANGE)
 
     assert response.content.startswith("﻿".encode())
-    assert response.content.decode("utf-8-sig").splitlines()[0].count(";") == 14
+    assert response.content.decode("utf-8-sig").splitlines()[0].count(";") == 15
     assert response.headers["content-type"] == "text/csv; charset=utf-8"
     assert response.headers["content-disposition"] == (
         'attachment; filename="pagamentos-2026-11-01_2026-11-30.csv"'
@@ -188,7 +191,7 @@ def test_separators_quotes_and_line_breaks_survive(auth_client, db_session, shop
     rows = table(auth_client.post(URL, json=RANGE))
 
     assert rows[1][10] == 'Rua "A"; n.º 3\nandar 2'
-    assert len(rows[1]) == 15
+    assert len(rows[1]) == 16
 
 
 def test_a_payer_without_a_tax_number_has_empty_cells(auth_client, db_session, shop):
@@ -360,3 +363,46 @@ def test_a_few_exports_an_hour_at_most(auth_client, db_session, shop, monkeypatc
         )
         == 2
     )
+
+
+def test_a_payment_refunded_in_part_says_so_and_how_much(auth_client, db_session, shop):
+    """The state is «Reembolsado» only for all of it: the invoice of a part is not
+    credited in full."""
+    treasurer(auth_client, db_session)
+    for number, kind, cents, state in (
+        (3, "partial", 2000, "done"),  # refunded in part (5000 charged)
+        (2, "partial", 1500, "started"),  # half way: nothing given back yet
+    ):
+        db_session.add(
+            PaymentRefund(
+                reference=f"ENEI-000000050{number}",
+                kind=kind,
+                amount_cents=cents,
+                reason="cannot_attend",
+                status=state,
+                client_key=f"partial-{number}",
+            )
+        )
+    db_session.add(
+        PaymentRefund(
+            reference="ENEI-0000000501",
+            kind="full",
+            amount_cents=5000,
+            reason="duplicate",
+            status="done",
+            client_key="full-ENEI-0000000501",
+        )
+    )
+    db_session.commit()
+
+    rows = table(auth_client.post(URL, json=RANGE))
+
+    by_ref = {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
+    assert by_ref["ENEI-0000000503"]["estado"] == "Reembolsado em parte"
+    assert by_ref["ENEI-0000000503"]["reembolsado_eur"] == "20,00"
+    assert by_ref["ENEI-0000000503"]["valor_eur"] == "50,00"
+    assert by_ref["ENEI-0000000502"]["estado"] == "A reembolsar"
+    assert (
+        by_ref["ENEI-0000000502"]["reembolsado_eur"] == ""
+    )  # a started row counts for nothing
+    assert by_ref["ENEI-0000000501"]["reembolsado_eur"] == "50,00"

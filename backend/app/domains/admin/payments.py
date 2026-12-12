@@ -13,23 +13,18 @@ same ``refund_payment`` as the command line, which is safe to repeat.
 
 import logging
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 from fastapi import Depends, HTTPException, Query, status
-from sqlalchemy import func, or_, select
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import ColumnElement, and_, false, func, or_, select
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.rate_limit import RateLimit, enforce_rate_limit
 from app.db.session import get_db
 from app.domains.admin.audit import AuditAction, audited, read_only_post, record
-from app.domains.admin.audit_search import (
-    fold,
-    fold_sql,
-    limit_query_time,
-    took_too_long,
-)
+from app.domains.admin.audit_search import limit_query_time, took_too_long
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
@@ -37,15 +32,28 @@ from app.domains.admin.dependencies import (
     require_any_staff,
     require_recent_password,
 )
+from app.domains.admin.models import PaymentRefund
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import (
     PaymentDetail,
     PaymentRefunded,
     PaymentRefundRequest,
+    PaymentRefundRow,
     PaymentRow,
     PaymentsPage,
     PaymentsSearchRequest,
     PaymentStatusFilter,
+)
+from app.domains.admin.search_terms import (
+    KEEP_CONTACT_TEXT,
+    SearchError,
+    Term,
+    between,
+    date_value_ranges,
+    fold_sql,
+    minute_between,
+    read_terms,
+    time_bounds,
 )
 from app.domains.payments.gateway import (
     MBWayGateway,
@@ -72,10 +80,34 @@ router = AdminRouter(
 )
 
 REFERENCE_CHARS = 15
-MAX_WORDS = 6
-MAX_WORD_CHARS = 64
-# Letters (after folding), digits and the punctuation of emails and references.
-KEEP = re.compile(r"[^a-z0-9@._+\-]")
+
+# What can come before ``=`` or ``:`` in the search box, in Portuguese and in English.
+FIELDS = {
+    "ref": "ref",
+    "referencia": "ref",
+    "reference": "ref",
+    "nome": "name",
+    "name": "name",
+    "email": "email",
+    "telefone": "phone",
+    "phone": "phone",
+    "data": "date",
+    "date": "date",
+    "pago": "paid",
+    "paid": "paid",
+    "hora": "time",
+    "time": "time",
+    "valor": "amount",
+    "amount": "amount",
+    "codigo": "code",
+    "code": "code",
+}
+KINDS = {"date": "date", "paid": "date", "time": "time", "amount": "amount"}
+# The fields that only whoever may see contact details can use: searching what you may
+# not read would tell you what it is, one guess at a time.
+CONTACT_FIELDS = frozenset({"name", "email", "phone"})
+_AMOUNT = re.compile(r"^(\d{1,7})(?:[.,](\d{1,2}))?$")
+
 # ``closed`` in the list: the payments that ended without money.
 CLOSED = (TransactionStatus.FAILED, TransactionStatus.EXPIRED)
 
@@ -102,35 +134,93 @@ def _can_contact(staff: StaffSession) -> bool:
     return Permission.PEOPLE_CONTACT in staff.permissions
 
 
-def _words(query: str) -> list[str]:
-    """The words to look for, folded (no case, no accents) and cleaned: only letters,
-    digits and ``@ . _ + -`` are kept, so a word is never a wildcard or punctuation."""
-    words = [KEEP.sub("", word)[:MAX_WORD_CHARS] for word in fold(query).split()]
-    words = [word for word in words if word]
-    if not words:
-        raise _error(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "query_empty",
-            "Escreve pelo menos uma letra ou um número.",
+def _terms(query: str, can_contact: bool) -> list[Term]:
+    """What was typed, as terms (see ``search_terms.read_terms``)."""
+    try:
+        return read_terms(
+            query,
+            FIELDS,
+            KINDS,
+            text_keep=KEEP_CONTACT_TEXT,
+            restricted=CONTACT_FIELDS,
+            allowed=can_contact,
         )
-    if len(words) > MAX_WORDS:
+    except SearchError as error:
         raise _error(
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-            "query_too_long",
-            f"Escreve no máximo {MAX_WORDS} palavras.",
-        )
-    return words
+            status.HTTP_422_UNPROCESSABLE_CONTENT, error.code, error.message
+        ) from None
 
 
 def _word_matches(word: str, can_contact: bool):
-    """A word is in the reference of the payment or, for whoever may see contact
-    details, in the name or the email of the person. Searching a name that the reader
-    may not see would tell them what it is, one guess at a time."""
+    """A free word is in the reference of the payment or, for whoever may see contact
+    details, in the name or the email of the person."""
     options = [func.lower(Transaction.reference).contains(word, autoescape=True)]
     if can_contact:
         options.append(fold_sql(User.name).contains(word, autoescape=True))
         options.append(func.lower(User.email).contains(word, autoescape=True))
     return or_(*options)
+
+
+def _cents(text: str) -> int | None:
+    """``12``, ``12.5`` and ``12,50`` euros as cents; ``None`` if not an amount."""
+    match = _AMOUNT.match(text)
+    if match is None:
+        return None
+    euros, cents = match.groups()
+    return int(euros) * 100 + int((cents or "0").ljust(2, "0"))
+
+
+def _amount_hit(value: str):
+    """``valor=12,50`` is exactly that; ``valor=10..50``, ``10..`` and ``..50`` are a
+    range with both ends in it."""
+    if ".." in value:
+        if value.count("..") != 1:
+            return false()
+        first, last = value.split("..")
+        low = _cents(first) if first else None
+        high = _cents(last) if last else None
+        if (first and low is None) or (last and high is None) or not (first or last):
+            return false()
+        if low is not None and high is not None and low > high:
+            return false()
+        parts = []
+        if low is not None:
+            parts.append(Transaction.amount_cents >= low)
+        if high is not None:
+            parts.append(Transaction.amount_cents <= high)
+        return and_(*parts)
+    cents = _cents(value)
+    return false() if cents is None else Transaction.amount_cents == cents
+
+
+def _term_matches(
+    term: Term, db: Session, can_contact: bool, today: date
+) -> ColumnElement[bool]:
+    word = term.value
+    if term.field is None:
+        return _word_matches(word, can_contact)
+    if not word:  # a field whose value had nothing usable in it matches nothing
+        return false()
+    match term.field:
+        case "ref":
+            return func.lower(Transaction.reference).contains(word, autoescape=True)
+        case "name":
+            return fold_sql(User.name).contains(word, autoescape=True)
+        case "email":
+            return func.lower(User.email).contains(word, autoescape=True)
+        case "phone":
+            digits = word.replace(" ", "")
+            return func.replace(User.phone, " ", "").contains(digits, autoescape=True)
+        case "date":
+            return between(Transaction.created_at, date_value_ranges(word, today))
+        case "paid":
+            return between(Transaction.confirmed_at, date_value_ranges(word, today))
+        case "time":
+            return minute_between(db, Transaction.created_at, time_bounds(word))
+        case "amount":
+            return _amount_hit(word)
+        case _:  # "code"
+            return func.lower(Transaction.discount_code).contains(word, autoescape=True)
 
 
 def _overdue(transaction: Transaction, now: datetime) -> bool:
@@ -168,7 +258,7 @@ def _page(
     db: Session,
     staff: StaffSession,
     *,
-    words: list[str],
+    terms: list[Term],
     tier: TicketTier | None,
     payment_status: PaymentStatusFilter | None,
     before_id: int | None,
@@ -181,8 +271,9 @@ def _page(
         .join(User, User.id == Transaction.user_id)
         .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
     )
-    for word in words:
-        statement = statement.where(_word_matches(word, can_contact))
+    today = now.date()
+    for term in terms:
+        statement = statement.where(_term_matches(term, db, can_contact, today))
     if tier is not None:
         statement = statement.where(TicketTierPrice.tier == tier)
     if payment_status == "closed":
@@ -225,7 +316,7 @@ def list_payments(
     return _page(
         db,
         staff,
-        words=[],
+        terms=[],
         tier=tier,
         payment_status=payment_status,
         before_id=before_id,
@@ -240,17 +331,19 @@ def search_payments(
     db: Session = Depends(get_db),
 ) -> PaymentsPage:
     """Search by reference and, with ``people.contact``, by name and email of the
-    person: every word typed must match. A ``POST`` so that what is typed travels in
-    the body, not in a URL that the access logs keep. At most four seconds on
-    PostgreSQL."""
+    person, or by ``field=value`` (``data=``, ``pago=``, ``hora=``, ``valor=``,
+    ``codigo=``, ``ref=`` and, with ``people.contact``, ``nome=``, ``email=`` and
+    ``telefone=``): every term typed must match. A ``POST`` so that what is typed
+    travels in the body, not in a URL that the access logs keep. At most four seconds
+    on PostgreSQL."""
     _limit(db, staff)
-    words = _words(payload.q)
+    terms = _terms(payload.q, _can_contact(staff))
     limit_query_time(db)
     try:
         return _page(
             db,
             staff,
-            words=words,
+            terms=terms,
             tier=payload.tier,
             payment_status=payload.status,
             before_id=payload.before_id,
@@ -265,6 +358,37 @@ def search_payments(
             "search_too_slow",
             "A pesquisa demorou demasiado: usa menos palavras.",
         ) from None
+
+
+def _refund_rows(
+    db: Session, reference: str, can_contact: bool
+) -> list[PaymentRefundRow]:
+    """The refunds of a payment that happened or are half way (a failed try is only in
+    the audit log), oldest first. Who did it only for whoever may see names."""
+    rows = db.execute(
+        select(PaymentRefund, User.name)
+        .outerjoin(User, User.id == PaymentRefund.user_id)
+        .where(PaymentRefund.reference == reference, PaymentRefund.status != "failed")
+        .order_by(PaymentRefund.id)
+    )
+    return [
+        PaymentRefundRow(
+            kind=refund.kind,
+            amount_cents=refund.amount_cents,
+            reason=refund.reason,
+            requested_on=refund.requested_on,
+            status=refund.status,
+            created_at=refund.created_at,
+            done_at=refund.done_at,
+            by_name=name if can_contact else None,
+            resume_key=(
+                refund.client_key.removeprefix("partial-")
+                if refund.status == "started" and refund.kind == "partial"
+                else None
+            ),
+        )
+        for refund, name in rows
+    ]
 
 
 @router.get("/{reference}", response_model=PaymentDetail)
@@ -305,6 +429,7 @@ def get_payment(
         expires_at=transaction.expires_at,
         ticket_status=str(ticket_status) if ticket_status is not None else None,
         person_linked=Permission.PEOPLE_SEARCH in staff.permissions,
+        refunds=_refund_rows(db, transaction.reference, _can_contact(staff)),
     )
 
 
@@ -330,6 +455,35 @@ def _refund_limit(db: Session, staff: StaffSession) -> None:
         ),
         str(staff.user.id),
     )
+
+
+def _remember_full_refund(
+    db: Session, reference: str, amount_cents: int, reason: str, staff: StaffSession
+) -> None:
+    """Leave a row for a whole refund too, so «how much went back, and when» is in one
+    place. The money is already back: a failure here is logged, never shown as a failed
+    refund."""
+    key = f"full-{reference}"
+    try:
+        if db.scalar(select(PaymentRefund.id).where(PaymentRefund.client_key == key)):
+            return
+        now = datetime.now(UTC)
+        db.add(
+            PaymentRefund(
+                reference=reference,
+                kind="full",
+                amount_cents=amount_cents,
+                reason=reason,
+                status="done",
+                client_key=key,
+                user_id=staff.user.id,
+                done_at=now,
+            )
+        )
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        logger.exception("Could not record the refund of %s", reference)
 
 
 @router.post(
@@ -374,6 +528,16 @@ def refund(
             "Pede a outra pessoa com acesso.",
         )
     amount_cents = transaction.amount_cents
+    if db.scalar(
+        select(PaymentRefund.id).where(
+            PaymentRefund.reference == reference, PaymentRefund.status == "started"
+        )
+    ):
+        raise _error(
+            status.HTTP_409_CONFLICT,
+            "refund_in_progress",
+            "Há um reembolso parcial a meio neste pagamento: retoma-o primeiro.",
+        )
     if transaction.status is TransactionStatus.REFUNDED:
         return PaymentRefunded(
             reference=reference,
@@ -449,6 +613,7 @@ def refund(
         raise _error(
             exc.status_code, "nothing_to_refund", "Este pagamento já não se reembolsa."
         ) from None
+    _remember_full_refund(db, reference, amount_cents, payload.reason, staff)
     return PaymentRefunded(
         reference=reference,
         status=refunded.status.value,

@@ -5,9 +5,8 @@ import { AdminError } from './adminApi';
 const SPEAKING_CODES: ReadonlySet<string> = new Set([
   'query_invalid',
   'query_field_unknown',
+  'query_field_not_allowed',
   'search_too_slow',
-  'query_empty',
-  'query_too_long',
 ]);
 
 /** O que dizer quando uma leitura do painel falha (rede, servidor, limite de pedidos). */
