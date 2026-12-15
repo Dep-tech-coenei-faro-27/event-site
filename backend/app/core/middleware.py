@@ -14,6 +14,8 @@ ADMIN_PATH_PREFIX = f"{settings.API_V1_PREFIX}/admin"
 # Never cached by the browser or a proxy: sessions, and the admin area (personal data).
 NO_STORE_PREFIXES = (AUTH_PATH_PREFIX, ADMIN_PATH_PREFIX)
 STUDENT_PROOF_PATH = f"{settings.API_V1_PREFIX}/users/me/student-proof"
+# The public files of the panel: a ``POST`` to create and a ``PUT /<name>`` to replace.
+ADMIN_FILES_PATH = f"{ADMIN_PATH_PREFIX}/files"
 # The form fields and boundaries around the file in a multipart body.
 MULTIPART_OVERHEAD_BYTES = 16_384
 
@@ -96,6 +98,13 @@ class RequestSizeLimitMiddleware:
         if scope["path"] == STUDENT_PROOF_PATH:
             limit = max(
                 limit, settings.STUDENT_PROOF_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
+            )
+        if scope["method"] in ("POST", "PUT") and (
+            scope["path"] == ADMIN_FILES_PATH
+            or scope["path"].startswith(f"{ADMIN_FILES_PATH}/")
+        ):
+            limit = max(
+                limit, settings.PUBLIC_FILE_MAX_BYTES + MULTIPART_OVERHEAD_BYTES
             )
         declared = Headers(scope=scope).get("content-length")
         if declared and declared.isdigit() and int(declared) > limit:

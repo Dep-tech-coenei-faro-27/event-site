@@ -631,3 +631,30 @@ class ReconcileLatest(BaseModel):
     latest: ReconcileRunOut | None
     # The runs before it, newest first (dates and counts only).
     previous: list[ReconcileRunSummary]
+
+
+class PublicFileRead(BaseModel):
+    """A file the site serves at its own address (see ``PublicFile``)."""
+
+    name: str  # «brochura»
+    url_path: str  # «/brochura.pdf»
+    size_bytes: int
+    created_at: datetime
+    updated_at: datetime
+    # Who sent it last (the name of that staff member; null if the account is gone).
+    by_name: str | None
+
+
+class PublicFileList(BaseModel):
+    items: list[PublicFileRead]
+    max_bytes: int
+
+
+class PublicFileSaved(BaseModel):
+    file: PublicFileRead
+    # Replacing with the very same bytes: nothing was done.
+    unchanged: bool
+
+
+class PublicFileDeleted(BaseModel):
+    name: str

@@ -39,6 +39,7 @@ export const PERMISSIONS = [
   'content.agenda',
   'content.site',
   'content.partners',
+  'content.files',
   'support.manage',
   'campaigns.write',
   'campaigns.approve',

@@ -237,3 +237,22 @@ describe('parseAuditEntry / parseAuditPage', () => {
     expect(() => parseAuditPage([])).toThrow(InvalidResponseError);
   });
 });
+
+describe('describeEntry: ficheiros do site', () => {
+  const base = { targetType: 'public_file', targetId: 'brochura', targetName: null };
+  it('enviar, substituir e apagar dizem o nome e o tamanho', () => {
+    expect(describeEntry(entry({ ...base, action: 'files.upload', detail: { name: 'brochura', size_bytes: 2048 } })).what).toBe(
+      'Enviou o ficheiro brochura.pdf (2 kB)',
+    );
+    expect(
+      describeEntry(entry({ ...base, action: 'files.replace', detail: { name: 'brochura', size_bytes: 3 * 1024 * 1024, previous_size_bytes: 10 } })).what,
+    ).toBe('Substituiu o ficheiro brochura.pdf (3 MB)');
+    expect(describeEntry(entry({ ...base, action: 'files.delete', detail: { name: 'brochura', size_bytes: 500 } })).what).toBe(
+      'Apagou o ficheiro brochura.pdf (500 B)',
+    );
+  });
+  it('sem detalhe usa o alvo, e as três ações têm nome no filtro', () => {
+    expect(describeEntry(entry({ ...base, action: 'files.delete', detail: {} })).what).toBe('Apagou o ficheiro brochura.pdf');
+    for (const action of ['files.upload', 'files.replace', 'files.delete']) expect(ACTION_LABELS[action]).toBeTruthy();
+  });
+});

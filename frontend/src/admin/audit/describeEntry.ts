@@ -1,6 +1,7 @@
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
+import { formatSize } from '../files/filesApi';
 import { formatEuros } from '../people/peopleText';
 import { formatDay, partialRefundReasonLabel, paymentStatusLabel, refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
@@ -23,6 +24,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'payments.refund_failed': 'Reembolso falhado',
   'payments.partial_refund': 'Pagamento reembolsado em parte',
   'payments.partial_refund_failed': 'Reembolso parcial falhado',
+  'files.upload': 'Ficheiro enviado',
+  'files.replace': 'Ficheiro substituído',
+  'files.delete': 'Ficheiro apagado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
   'session.login_denied': 'Entrada sem acesso',
@@ -207,6 +211,15 @@ export function describeEntry(entry: AuditEntry): EntryText {
           : `Reembolsou em parte o pagamento ${entry.targetId ?? '?'}${amount}`,
         note: parts.length > 0 ? parts.join(' · ') : null,
       };
+    }
+    case 'files.upload':
+    case 'files.replace':
+    case 'files.delete': {
+      const name = str(detail.name) ?? entry.targetId ?? '?';
+      const size = typeof detail.size_bytes === 'number' ? ` (${formatSize(detail.size_bytes)})` : '';
+      const verb =
+        entry.action === 'files.upload' ? 'Enviou o ficheiro' : entry.action === 'files.replace' ? 'Substituiu o ficheiro' : 'Apagou o ficheiro';
+      return { ...base, what: `${verb} ${name}.pdf${size}`, note: null };
     }
     case 'session.login':
       return { ...base, what: 'Entrou no painel', note: null };

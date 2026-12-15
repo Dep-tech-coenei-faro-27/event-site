@@ -9,13 +9,14 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     func,
     text,
 )
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, deferred, mapped_column
 
 from app.db.base import Base
 from app.domains.admin.permissions import Department
@@ -250,4 +251,33 @@ class PaymentRefund(Base):
     )
     done_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+
+
+class PublicFile(Base):
+    """A file the site hands out at its own address (``/brochura.pdf``), sent from the
+    panel by President or Tech. The bytes live here, in the database: no volume to
+    keep writable and backed up, the replacement is one transaction, and the cheap
+    answer (``304``) never reads them (``data`` is only loaded to serve the file).
+
+    ``name`` is the part before the ``.pdf`` (letters, numbers and hyphens, lowercase);
+    only PDFs for now. A file here wins over the one built into the site with the same
+    name, and deleting it brings that one back.
+    """
+
+    __tablename__ = "public_files"
+
+    id: Mapped[int] = mapped_column(_ID_TYPE, primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    data: Mapped[bytes] = deferred(mapped_column(LargeBinary, nullable=False))
+    uploaded_by_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )

@@ -72,6 +72,13 @@ export const AREAS: readonly AdminArea[] = [
     path: null,
   },
   {
+    id: 'files',
+    label: 'Ficheiros',
+    description: 'PDFs com endereço próprio no site, como a brochura.',
+    anyOf: ['content.files'],
+    path: '/admin/ficheiros',
+  },
+  {
     id: 'communication',
     label: 'Comunicação',
     description: 'O apoio às pessoas e as campanhas de email.',

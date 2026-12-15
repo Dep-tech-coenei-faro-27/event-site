@@ -10,6 +10,7 @@ import AdminHome from './AdminHome';
 import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
+import FilesPage from './files/FilesPage';
 import RequirePermission from './RequirePermission';
 import PaymentPage from './payments/PaymentPage';
 import PaymentsPage from './payments/PaymentsPage';
@@ -116,6 +117,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="students.review">
                 <StudentsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="ficheiros"
+            element={
+              <RequirePermission permission="content.files">
+                <FilesPage />
               </RequirePermission>
             }
           />
