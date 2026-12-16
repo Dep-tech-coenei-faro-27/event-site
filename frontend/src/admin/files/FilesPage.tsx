@@ -17,7 +17,7 @@ import { useFiles } from './useFiles';
 // Erros em que o que se vê no ecrã já não é verdade: fecha-se o diálogo e recarrega-se a lista.
 const STALE = new Set(['not_found', 'name_taken']);
 
-type Dialog = { kind: 'upload' } | { kind: 'replace'; file: PublicFile } | { kind: 'delete'; file: PublicFile };
+type Dialog = { kind: 'upload' } | { kind: 'edit'; file: PublicFile } | { kind: 'delete'; file: PublicFile };
 
 /** Ficheiros: PDFs com endereço próprio no site (`/brochura.pdf`). Só quem tem `content.files` chega aqui. */
 export default function FilesPage() {
@@ -106,7 +106,7 @@ export default function FilesPage() {
     {
       header: 'Ações',
       cell: (file) => (
-        <div className="adm-proof-actions">
+        <div className="adm-file-actions">
           <a
             href={file.urlPath}
             target="_blank"
@@ -122,18 +122,18 @@ export default function FilesPage() {
             aria-label={`${copied === file.name ? 'Copiado' : 'Copiar endereço'} de ${file.name}.pdf`}
             className={`${BTN_SECONDARY} ${BTN_SMALL}`}
           >
-            {copied === file.name ? 'Copiado' : 'Copiar endereço'}
+            {copied === file.name ? 'Copiado' : 'Copiar'}
           </button>
           <button
             type="button"
             onClick={() => {
               setDialogError(null);
-              setDialog({ kind: 'replace', file });
+              setDialog({ kind: 'edit', file });
             }}
-            aria-label={`Substituir ${file.name}.pdf`}
+            aria-label={`Editar ${file.name}.pdf`}
             className={`${BTN_SECONDARY} ${BTN_SMALL}`}
           >
-            Substituir
+            Editar
           </button>
           <button
             type="button"
@@ -208,8 +208,8 @@ export default function FilesPage() {
       {state.status === 'ready' && dialog?.kind === 'upload' && (
         <UploadDialog maxBytes={state.maxBytes} origin={origin} onDone={finished} onClose={close} />
       )}
-      {state.status === 'ready' && dialog?.kind === 'replace' && (
-        <UploadDialog replacing={dialog.file} maxBytes={state.maxBytes} origin={origin} onDone={finished} onClose={close} />
+      {state.status === 'ready' && dialog?.kind === 'edit' && (
+        <UploadDialog editing={dialog.file} maxBytes={state.maxBytes} origin={origin} onDone={finished} onClose={close} />
       )}
       {dialog?.kind === 'delete' && (
         <ConfirmDialog

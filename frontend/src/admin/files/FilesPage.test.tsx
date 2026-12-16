@@ -47,7 +47,7 @@ async function openPage(routes: Record<string, Handler | Response> = {}) {
 const pdf = (name = 'Brochura Final (2).pdf') => new File(['%PDF-1.7 conteudo'], name, { type: 'application/pdf' });
 const dialog = (name: string | RegExp) => screen.findByRole('dialog', { name });
 const choose = (box: HTMLElement, chosen: File) =>
-  fireEvent.change(within(box).getByLabelText('Ficheiro PDF'), { target: { files: [chosen] } });
+  fireEvent.change(within(box).getByLabelText(/^Ficheiro PDF/), { target: { files: [chosen] } });
 
 describe('Ficheiros: a lista', () => {
   it('mostra o endereço, o tamanho e quem enviou cada ficheiro', async () => {
@@ -186,7 +186,7 @@ describe('Ficheiros: enviar', () => {
     choose(box, pdf('brochura.pdf'));
     fireEvent.click(within(box).getByRole('button', { name: 'Enviar' }));
     const alert = await within(box).findByRole('alert');
-    expect(alert.textContent).toBe('Já existe um ficheiro com esse nome. Usa «Substituir» para o trocar.');
+    expect(alert.textContent).toBe('Já existe um ficheiro com esse nome. Escolhe outro, ou usa «Editar» para trocar o conteúdo desse.');
     expect(screen.queryByText(/texto do servidor/)).toBeNull();
   });
 
@@ -209,29 +209,92 @@ describe('Ficheiros: enviar', () => {
   });
 });
 
-describe('Ficheiros: substituir e apagar', () => {
+describe('Ficheiros: editar e apagar', () => {
   const row = () => within(screen.getByRole('table')).getAllByRole('row')[1];
+  const open = async () => {
+    fireEvent.click(within(row()).getByRole('button', { name: /Editar brochura.pdf/ }));
+    return dialog('Editar brochura.pdf');
+  };
+  const sentForm = (calls: { method: string; body?: unknown }[]) => calls.find((c) => c.method === 'PUT')!.body as FormData;
 
-  it('substituir mantém o nome: só se escolhe o ficheiro', async () => {
+  it('editar traz o nome preenchido, o ficheiro é opcional e nada se envia sem mudar algo', async () => {
+    const { calls } = await openPage();
+    const box = await open();
+    expect((within(box).getByLabelText('Nome no site') as HTMLInputElement).value).toBe('brochura');
+    expect(within(box).getByText(/Sem escolher nada, fica o ficheiro que já lá está/)).toBeTruthy();
+    expect(within(box).getByRole('button', { name: 'Guardar' }).hasAttribute('disabled')).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('trocar só o ficheiro mantém o nome e não envia nome novo', async () => {
     const { calls } = await openPage({ 'PUT /admin/files/brochura': () => json(200, { file: BROCHURA, unchanged: false }) });
-    fireEvent.click(within(row()).getByRole('button', { name: /Substituir brochura.pdf/ }));
-    const box = await dialog('Substituir brochura.pdf');
-    expect(within(box).queryByLabelText('Nome no site')).toBeNull();
+    const box = await open();
     choose(box, pdf('qualquer-nome.pdf'));
-    fireEvent.click(within(box).getByRole('button', { name: 'Substituir' }));
+    expect((within(box).getByLabelText('Nome no site') as HTMLInputElement).value).toBe('brochura');
+    fireEvent.click(within(box).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText(/Substituíste o ficheiro/)).toBeTruthy();
-    const sent = calls.find((c) => c.method === 'PUT')!;
-    expect((sent.body as FormData).get('name')).toBeNull();
-    expect(((sent.body as FormData).get('file') as File).name).toBe('qualquer-nome.pdf');
+    const body = sentForm(calls);
+    expect(body.get('new_name')).toBeNull();
+    expect((body.get('file') as File).name).toBe('qualquer-nome.pdf');
     expect(countCalls(calls, 'GET /admin/files')).toBe(2);
+  });
+
+  it('mudar só o nome avisa que o endereço antigo deixa de funcionar e não envia ficheiro', async () => {
+    const { calls } = await openPage({
+      'PUT /admin/files/brochura': () => json(200, { file: file('brochura-2027'), unchanged: false }),
+    });
+    const box = await open();
+    fireEvent.change(within(box).getByLabelText('Nome no site'), { target: { value: 'Brochura-2027' } });
+    expect((within(box).getByLabelText('Nome no site') as HTMLInputElement).value).toBe('brochura-2027');
+    expect(within(box).getByText(/O endereço antigo \(\/brochura\.pdf\) deixa de mostrar este ficheiro/)).toBeTruthy();
+    fireEvent.click(within(box).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText(/está agora em .*\/brochura-2027\.pdf/)).toBeTruthy();
+    const body = sentForm(calls);
+    expect(body.get('new_name')).toBe('brochura-2027');
+    expect(body.get('file')).toBeNull();
+    expect(countCalls(calls, 'GET /admin/files')).toBe(2);
+  });
+
+  it('mudar o nome e o ficheiro vai num só pedido', async () => {
+    const { calls } = await openPage({
+      'PUT /admin/files/brochura': () => json(200, { file: file('guia'), unchanged: false }),
+    });
+    const box = await open();
+    fireEvent.change(within(box).getByLabelText('Nome no site'), { target: { value: 'guia' } });
+    choose(box, pdf('novo.pdf'));
+    fireEvent.click(within(box).getByRole('button', { name: 'Guardar' }));
+    expect(await screen.findByText(/está agora em/)).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'PUT')).toHaveLength(1);
+    const body = sentForm(calls);
+    expect(body.get('new_name')).toBe('guia');
+    expect((body.get('file') as File).name).toBe('novo.pdf');
+  });
+
+  it('um nome inválido não deixa guardar', async () => {
+    const { calls } = await openPage();
+    const box = await open();
+    fireEvent.change(within(box).getByLabelText('Nome no site'), { target: { value: '-x' } });
+    expect(within(box).getByText(/Só letras minúsculas/)).toBeTruthy();
+    expect(within(box).getByRole('button', { name: 'Guardar' }).hasAttribute('disabled')).toBe(true);
+    expect(calls.some((c) => c.method === 'PUT')).toBe(false);
+  });
+
+  it('um nome que já existe fica no diálogo com a frase em português', async () => {
+    await openPage({ 'PUT /admin/files/brochura': () => error(409, 'name_taken') });
+    const box = await open();
+    fireEvent.change(within(box).getByLabelText('Nome no site'), { target: { value: 'parceiros' } });
+    fireEvent.click(within(box).getByRole('button', { name: 'Guardar' }));
+    expect((await within(box).findByRole('alert')).textContent).toBe(
+      'Já existe um ficheiro com esse nome. Escolhe outro, ou usa «Editar» para trocar o conteúdo desse.',
+    );
+    expect(screen.getByRole('dialog', { name: 'Editar brochura.pdf' })).toBeTruthy();
   });
 
   it('o mesmo ficheiro outra vez diz que não mudou nada', async () => {
     await openPage({ 'PUT /admin/files/brochura': () => json(200, { file: BROCHURA, unchanged: true }) });
-    fireEvent.click(within(row()).getByRole('button', { name: /Substituir brochura.pdf/ }));
-    const box = await dialog('Substituir brochura.pdf');
+    const box = await open();
     choose(box, pdf());
-    fireEvent.click(within(box).getByRole('button', { name: 'Substituir' }));
+    fireEvent.click(within(box).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText(/Não foi alterado nada/)).toBeTruthy();
   });
 

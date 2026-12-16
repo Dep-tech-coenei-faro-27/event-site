@@ -149,12 +149,12 @@ def upload_file(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> PublicFileSaved:
-    """Send a new PDF under a name. A name already in use is ``409``: replacing is its
+    """Send a new PDF under a name. A name already in use is ``409``: changing it is its
     own action (``PUT``), so nobody overwrites the brochure by typing it again."""
     _limit(db, staff)
     check_name(name)
     data = read_pdf(file)
-    if db.scalar(select(PublicFile.id).where(PublicFile.name == name)) is not None:
+    if _exists(db, name):
         raise _taken()
     row = PublicFile(
         name=name,
@@ -186,42 +186,73 @@ def upload_file(
     response_model=PublicFileSaved,
     openapi_extra=audited(AuditAction.FILE_REPLACE),
 )
-def replace_file(
+def edit_file(
     name: str,
-    file: UploadFile = File(...),
+    new_name: str | None = Form(None),
+    file: UploadFile | None = File(None),
     staff: StaffSession = Depends(require(Permission.CONTENT_FILES)),
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> PublicFileSaved:
-    """Put a new PDF where the old one was: the address stays. Sending the very same
-    bytes again does nothing (and leaves no entry)."""
+    """Change a file: its content (a new PDF where the old one was), its name (the
+    address changes with it) or both, in one step. Nothing to change (the same bytes
+    and the same name) does nothing and leaves no entry. The old address stops
+    answering, or goes back to the file built into the site if it has one."""
     _limit(db, staff)
-    data = read_pdf(file)
+    if new_name is None and file is None:
+        raise http_error(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "nothing_to_change",
+            "Escolhe um ficheiro novo ou muda o nome.",
+        )
+    if new_name is not None:
+        check_name(new_name)
+    data = read_pdf(file) if file is not None else None
     row = _locked(db, name)
-    digest = hashlib.sha256(data).hexdigest()
-    if row.sha256 == digest:
+    renaming = new_name is not None and new_name != row.name
+    digest = hashlib.sha256(data).hexdigest() if data is not None else row.sha256
+    if not renaming and digest == row.sha256:
         return PublicFileSaved(file=to_read(row, _by_name(db, row)), unchanged=True)
-    previous_size = row.size_bytes
-    row.data = data
-    row.size_bytes = len(data)
-    row.sha256 = digest
-    row.uploaded_by_id = staff.user.id
-    row.updated_at = datetime.now(UTC)
-    record(
-        db,
-        AuditAction.FILE_REPLACE,
-        actor=staff.user,
-        target_type="public_file",
-        target_id=name,
-        detail={
-            "name": name,
-            "size_bytes": len(data),
-            "previous_size_bytes": previous_size,
-        },
-    )
-    db.commit()
+    if renaming and _exists(db, new_name):
+        raise _taken()
+    if renaming:
+        previous_name = row.name
+        row.name = new_name
+        row.updated_at = datetime.now(UTC)
+        record(
+            db,
+            AuditAction.FILE_RENAME,
+            actor=staff.user,
+            target_type="public_file",
+            target_id=new_name,
+            detail={"name": new_name, "previous_name": previous_name},
+        )
+    if data is not None and digest != row.sha256:
+        previous_size = row.size_bytes
+        row.data = data
+        row.size_bytes = len(data)
+        row.sha256 = digest
+        row.uploaded_by_id = staff.user.id
+        row.updated_at = datetime.now(UTC)
+        record(
+            db,
+            AuditAction.FILE_REPLACE,
+            actor=staff.user,
+            target_type="public_file",
+            target_id=row.name,
+            detail={
+                "name": row.name,
+                "size_bytes": len(data),
+                "previous_size_bytes": previous_size,
+            },
+        )
+    try:
+        db.commit()
+    except IntegrityError:  # someone took that name in the meantime
+        db.rollback()
+        raise _taken() from None
     db.refresh(row)
-    return PublicFileSaved(file=to_read(row, staff.user.name), unchanged=False)
+    return PublicFileSaved(file=to_read(row, _by_name(db, row)), unchanged=False)
 
 
 @router.delete(
@@ -272,9 +303,14 @@ def _by_name(db: Session, row: PublicFile) -> str | None:
     return db.scalar(select(User.name).where(User.id == row.uploaded_by_id))
 
 
+def _exists(db: Session, name: str) -> bool:
+    return db.scalar(select(PublicFile.id).where(PublicFile.name == name)) is not None
+
+
 def _taken() -> HTTPException:
     return http_error(
         status.HTTP_409_CONFLICT,
         "name_taken",
-        "Já existe um ficheiro com esse nome. Usa «Substituir» para o trocar.",
+        "Já existe um ficheiro com esse nome. "
+        "Escolhe outro, ou usa «Editar» para trocar o conteúdo desse.",
     )

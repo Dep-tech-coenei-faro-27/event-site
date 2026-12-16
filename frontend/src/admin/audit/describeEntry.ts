@@ -26,6 +26,7 @@ export const ACTION_LABELS: Record<string, string> = {
   'payments.partial_refund_failed': 'Reembolso parcial falhado',
   'files.upload': 'Ficheiro enviado',
   'files.replace': 'Ficheiro substituído',
+  'files.rename': 'Ficheiro renomeado',
   'files.delete': 'Ficheiro apagado',
   'session.login': 'Entrada no painel',
   'session.login_failed': 'Palavra-passe errada à entrada',
@@ -214,9 +215,14 @@ export function describeEntry(entry: AuditEntry): EntryText {
     }
     case 'files.upload':
     case 'files.replace':
+    case 'files.rename':
     case 'files.delete': {
       const name = str(detail.name) ?? entry.targetId ?? '?';
       const size = typeof detail.size_bytes === 'number' ? ` (${formatSize(detail.size_bytes)})` : '';
+      if (entry.action === 'files.rename') {
+        const before = str(detail.previous_name);
+        return { ...base, what: before ? `Mudou o nome do ficheiro ${before}.pdf para ${name}.pdf` : `Mudou o nome do ficheiro para ${name}.pdf`, note: null };
+      }
       const verb =
         entry.action === 'files.upload' ? 'Enviou o ficheiro' : entry.action === 'files.replace' ? 'Substituiu o ficheiro' : 'Apagou o ficheiro';
       return { ...base, what: `${verb} ${name}.pdf${size}`, note: null };

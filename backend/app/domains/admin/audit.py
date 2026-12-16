@@ -89,6 +89,7 @@ class AuditAction(StrEnum):
     PAYMENT_SYNC = "payments.sync"
     FILE_UPLOAD = "files.upload"
     FILE_REPLACE = "files.replace"
+    FILE_RENAME = "files.rename"
     FILE_DELETE = "files.delete"
     REAUTH_FAILED = "session.reauth_failed"
     SESSION_LOGIN = "session.login"

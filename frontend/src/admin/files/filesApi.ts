@@ -69,9 +69,15 @@ export async function uploadFile(name: string, file: File): Promise<FileSaved> {
   return parseSaved(await adminApi.post<unknown>('/files', form(file, name)));
 }
 
-/** Troca o conteúdo; o endereço fica igual. */
-export async function replaceFile(name: string, file: File): Promise<FileSaved> {
-  return parseSaved(await adminApi.put<unknown>(`/files/${encodeURIComponent(name)}`, form(file)));
+/**
+ * Edita um ficheiro que já existe: troca o conteúdo (o endereço fica igual), muda o nome (o endereço muda) ou as
+ * duas coisas, num só pedido. Tem de haver pelo menos uma.
+ */
+export async function editFile(name: string, changes: { newName?: string; file?: File }): Promise<FileSaved> {
+  const body = new FormData();
+  if (changes.newName !== undefined) body.append('new_name', changes.newName);
+  if (changes.file) body.append('file', changes.file);
+  return parseSaved(await adminApi.put<unknown>(`/files/${encodeURIComponent(name)}`, body));
 }
 
 export async function deleteFile(name: string): Promise<void> {

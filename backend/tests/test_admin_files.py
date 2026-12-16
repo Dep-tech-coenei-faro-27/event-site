@@ -40,6 +40,16 @@ def replace(client, name="brochura", data=PDF2):
     )
 
 
+def edit(client, name="brochura", new_name=None, data=None):
+    form = {} if new_name is None else {"new_name": new_name}
+    files = (
+        None
+        if data is None
+        else {"file": ("x.pdf", io.BytesIO(data), "application/pdf")}
+    )
+    return client.put(f"{URL}/{name}", data=form, files=files)
+
+
 def entries(db_session, action=None):
     db_session.expire_all()
     query = select(AdminAuditLog).where(AdminAuditLog.action.like("files.%"))
@@ -308,6 +318,135 @@ def test_replacing_asks_for_the_password_again(auth_client, db_session):
     unconfirm(db_session)
 
     response = replace(auth_client)
+
+    assert response.json()["detail"]["code"] == "reauth_required"
+    assert stored(db_session).data == PDF
+
+
+# --- renaming --------------------------------------------------------------------
+
+
+def test_renaming_moves_the_address_and_keeps_the_content(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name="brochura-2027")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["unchanged"] is False
+    assert response.json()["file"]["name"] == "brochura-2027"
+    assert response.json()["file"]["url_path"] == "/brochura-2027.pdf"
+    assert stored(db_session) is None
+    assert stored(db_session, "brochura-2027").data == PDF
+    assert auth_client.get("/api/files/brochura-2027.pdf").content == PDF
+    assert auth_client.get("/api/files/brochura.pdf").status_code == 404
+    assert entries(db_session, "files.replace") == []
+    entry = entries(db_session, "files.rename")[0]
+    assert entry.target_id == "brochura-2027"
+    assert entry.detail == {"name": "brochura-2027", "previous_name": "brochura"}
+
+
+def test_renaming_and_replacing_in_one_step_records_both(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name="guia", data=PDF2)
+
+    assert response.status_code == status.HTTP_200_OK
+    assert stored(db_session) is None
+    assert stored(db_session, "guia").data == PDF2
+    assert [e.action for e in entries(db_session)][1:] == [
+        "files.rename",
+        "files.replace",
+    ]
+    assert entries(db_session, "files.replace")[0].detail["name"] == "guia"
+
+
+def test_the_same_name_and_no_file_does_nothing_and_leaves_no_entry(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name="brochura")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json()["unchanged"] is True
+    assert len(entries(db_session)) == 1
+
+
+def test_renaming_to_a_name_in_use_is_409_and_changes_nothing(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+    send(auth_client, name="parceiros", data=PDF2)
+
+    response = edit(auth_client, new_name="parceiros", data=PDF2 + b"z")
+
+    assert response.status_code == status.HTTP_409_CONFLICT
+    assert response.json()["detail"]["code"] == "name_taken"
+    assert stored(db_session).data == PDF
+    assert stored(db_session, "parceiros").data == PDF2
+    assert len(entries(db_session)) == 2
+
+
+@pytest.mark.parametrize("new_name", ["Brochura", "a b", "-x", "x-", "ação"])
+def test_renaming_checks_the_new_name(auth_client, db_session, new_name):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name=new_name)
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"]["code"] == "invalid_name"
+    assert stored(db_session).data == PDF
+
+
+def test_an_empty_new_name_is_refused(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name="")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert stored(db_session).data == PDF
+
+
+def test_a_bad_file_stops_the_rename_too(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client, new_name="novo", data=b"MZ not a pdf")
+
+    assert response.status_code == status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+    assert stored(db_session).data == PDF
+    assert stored(db_session, "novo") is None
+
+
+def test_changing_nothing_is_refused(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+
+    response = edit(auth_client)
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"]["code"] == "nothing_to_change"
+
+
+def test_renaming_something_that_does_not_exist_is_404(auth_client, db_session):
+    staff_in(auth_client, db_session)
+
+    response = edit(auth_client, "nada", new_name="novo")
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
+    assert response.json()["detail"]["code"] == "not_found"
+
+
+def test_renaming_asks_for_the_password_again(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client)
+    unconfirm(db_session)
+
+    response = edit(auth_client, new_name="novo")
 
     assert response.json()["detail"]["code"] == "reauth_required"
     assert stored(db_session).data == PDF

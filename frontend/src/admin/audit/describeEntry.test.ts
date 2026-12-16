@@ -253,6 +253,14 @@ describe('describeEntry: ficheiros do site', () => {
   });
   it('sem detalhe usa o alvo, e as três ações têm nome no filtro', () => {
     expect(describeEntry(entry({ ...base, action: 'files.delete', detail: {} })).what).toBe('Apagou o ficheiro brochura.pdf');
-    for (const action of ['files.upload', 'files.replace', 'files.delete']) expect(ACTION_LABELS[action]).toBeTruthy();
+    for (const action of ['files.upload', 'files.replace', 'files.rename', 'files.delete']) expect(ACTION_LABELS[action]).toBeTruthy();
+  });
+  it('mudar o nome diz o nome de antes e o de agora', () => {
+    expect(
+      describeEntry(entry({ ...base, targetId: 'guia', action: 'files.rename', detail: { name: 'guia', previous_name: 'brochura' } })).what,
+    ).toBe('Mudou o nome do ficheiro brochura.pdf para guia.pdf');
+    expect(describeEntry(entry({ ...base, targetId: 'guia', action: 'files.rename', detail: {} })).what).toBe(
+      'Mudou o nome do ficheiro para guia.pdf',
+    );
   });
 });
