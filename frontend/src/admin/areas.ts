@@ -51,6 +51,13 @@ export const AREAS: readonly AdminArea[] = [
     path: '/admin/estudantes',
   },
   {
+    id: 'cfp',
+    label: 'Call for Papers',
+    description: 'As datas e a comissão das submissões de artigos.',
+    anyOf: ['content.cfp'],
+    path: '/admin/call-for-papers',
+  },
+  {
     id: 'logistics',
     label: 'Participantes e logística',
     description: 'Participantes, t-shirts, refeições e alojamento.',
