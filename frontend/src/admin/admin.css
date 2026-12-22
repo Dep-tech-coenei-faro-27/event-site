@@ -1516,6 +1516,11 @@
   margin: 0;
 }
 
+/* A frase de ajuda sobe 8 px debaixo de um título; aqui em cima está o botão, que ficava colado. */
+.adm .adm-cfp-head + .adm-cfp-hint {
+  margin-top: 0;
+}
+
 .adm .adm-cfp-group {
   margin-top: 20px;
 }
