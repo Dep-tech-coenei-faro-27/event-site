@@ -32,6 +32,8 @@ map $request_uri $referrer_policy {
 #    o cabeçalho vale para quem não corre JS. Valor vazio = o nginx não envia o cabeçalho.
 map $request_uri $robots_tag {
     ~^/admin(/|\?|$)  "noindex, nofollow";
+    # A Call for Papers só se abre por ligação direta enquanto não for anunciada.
+    ~*^/call-for-papers(/|\?|$)  "noindex, nofollow";
     default           "";
 }
 
