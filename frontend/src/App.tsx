@@ -21,6 +21,7 @@ import Bilhetes from './pages/Bilhetes';
 import Acessibilidade from './pages/Acessibilidade';
 import Privacidade from './pages/Privacidade';
 import Termos from './pages/TermosCondicoes';
+import CallForPapers from './pages/CallForPapers';
 import ScrollToTop from './components/ScrollToTop';
 import { useMotion } from './utils/useMotion';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -81,6 +82,7 @@ function SiteLayout() {
               <Route path="/acessibilidade" element={<Acessibilidade />} />
               <Route path="/termos" element={<Termos />} />
               <Route path="/agenda" element={<Agenda />} />
+              <Route path="/call-for-papers" element={<CallForPapers />} />
               <Route path="/privacidade" element={<Privacidade />} />
               <Route path="/conta" element={<Login />} />
               <Route path="/conta/criar" element={<Registo />} />

@@ -226,9 +226,7 @@ body[data-page="equipa"] main .team-member p::before {
   left: 0;
   top: 0.48em;
   width: 9px;
-  height: 3px;
-  border-radius: 999px;
-  background: var(--accent);
+  border-top: 3px solid var(--accent); /* contorno: a mesma grossura a 125 % ou 150 % de escala */
 }
 html body[data-page="equipa"][data-page] main .page-hero {
   background:
