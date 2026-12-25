@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { usePageMeta } from '../../utils/usePageMeta';
-import { AdminError } from '../adminApi';
 import { adminLoadErrorMessage } from '../loadError';
+import { moved } from '../moved';
 import PageHero from '../PageHero';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
+import OrderButtons from '../ui/OrderButtons';
 import StatusMessage from '../ui/StatusMessage';
 import { BTN_PRIMARY, BTN_SECONDARY, H2, PANEL } from '../ui/styles';
+import { useContentEditor } from '../useContentEditor';
 import PartnerDialog from './PartnerDialog';
 import {
   TIERS,
@@ -21,97 +22,21 @@ import {
   type Tier,
 } from './partnersApi';
 
-type State = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready' } & PartnerList);
 type Open = { mode: 'add' } | { mode: 'edit' | 'remove'; partner: Partner };
-
-const message = (error: unknown) =>
-  error instanceof AdminError ? error.message : 'Não foi possível guardar. Verifica a ligação e tenta novamente.';
-
-const Chevron = ({ path }: { path: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d={path} />
-  </svg>
-);
 
 /** As empresas da página inicial, por nível. Só quem tem `content.partners` chega aqui. */
 export default function PartnersPage() {
   usePageMeta('Parceiros · Painel ENEI 2027', 'Os patrocinadores e parceiros do site.');
-  const [state, setState] = useState<State>({ status: 'loading' });
-  const [open, setOpen] = useState<Open | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
-  const [pageError, setPageError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const latest = useRef(0);
-
-  const load = useCallback(() => {
-    const mine = ++latest.current;
-    return listPartners().then(
-      (list) => {
-        if (mine === latest.current) setState({ status: 'ready', ...list });
-      },
-      (error: unknown) => {
-        if (mine === latest.current) setState({ status: 'error', error });
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    void load();
-    return () => {
-      latest.current += 1;
-    };
-  }, [load]);
-
-  const show = (next: Open) => {
-    setDialogError(null);
-    setPageError(null);
-    setSuccess(null);
-    setOpen(next);
-  };
-
-  const close = () => {
-    setOpen(null);
-    setDialogError(null);
-  };
-
-  /** Faz o pedido e volta a ler a lista (a ordem é do servidor). */
-  const run = async (request: () => Promise<unknown>, done: string, onError: (text: string) => void) => {
-    if (busy) return;
-    setBusy(true);
-    setDialogError(null);
-    setPageError(null);
-    setSuccess(null);
-    try {
-      await request();
-      await load();
-      close();
-      setSuccess(done);
-    } catch (error) {
-      onError(message(error));
-      // Outra pessoa pode ter mudado a lista: mostra-se a de agora.
-      if (error instanceof AdminError && (error.status === 404 || error.status === 409)) await load();
-    } finally {
-      setBusy(false);
-    }
-  };
+  const editor = useContentEditor<PartnerList, Open>(listPartners);
+  const { state, list, open, show, close, busy, dialogError, run } = editor;
 
   const save = (draft: PartnerDraft) => {
     const editing = open?.mode === 'edit' ? open.partner : null;
-    void run(
-      () => (editing ? updatePartner(editing.id, draft) : addPartner(draft)),
-      'Guardado. Já aparece no site.',
-      setDialogError,
-    );
+    void run(() => (editing ? updatePartner(editing.id, draft) : addPartner(draft)), 'Guardado. Já aparece no site.');
   };
 
-  const move = (tier: Tier, ids: number[], index: number, step: -1 | 1) => {
-    const next = [...ids];
-    [next[index], next[index + step]] = [next[index + step], next[index]];
-    void run(() => reorderTier(tier, next), 'Ordem guardada.', setPageError);
-  };
-
-  const list = state.status === 'ready' ? state : null;
+  const move = (tier: Tier, ids: number[], index: number, step: -1 | 1) =>
+    void run(() => reorderTier(tier, moved(ids, index, step)), 'Ordem guardada.', 'page');
 
   return (
     <>
@@ -130,8 +55,8 @@ export default function PartnersPage() {
           </div>
 
           <div className="contents">
-            <StatusMessage kind="success" message={success} />
-            <StatusMessage kind="error" message={pageError} />
+            <StatusMessage kind="success" message={editor.success} />
+            <StatusMessage kind="error" message={editor.pageError} />
           </div>
 
           {state.status === 'loading' && <LoadStatus state="loading" />}
@@ -140,10 +65,7 @@ export default function PartnersPage() {
               state="error"
               title="Não foi possível carregar as empresas."
               message={adminLoadErrorMessage(state.error)}
-              onRetry={() => {
-                setState({ status: 'loading' });
-                void load();
-              }}
+              onRetry={editor.retry}
             />
           )}
 
@@ -160,26 +82,15 @@ export default function PartnersPage() {
                 </h3>
                 <ul className="adm-cfp-people">
                   {companies.map((partner, index) => (
-                    <li key={partner.id} className="adm-partner-row">
-                      <div className="adm-order">
-                        <button
-                          type="button"
-                          aria-label={`Subir: ${partner.name}`}
-                          disabled={busy || index === 0}
-                          onClick={() => move(tier.key, ids, index, -1)}
-                        >
-                          <Chevron path="M6 15l6-6 6 6" />
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Descer: ${partner.name}`}
-                          disabled={busy || index === companies.length - 1}
-                          onClick={() => move(tier.key, ids, index, 1)}
-                        >
-                          <Chevron path="M6 9l6 6 6-6" />
-                        </button>
-                      </div>
-                      <div className="adm-partner-logo">
+                    <li key={partner.id} className="adm-media-row">
+                      <OrderButtons
+                        name={partner.name}
+                        busy={busy}
+                        first={index === 0}
+                        last={index === companies.length - 1}
+                        onMove={(step) => move(tier.key, ids, index, step)}
+                      />
+                      <div className="adm-media-thumb">
                         <img src={partner.imageUrl} alt="" width={partner.width} height={partner.height} />
                       </div>
                       <div className="adm-cfp-what">
@@ -223,7 +134,7 @@ export default function PartnersPage() {
           busy={busy}
           error={dialogError}
           onSave={save}
-          onEdit={() => setDialogError(null)}
+          onEdit={editor.clearDialogError}
           onCancel={close}
         />
       )}
@@ -236,7 +147,7 @@ export default function PartnersPage() {
           busy={busy}
           error={dialogError}
           onCancel={close}
-          onConfirm={() => void run(() => removePartner(open.partner.id), 'Empresa removida.', setDialogError)}
+          onConfirm={() => void run(() => removePartner(open.partner.id), 'Empresa removida.')}
           description={<p className="m-0">{open.partner.name} e o logótipo deixam de aparecer no site.</p>}
         />
       )}

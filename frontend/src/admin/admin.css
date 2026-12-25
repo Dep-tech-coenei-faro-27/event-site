@@ -1918,9 +1918,9 @@
   overflow-wrap: anywhere;
 }
 
-/* ---------- Parceiros: o logótipo como o site o mostra, em fundo branco ---------- */
+/* ---------- Parceiros e equipa: a ordem, a imagem, o nome e as ações numa linha ---------- */
 
-/* A ordem: um só controlo, com a altura da moldura do logótipo mais 8 px. */
+/* A ordem: um só controlo, com a altura da moldura da imagem mais 8 px. */
 .adm .adm-order {
   display: grid;
   flex: 0 0 44px;
@@ -1969,7 +1969,7 @@
   stroke-linejoin: round;
 }
 
-.adm .adm-partner-logo {
+.adm .adm-media-thumb {
   display: grid;
   flex: 0 0 120px;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
@@ -1980,7 +1980,7 @@
   background: #fff;
 }
 
-.adm .adm-partner-logo img {
+.adm .adm-media-thumb img {
   width: 100%;
   height: 100%;
   /* Sem isto um logótipo quadrado cresce e sai da moldura. */
@@ -1989,16 +1989,65 @@
   object-fit: contain;
 }
 
-.adm .adm-partner-logo ~ .adm-cfp-actions {
+.adm .adm-media-thumb ~ .adm-cfp-actions {
   flex-basis: auto;
   /* Num ecrã estreito «Alterar» passa para a linha de baixo em vez de ficar cortado. */
   flex-wrap: wrap;
   max-width: 100%;
 }
 
+/* A fotografia de uma pessoa: quadrada e a encher a moldura, como na página da equipa. */
+.adm .adm-media-thumb.adm-media-thumb--photo {
+  flex-basis: 64px;
+  overflow: hidden;
+  padding: 0;
+  background: #eef3f7;
+}
+
+.adm .adm-media-thumb--photo img {
+  object-fit: cover;
+}
+
+/* Num título os dois botões ficam lado a lado. */
+.adm .adm-order.adm-order--row {
+  grid-template-columns: 40px 40px;
+  flex: 0 0 auto;
+}
+
+.adm .adm-order--row button {
+  height: 34px;
+}
+
+.adm .adm-order--row button + button {
+  border-top: 0;
+  border-left: 1px solid var(--adm-line-strong);
+}
+
+.adm .adm-team-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.adm .adm-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.adm .adm-check input {
+  width: 18px;
+  height: 18px;
+  accent-color: #1ab2ff;
+}
+
 /* No telemóvel: o nome ao lado do logótipo e as ações numa só fila por baixo. */
 @media (max-width: 640px) {
-  .adm .adm-cfp-people li.adm-partner-row {
+  .adm .adm-cfp-people li.adm-media-row {
     display: grid;
     grid-template-columns: 44px clamp(76px, 24vw, 104px) minmax(0, 1fr);
     grid-template-areas:
@@ -2007,30 +2056,39 @@
     gap: 4px 10px;
   }
 
-  .adm .adm-partner-row .adm-order {
+  .adm .adm-media-row .adm-order {
     grid-area: order;
     grid-template-rows: 1fr 1fr;
     align-self: stretch;
   }
 
-  .adm .adm-partner-row .adm-order button {
+  .adm .adm-media-row .adm-order button {
     height: auto;
     min-height: 40px;
   }
 
-  .adm .adm-partner-row .adm-partner-logo {
+  .adm .adm-media-row .adm-media-thumb {
     grid-area: logo;
     height: 52px;
     padding: 6px;
   }
 
-  .adm .adm-partner-row .adm-cfp-what {
+  .adm .adm-media-row .adm-cfp-what {
     grid-area: what;
   }
 
-  .adm .adm-partner-row .adm-cfp-actions {
+  .adm .adm-media-row .adm-cfp-actions {
     grid-area: actions;
     margin: 0;
+  }
+
+  .adm .adm-cfp-people li.adm-media-row--photo {
+    grid-template-columns: 44px 64px minmax(0, 1fr);
+  }
+
+  .adm .adm-media-row .adm-media-thumb--photo {
+    height: 64px;
+    padding: 0;
   }
 }
 

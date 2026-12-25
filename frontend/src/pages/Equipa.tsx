@@ -2,28 +2,43 @@ import "../equipa.css";
 import "../equipa.overrides.css";
 import TeamDepartment from "../components/equipa/TeamDepartment";
 import TeamHero from "../components/equipa/TeamHero";
-import { departments } from "../data/Team";
+import { departments as builtIn, parseTeam } from "../data/Team";
+import { refreshMotion } from "../utils/useMotion";
+import { useSiteContent } from "../utils/useSiteContent";
 import { useBodyPage } from "../utils/useBodyPage";
 import { usePageMeta } from "../utils/usePageMeta";
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
-/** `ui-ux/equipa`. As pessoas vêm de `data/Team.ts`; o aspeto vem do CSS gerado do protótipo (`equipa.css`). */
+/**
+ * `ui-ux/equipa`. As pessoas são as do painel; se a API falhar fica a cópia que vai no site (`data/Team.ts`).
+ * Enquanto não há resposta não se mostra ninguém, para não piscar quem já saiu.
+ * O aspeto vem do CSS gerado do protótipo (`equipa.css`).
+ */
 export default function Equipa() {
   useBodyPage("equipa");
   usePageMeta("Equipa · ENEI 2027", "As pessoas por trás do ENEI 2027.");
   const [selected, setSelected] = useState('all');
   const [filterOpen, setFilterOpen] = useState(false);
   const filterTrigger = useRef<HTMLButtonElement>(null);
+  const team = useSiteContent('/content/equipa', parseTeam, builtIn);
+
+  // As secções chegam depois da página: as animações do scroll têm de as apanhar.
+  useLayoutEffect(() => {
+    if (team) refreshMotion();
+  }, [team]);
+
+  const departments = team ?? [];
   const options = [
     { id: 'all', label: 'Tudo', count: departments.reduce((total, department) => total + department.members.length, 0) },
     ...departments.map(({ id, label, members }) => ({ id, label, count: members.length })),
   ];
   const visibleDepartments = selected === 'all' ? departments : departments.filter(({ id }) => id === selected);
-  const currentOption = options.find(({ id }) => id === selected)!;
+  const currentOption = options.find(({ id }) => id === selected) ?? options[0];
 
   return (
     <>
       <TeamHero />
+      {departments.length > 0 && (
       <div className="departments-nav container" role="group" aria-label="Filtrar departamentos">
         <div className="departments-nav__links">
           {options.map(({ id, label, count }) => (
@@ -58,6 +73,7 @@ export default function Equipa() {
           </div>
         </div>
       </div>
+      )}
       <p className="sr-only" role="status">
         {selected === 'all' ? 'A mostrar todos os departamentos.' : `A mostrar apenas ${options.find(({ id }) => id === selected)?.label}.`}
       </p>

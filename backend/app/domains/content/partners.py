@@ -1,20 +1,17 @@
 """The partners and sponsors of the site, kept from the panel. Every change writes its
 audit entry in the same transaction; the caller commits."""
 
-import unicodedata
 import uuid
-from datetime import UTC, datetime
 
-from fastapi import status
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.core.config import settings
 from app.core.text import plain
 from app.db.locks import lock_until_commit
 from app.domains.admin.audit import AuditAction, AuditDetailError, check_detail, record
 from app.domains.content import images
 from app.domains.content.errors import ContentError
+from app.domains.content.items import clean_line, image_url, reorder, save
 from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.content.schemas import (
     NAME_MAX_LENGTH,
@@ -27,24 +24,13 @@ KIND = "partner"
 MAX_PARTNERS = 100
 
 
-def image_url(sha256: str) -> str:
-    return f"{settings.API_V1_PREFIX}/content/media/{sha256}.webp"
-
-
 def clean_name(value: str) -> str:
-    """Single spaces, no control or invisible characters."""
-    name = " ".join(value.split())
-    if (
-        not name
-        or len(name) > NAME_MAX_LENGTH
-        or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in name)
-    ):
-        raise ContentError(
-            "partner_name_invalid",
-            f"Escreve o nome, até {NAME_MAX_LENGTH} caracteres.",
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-    return name
+    return clean_line(
+        value,
+        max_length=NAME_MAX_LENGTH,
+        code="partner_name_invalid",
+        message=f"Escreve o nome, até {NAME_MAX_LENGTH} caracteres.",
+    )
 
 
 def _rows(db: Session) -> list[ContentItem]:
@@ -125,16 +111,6 @@ def _last_position(rows: list[ContentItem], tier: str) -> int:
     return max((r.position for r in rows if r.draft["tier"] == tier), default=-1)
 
 
-def _save(row: ContentItem, value: dict, actor: User) -> None:
-    """Saving publishes: there is no separate draft yet."""
-    now = datetime.now(UTC)
-    row.draft = dict(value)
-    row.live = dict(value)
-    row.updated_by_id = actor.id
-    row.updated_at = now
-    row.published_at = now
-
-
 def _named(name: str) -> dict:
     """The name of the company in the log, unless it looks like personal data (a long
     number, an address), which the log refuses: then the id of the row is enough."""
@@ -155,7 +131,7 @@ def add_partner(
     row = ContentItem(
         kind=KIND, key=uuid.uuid4().hex, position=_last_position(rows, tier) + 1
     )
-    _save(
+    save(
         row,
         {"name": name, "tier": tier, "image": images.store(db, image, actor.id)},
         actor,
@@ -204,7 +180,7 @@ def update_partner(
             changed.append("image")
     if not changed:
         return row
-    _save(row, value, actor)
+    save(row, value, actor)
     db.flush()
     images.drop_unused(db)
     record(
@@ -240,21 +216,8 @@ def reorder_tier(db: Session, *, actor: User, tier: str, ids: list[int]) -> None
     that an order made from an old list is refused instead of losing one."""
     lock_until_commit(db, "content")
     rows = [r for r in _rows(db) if r.draft["tier"] == tier]
-    current = [r.id for r in rows]
-    if sorted(current) != sorted(ids):
-        raise ContentError(
-            "order_outdated",
-            "A lista mudou entretanto. Atualiza a página e tenta outra vez.",
-            409,
-        )
-    if current == ids:
+    if not reorder(rows, ids, actor):
         return
-    by_id = {r.id: r for r in rows}
-    for position, partner_id in enumerate(ids):
-        row = by_id[partner_id]
-        if row.position != position:
-            row.position = position
-            _save(row, row.draft, actor)
     db.flush()
     record(
         db,

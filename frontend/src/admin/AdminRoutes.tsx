@@ -13,6 +13,7 @@ import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
 import FilesPage from './files/FilesPage';
 import PartnersPage from './partners/PartnersPage';
+import TeamPage from './team/TeamPage';
 import RequirePermission from './RequirePermission';
 import PaymentPage from './payments/PaymentPage';
 import PaymentsPage from './payments/PaymentsPage';
@@ -139,6 +140,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="content.cfp">
                 <CfpPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="equipa"
+            element={
+              <RequirePermission permission="content.site">
+                <TeamPage />
               </RequirePermission>
             }
           />
