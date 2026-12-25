@@ -9,6 +9,7 @@ import { formatEuros } from '../people/peopleText';
 import { formatDay, partialRefundReasonLabel, paymentStatusLabel, refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
+import { tierLabel } from '../partners/partnersApi';
 
 /** As ações que este frontend conhece, com o nome que aparece no filtro. */
 export const ACTION_LABELS: Record<string, string> = {
@@ -18,6 +19,10 @@ export const ACTION_LABELS: Record<string, string> = {
   'cfp.committee_add': 'Pessoa adicionada à comissão',
   'cfp.committee_update': 'Pessoa da comissão alterada',
   'cfp.committee_remove': 'Pessoa retirada da comissão',
+  'content.partner_add': 'Empresa adicionada',
+  'content.partner_update': 'Empresa alterada',
+  'content.partner_remove': 'Empresa removida',
+  'content.partner_reorder': 'Ordem das empresas alterada',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
@@ -119,6 +124,8 @@ function targetPerson(entry: AuditEntry): string {
   return entry.targetId ? `«conta n.º ${entry.targetId}»` : '«conta desconhecida»';
 }
 
+const PARTNER_FIELDS: Record<string, string> = { name: 'o nome', tier: 'o nível', image: 'o logótipo' };
+
 /** Cada ação numa frase em português. Nunca JSON cru; uma ação nova aparece pelo nome técnico. */
 export function describeEntry(entry: AuditEntry): EntryText {
   const { detail } = entry;
@@ -162,6 +169,26 @@ export function describeEntry(entry: AuditEntry): EntryText {
     }
     case 'cfp.committee_remove':
       return { ...base, what: describeMember(entry, 'Retirou', 'da'), note: null };
+    case 'content.partner_add':
+    case 'content.partner_update':
+    case 'content.partner_remove': {
+      const name = str(detail.name) ?? `n.º ${entry.targetId ?? '?'}`;
+      const level = str(detail.tier);
+      const verb =
+        entry.action === 'content.partner_add' ? 'Adicionou' : entry.action === 'content.partner_update' ? 'Alterou' : 'Removeu';
+      const changed = Array.isArray(detail.changed)
+        ? detail.changed.filter((f): f is string => typeof f === 'string').map((f) => PARTNER_FIELDS[f] ?? f)
+        : [];
+      return {
+        ...base,
+        what: `${verb} a empresa ${name}${level ? ` (${tierLabel(level)})` : ''}`,
+        note: changed.length > 0 ? `Mudou: ${changed.join(', ')}` : null,
+      };
+    }
+    case 'content.partner_reorder': {
+      const level = str(detail.tier) ?? entry.targetId ?? '?';
+      return { ...base, what: `Mudou a ordem das empresas de ${tierLabel(level)}`, note: null };
+    }
     case 'students.proof_approve': {
       const institution = str(detail.institution);
       return {

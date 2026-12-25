@@ -133,7 +133,8 @@ _GRANTED: dict[Permission, frozenset[Department]] = {
     _P.CERTIFICATES_MANAGE: frozenset({_D.MESA}),
     _P.CONTENT_AGENDA: frozenset({_D.MARKETING, _D.MESA}),
     _P.CONTENT_SITE: frozenset({_D.MARKETING}),
-    _P.CONTENT_PARTNERS: frozenset({_D.COMERCIAL, _D.MARKETING}),
+    # Only President and Tech, so that the logos of the site stay in their hands.
+    _P.CONTENT_PARTNERS: frozenset(),
     # Public files (brochure, partners guide): only President and Tech.
     _P.CONTENT_FILES: frozenset(),
     _P.CONTENT_CFP: frozenset({_D.MARKETING, _D.MESA}),

@@ -156,6 +156,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_SYNC_PER_MINUTE: int = Field(default=10, gt=0)
     # Uploading, replacing and deleting the public files (brochure...) from the panel.
     RATE_LIMIT_ADMIN_FILES_PER_MINUTE: int = Field(default=10, gt=0)
+    RATE_LIMIT_ADMIN_CONTENT_PER_MINUTE: int = Field(default=30, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)

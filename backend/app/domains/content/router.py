@@ -1,0 +1,33 @@
+"""The public side of the content the team keeps from the panel."""
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.db.session import get_db
+from app.domains.content.models import MediaAsset
+from app.domains.content.partners import live_partners
+from app.domains.content.schemas import PartnerPublic
+
+router = APIRouter(prefix="/content", tags=["content"])
+
+
+@router.get("/parceiros", response_model=list[PartnerPublic])
+def read_partners(response: Response, db: Session = Depends(get_db)) -> list:
+    """Public: the partners and sponsors, by tier, in the order the team chose.
+    ``no-cache``: what is saved in the panel shows at once."""
+    response.headers["Cache-Control"] = "no-cache"
+    return live_partners(db)
+
+
+@router.get("/media/{sha256}.webp", include_in_schema=False)
+def read_image(sha256: str, db: Session = Depends(get_db)) -> Response:
+    """The address is the hash of the content, so it can be kept forever."""
+    data = db.scalar(select(MediaAsset.data).where(MediaAsset.sha256 == sha256))
+    if data is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    return Response(
+        content=data,
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
