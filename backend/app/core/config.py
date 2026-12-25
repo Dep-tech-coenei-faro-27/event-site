@@ -154,6 +154,8 @@ class Settings(BaseSettings):
 
     # Syncing a payment with Stripe from its page: it asks Stripe each time.
     RATE_LIMIT_ADMIN_SYNC_PER_MINUTE: int = Field(default=10, gt=0)
+    # Uploading, replacing and deleting the public files (brochure...) from the panel.
+    RATE_LIMIT_ADMIN_FILES_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)
@@ -174,6 +176,9 @@ class Settings(BaseSettings):
     # never inside MEDIA_DIR, which is served to the internet.
     STUDENT_PROOF_DIR: Path = BASE_DIR / "private" / "student-proofs"
     STUDENT_PROOF_MAX_BYTES: int = Field(default=1_048_576, gt=0, le=10_485_760)
+    # A public file sent from the panel (``/api/admin/files``): 25 MiB by default. The
+    # nginx of the frontend has the same limit on that path (``client_max_body_size``).
+    PUBLIC_FILE_MAX_BYTES: int = Field(default=26_214_400, gt=0, le=52_428_800)
     # PEM bundle of the certificates of the qualified trust services of the EU
     # trusted lists (made by `python -m app.domains.students.trust_list`). Empty uses
     # the snapshot that ships with the code.

@@ -84,8 +84,7 @@ export default function PaymentsPage() {
   return (
     <>
       <PageHero title="Pagamentos">
-        Todos os pagamentos do site, com o estado de cada um. Só leitura: o NIF e a morada abrem-se na ficha da pessoa e ficam no
-        registo de ações.
+        Consulta todos os pagamentos do site e o estado de cada um. Só leitura.
       </PageHero>
 
       {can('payments.reconcile') && (

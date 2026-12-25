@@ -137,7 +137,7 @@ export default function ReconcilePage() {
   return (
     <>
       <PageHero title="Conferir com o Stripe">
-        Compara o que o Stripe recebeu com o que o site contou como vendido. Só lê: não muda nenhum pagamento nem devolve dinheiro.
+        Compara o que o Stripe recebeu com o que o site contou como vendido. Só leitura.
       </PageHero>
 
       <section aria-labelledby="reconcile-last-title" className="card">
