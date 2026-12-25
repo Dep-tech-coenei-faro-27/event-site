@@ -1,5 +1,5 @@
 import { adminApi } from '../adminApi';
-import { InvalidResponseError, date, isObject, optionalText, parseList, text } from '../parse';
+import { date, InvalidResponseError, isObject, number, optionalText, parseList, text } from '../parse';
 
 export { InvalidResponseError };
 
@@ -47,11 +47,6 @@ export const folderPath = (folder: string | null): string => (folder ? `${FILES_
 export const joinName = (folder: string | null, base: string): string => (folder ? `${folder}/${base}` : base);
 /** O nome sem a pasta: `documentos/guia` → `guia`. */
 export const baseName = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
-
-const number = (value: unknown, what: string): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new InvalidResponseError(what);
-  return value;
-};
 
 export function parseFile(raw: unknown): PublicFile {
   if (!isObject(raw)) throw new InvalidResponseError('file');

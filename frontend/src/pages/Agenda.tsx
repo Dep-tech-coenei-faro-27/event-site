@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AgendaVisual from '../components/AgendaVisual';
 import portraitPlaceholder from "../assets/portrait-placeholder.svg";
@@ -6,6 +6,7 @@ import "../agenda-base.css";
 import "../agenda.css";
 import { useBodyPage } from "../utils/useBodyPage";
 import { usePageMeta } from "../utils/usePageMeta";
+import { useSelectOnlyCombobox } from "../utils/useSelectOnlyCombobox";
 import {
   AGENDA,
   AGENDA_DAYS,
@@ -96,106 +97,21 @@ interface FilterDropdownProps {
   onChange: (value: Filter) => void;
 }
 
-/**
- * O seletor de categoria dos ecrãs estreitos, feito à mão (o `<select>` nativo usa o aspeto do sistema). É o padrão
- * «combobox só de seleção» do WAI-ARIA: o botão mantém o foco e aponta para a opção ativa com `aria-activedescendant`.
- */
+/** O seletor de categoria dos ecrãs estreitos, feito à mão (o `<select>` nativo usa o aspeto do sistema). */
 function FilterDropdown({ value, onChange }: FilterDropdownProps) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-  const uid = useId();
-  const listId = `${uid}-list`;
-  const optionId = (index: number) => `${uid}-opt-${index}`;
   const selected = Math.max(0, FILTERS.findIndex((f) => f.key === value));
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-
-  const show = () => {
-    setActive(selected);
-    setOpen(true);
-  };
-  const choose = (index: number) => {
-    onChange(FILTERS[index].key);
-    setOpen(false);
-  };
-
-  const onKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const last = FILTERS.length - 1;
-    if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        show();
-      }
-      return;
-    }
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        setActive((i) => Math.min(i + 1, last));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        setActive((i) => Math.max(i - 1, 0));
-        break;
-      case "Home":
-        event.preventDefault();
-        setActive(0);
-        break;
-      case "End":
-        event.preventDefault();
-        setActive(last);
-        break;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        choose(active);
-        break;
-      case "Escape":
-        event.preventDefault();
-        setOpen(false);
-        break;
-      case "Tab":
-        setOpen(false);
-        break;
-    }
-  };
+  const { rootRef, open, listId, buttonProps, optionProps } = useSelectOnlyCombobox(FILTERS.length, selected, (index) =>
+    onChange(FILTERS[index].key),
+  );
 
   return (
-    <div ref={root} className={`ag-filter-select${open ? " is-open" : ""}`}>
-      <button
-        type="button"
-        role="combobox"
-        className="ag-filter-select__button"
-        aria-label="Categoria das sessões"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-activedescendant={open ? optionId(active) : undefined}
-        onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={onKey}
-      >
+    <div ref={rootRef} className={`ag-filter-select${open ? " is-open" : ""}`}>
+      <button {...buttonProps} className="ag-filter-select__button" aria-label="Categoria das sessões">
         {FILTERS[selected].label}
       </button>
       <ul id={listId} role="listbox" aria-label="Categoria das sessões" className="ag-filter-select__list" hidden={!open}>
         {FILTERS.map((f, index) => (
-          <li
-            key={f.key}
-            id={optionId(index)}
-            role="option"
-            aria-selected={index === selected}
-            className={index === active ? "is-active" : undefined}
-            onPointerEnter={() => setActive(index)}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => choose(index)}
-          >
+          <li key={f.key} {...optionProps(index)}>
             <span>{f.label}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="m5 12.5 4.5 4.5L19 7.5" />

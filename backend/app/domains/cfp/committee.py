@@ -2,11 +2,10 @@
 panel. Every change writes its audit entry in the same transaction; the caller commits.
 The entry says which row and what changed, never the person's name."""
 
-import unicodedata
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.text import plain
 from app.db.locks import lock_until_commit
 from app.domains.admin.audit import AuditAction, record
 from app.domains.cfp.models import CfpCommitteeMember
@@ -27,18 +26,12 @@ class CommitteeError(Exception):
         self.status_code = status_code
 
 
-def _plain(text: str) -> str:
-    """Without case or accents, to sort and compare names."""
-    decomposed = unicodedata.normalize("NFKD", text.casefold())
-    return "".join(c for c in decomposed if not unicodedata.combining(c))
-
-
 def list_members(db: Session) -> list[CfpCommitteeMember]:
     """In the order the page shows them: within a section, the people with a role
     first, then by name."""
     members = db.scalars(select(CfpCommitteeMember)).all()
     return sorted(
-        members, key=lambda m: (m.section, m.role is None, _plain(m.name), m.id)
+        members, key=lambda m: (m.section, m.role is None, plain(m.name), m.id)
     )
 
 
@@ -48,7 +41,7 @@ def _refuse_duplicate(
     if any(
         member.id != own_id
         and member.section == data.section
-        and _plain(member.name) == _plain(data.name)
+        and plain(member.name) == plain(data.name)
         for member in members
     ):
         raise CommitteeError(

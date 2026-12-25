@@ -74,9 +74,16 @@ export const AREAS: readonly AdminArea[] = [
   {
     id: 'content',
     label: 'Conteúdo do site',
-    description: 'A agenda, os textos e os parceiros.',
-    anyOf: ['content.agenda', 'content.site', 'content.partners'],
+    description: 'A agenda, a equipa e os textos.',
+    anyOf: ['content.agenda', 'content.site'],
     path: null,
+  },
+  {
+    id: 'partners',
+    label: 'Parceiros',
+    description: 'Os patrocinadores e parceiros da página inicial.',
+    anyOf: ['content.partners'],
+    path: '/admin/parceiros',
   },
   {
     id: 'files',

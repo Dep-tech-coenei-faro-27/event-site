@@ -11,3 +11,10 @@
 # package = "nome-do-pacote"
 # reason = "Porque é que não nos afeta, ou porque ainda não há correção."
 # review_by = 2026-12-31
+
+[[exception]]
+ecosystem = "python"
+id = "GHSA-rr9w-vmjp-9cg9"
+package = "pillow"
+reason = "Sem versão corrigida. A falha é no ImageMath, que não usamos; os logótipos enviados só se aceitam em WebP."
+review_by = 2027-01-31
