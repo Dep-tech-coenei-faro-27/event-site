@@ -6,15 +6,23 @@ import Dialog from '../ui/Dialog';
 import StatusMessage from '../ui/StatusMessage';
 import { BTN_PRIMARY, BTN_SECONDARY, HINT, INPUT, LABEL } from '../ui/styles';
 import {
+  FOLDER_PATTERN,
+  FULL_NAME_MAX_LENGTH,
   NAME_MAX_LENGTH,
   NAME_PATTERN,
+  baseName,
   editFile,
   formatSize,
+  joinName,
   looksLikePdf,
   suggestName,
   uploadFile,
   type PublicFile,
 } from './filesApi';
+
+// Valores especiais do menu das pastas; as pastas de verdade são sempre nomes válidos, por isso não colidem.
+const ROOT = '';
+const NEW_FOLDER = '+';
 
 function failure(error: unknown): string {
   if (error instanceof AdminError) {
@@ -27,6 +35,12 @@ function failure(error: unknown): string {
 interface UploadDialogProps {
   /** Quando se edita um ficheiro que já existe: o nome vem preenchido e o ficheiro novo é opcional. */
   editing?: PublicFile;
+  /** Ao enviar: a pasta onde se está (`null` na raiz). Fica fixa; para mudar de pasta usa-se «Editar». */
+  folder?: string | null;
+  /** As pastas que já têm ficheiros, para escolher ao editar (mudar um ficheiro de pasta). */
+  folders: string[];
+  /** As pastas que o site já usa: não se podem criar. */
+  reservedFolders: string[];
   maxBytes: number;
   /** O endereço do site, sem a barra final (`https://eneiconf.pt`), para mostrar o resultado. */
   origin: string;
@@ -39,19 +53,36 @@ interface UploadDialogProps {
  * escolhido (sem `.pdf`, em minúsculas) e pode ser mudado; o `.pdf` é sempre acrescentado. Ao editar,
  * muda-se o nome, troca-se o ficheiro, ou as duas coisas de uma vez.
  */
-export default function UploadDialog({ editing, maxBytes, origin, onDone, onClose }: UploadDialogProps) {
+export default function UploadDialog({
+  editing,
+  folder: uploadFolder = null,
+  folders,
+  reservedFolders,
+  maxBytes,
+  origin,
+  onDone,
+  onClose,
+}: UploadDialogProps) {
   const ids = useId();
   const fileField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
-  const [name, setName] = useState(editing?.name ?? '');
+  const [name, setName] = useState(editing ? baseName(editing.name) : '');
+  const [folderChoice, setFolderChoice] = useState(editing?.folder ?? ROOT);
+  const [newFolder, setNewFolder] = useState('');
   // Enquanto a pessoa não mexe no nome, ele acompanha o ficheiro escolhido.
   const [nameEdited, setNameEdited] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const nameValid = NAME_PATTERN.test(name);
-  const renamed = editing !== undefined && name !== editing.name;
+  // Ao enviar, a pasta é a do sítio onde se está; só ao editar se escolhe (ou se cria) outra.
+  const fixedFolder = !editing;
+  const folder = fixedFolder ? (uploadFolder ?? '') : folderChoice === NEW_FOLDER ? newFolder : folderChoice;
+  const folderValid = fixedFolder || (folder === '' ? folderChoice !== NEW_FOLDER : FOLDER_PATTERN.test(folder));
+  const folderReserved = !fixedFolder && folderChoice === NEW_FOLDER && reservedFolders.includes(folder);
+  const fullName = joinName(folder === '' ? null : folder, name);
+  const nameValid = NAME_PATTERN.test(name) && fullName.length <= FULL_NAME_MAX_LENGTH;
+  const renamed = editing !== undefined && fullName !== editing.name;
   const maxMb = Math.floor(maxBytes / (1024 * 1024));
 
   const choose = (event: ChangeEvent<HTMLInputElement>) => {
@@ -70,31 +101,33 @@ export default function UploadDialog({ editing, maxBytes, origin, onDone, onClos
   };
   const fileProblem = problem();
   // Ao editar basta mudar uma das duas coisas; ao enviar, o ficheiro é obrigatório.
-  const ready = nameValid && fileProblem === null && (editing ? file !== null || renamed : file !== null);
+  const ready = nameValid && folderValid && !folderReserved && fileProblem === null && (editing ? file !== null || renamed : file !== null);
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || !ready) return;
     const request = editing
-      ? editFile(editing.name, { newName: renamed ? name : undefined, file: file ?? undefined })
-      : file && uploadFile(name, file);
+      ? editFile(editing.name, {
+          newName: renamed ? fullName : undefined,
+          file: file ?? undefined,
+        })
+      : file && uploadFile(fullName, file);
     if (!request) return;
     setBusy(true);
     setError(null);
     request.then(
       (saved) => {
         setBusy(false);
-        const there = `${origin}${saved.file.urlPath}`;
+        const path = saved.file.urlPath;
         if (saved.unchanged) {
-          onDone(`O ficheiro enviado é igual ao que já estava em ${there}. Não foi alterado nada.`);
+          onDone(`Sem alterações: ${path} já tem este ficheiro.`);
         } else if (!editing) {
-          onDone(`Ficheiro enviado: ${there}`);
+          onDone(`Ficheiro enviado: ${path}`);
         } else if (renamed) {
-          onDone(
-            `Guardado: o ficheiro está agora em ${there}. O endereço antigo (${origin}${editing.urlPath}) deixou de mostrar este ficheiro.`,
-          );
+          const verb = (saved.file.folder ?? null) === (editing.folder ?? null) ? 'renomeado' : 'movido';
+          onDone(`Ficheiro ${verb}${file ? ' e substituído' : ''}: ${editing.urlPath} → ${path}`);
         } else {
-          onDone(`Substituíste o ficheiro: ${there} mostra agora a versão nova.`);
+          onDone(`Ficheiro substituído: ${path}`);
         }
       },
       (failed: unknown) => {
@@ -104,14 +137,15 @@ export default function UploadDialog({ editing, maxBytes, origin, onDone, onClos
     );
   };
 
-  const address = nameValid ? `/${name}.pdf` : null;
+  const address = nameValid && folderValid && !folderReserved ? `/${fullName}.pdf` : null;
+  const nameLimit = Math.min(NAME_MAX_LENGTH, FULL_NAME_MAX_LENGTH - (folder ? folder.length + 1 : 0));
 
   return (
     <Dialog
-      title={editing ? `Editar ${editing.name}.pdf` : 'Carregar ficheiro'}
+      title={editing ? `Editar ${editing.name}.pdf` : folder ? `Carregar para ${folder}` : 'Carregar ficheiro'}
       description={
         editing
-          ? 'Muda o nome, troca o ficheiro, ou as duas coisas de uma vez.'
+          ? 'Muda o nome ou a pasta, troca o ficheiro, ou tudo de uma vez.'
           : `Um PDF (até ${maxMb} MB) que passa a ter um endereço próprio no site.`
       }
       closable={!busy}
@@ -152,36 +186,87 @@ export default function UploadDialog({ editing, maxBytes, origin, onDone, onClos
           )}
         </div>
 
-        <div className="grid gap-1.5">
-          <label htmlFor={`${ids}-name`} className={LABEL}>
-            Nome no site
-          </label>
-          <div className="flex items-center gap-2">
-            <input
-              id={`${ids}-name`}
-              ref={nameField}
-              type="text"
-              autoComplete="off"
-              autoCapitalize="none"
-              spellCheck={false}
-              maxLength={NAME_MAX_LENGTH}
-              value={name}
-              onChange={(e) => {
-                setNameEdited(true);
-                setName(e.target.value.toLowerCase());
-              }}
-              aria-invalid={name !== '' && !nameValid}
-              aria-describedby={`${ids}-name-hint`}
-              className={INPUT}
-            />
-            <span aria-hidden="true">.pdf</span>
-          </div>
-          <span id={`${ids}-name-hint`} className={name !== '' && !nameValid ? 'error-text' : HINT}>
-            {name !== '' && !nameValid
-              ? 'Só letras minúsculas (sem acentos), números e hífenes; não pode começar nem acabar com hífen.'
-              : 'Letras minúsculas, números e hífenes. O .pdf é acrescentado.'}
-          </span>
-        </div>
+        {
+          <>
+            {editing && (
+              <div className="grid gap-1.5">
+                <label htmlFor={`${ids}-folder`} className={LABEL}>
+                  Pasta
+                </label>
+                <select id={`${ids}-folder`} value={folderChoice} onChange={(e) => setFolderChoice(e.target.value)} className={INPUT}>
+                  <option value={ROOT}>Raiz do site</option>
+                  {folders.map((existing) => (
+                    <option key={existing} value={existing}>
+                      {existing}
+                    </option>
+                  ))}
+                  <option value={NEW_FOLDER}>Nova pasta…</option>
+                </select>
+                {folderChoice === NEW_FOLDER && (
+                  <>
+                    <input
+                      id={`${ids}-new-folder`}
+                      type="text"
+                      aria-label="Nome da pasta nova"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      maxLength={NAME_MAX_LENGTH}
+                      value={newFolder}
+                      onChange={(e) => setNewFolder(e.target.value.toLowerCase())}
+                      aria-invalid={newFolder !== '' && (!folderValid || folderReserved)}
+                      aria-describedby={`${ids}-folder-hint`}
+                      className={INPUT}
+                    />
+                    <span id={`${ids}-folder-hint`} className={newFolder !== '' && (!folderValid || folderReserved) ? 'error-text' : HINT}>
+                      {folderReserved
+                        ? 'Essa pasta já é usada pelo site. Escolhe outro nome.'
+                        : newFolder !== '' && !folderValid
+                          ? 'Só letras minúsculas (sem acentos), números e hífenes; não pode começar nem acabar com hífen.'
+                          : 'A pasta existe enquanto tiver ficheiros.'}
+                    </span>
+                  </>
+                )}
+              </div>
+            )}
+
+            <div className="grid gap-1.5">
+              <label htmlFor={`${ids}-name`} className={LABEL}>
+                Nome no site
+              </label>
+              <div className="flex items-center gap-2">
+                {fixedFolder && folder !== '' && (
+                  <span aria-hidden="true" style={{ whiteSpace: 'nowrap' }}>
+                    {folder} /
+                  </span>
+                )}
+                <input
+                  id={`${ids}-name`}
+                  ref={nameField}
+                  type="text"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={nameLimit}
+                  value={name}
+                  onChange={(e) => {
+                    setNameEdited(true);
+                    setName(e.target.value.toLowerCase());
+                  }}
+                  aria-invalid={name !== '' && !nameValid}
+                  aria-describedby={`${ids}-name-hint`}
+                  className={INPUT}
+                />
+                <span aria-hidden="true">.pdf</span>
+              </div>
+              <span id={`${ids}-name-hint`} className={name !== '' && !nameValid ? 'error-text' : HINT}>
+                {name !== '' && !nameValid
+                  ? 'Só letras minúsculas (sem acentos), números e hífenes; não pode começar nem acabar com hífen.'
+                  : 'Letras minúsculas, números e hífenes. O .pdf é acrescentado.'}
+              </span>
+            </div>
+          </>
+        }
 
         {address && (
           <p className={HINT}>
@@ -194,7 +279,7 @@ export default function UploadDialog({ editing, maxBytes, origin, onDone, onClos
               ? `. O endereço antigo (${editing?.urlPath}) deixa de mostrar este ficheiro: quem o tiver guardado deixa de o ver.`
               : editing
                 ? '. O endereço fica igual; quem já o tem guardado passa a ver a versão nova.'
-                : '. Se já existir uma brochura ou outro ficheiro com este nome na imagem do site, este passa à frente.'}
+                : '.'}
           </p>
         )}
         <StatusMessage kind="error" message={error} />

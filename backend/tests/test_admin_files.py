@@ -2,13 +2,19 @@
 the address that serves them (``/api/files/<name>.pdf``, behind the site's nginx)."""
 
 import hashlib
+import importlib.util
 import io
+import re
+from pathlib import Path
 
 import pytest
+from alembic.migration import MigrationContext
+from alembic.operations import Operations
 from fastapi import status
 from sqlalchemy import select
 
 from app.core.config import settings
+from app.domains.admin.files import RESERVED_FOLDERS
 from app.domains.admin.models import AdminAuditLog, PublicFile
 from app.domains.admin.permissions import PERMISSIONS, Department, Permission
 from tests.admin_helpers import confirm_password, login, make_staff, unconfirm
@@ -149,8 +155,15 @@ def test_the_log_has_the_name_and_the_size_and_never_the_content(
         "brochura.pdf",
         "-brochura",
         "brochura-",
-        "a/b",
+        "a/b/c",
+        "/a",
+        "a/",
+        "a//b",
+        "a/-b",
         "..",
+        "../x",
+        "a/..",
+        "x" * 30 + "/" + "y" * 40,
         "brochura\n",
         "é",
         "x" * 61,
@@ -606,3 +619,243 @@ def test_a_bad_name_says_why(auth_client, db_session):
     response = send(auth_client, name="Bro chura")
 
     assert response.json()["detail"]["code"] == "invalid_name"
+
+
+# --- folders -----------------------------------------------------------------------
+
+
+def test_a_file_can_go_in_a_folder_and_is_served_there(auth_client, client, db_session):
+    staff_in(auth_client, db_session)
+
+    response = send(auth_client, name="documentos/guia")
+
+    assert response.status_code == status.HTTP_201_CREATED
+    file = response.json()["file"]
+    assert file["name"] == "documentos/guia"
+    assert file["folder"] == "documentos"
+    assert file["url_path"] == "/documentos/guia.pdf"
+    served = client.get("/api/files/documentos/guia.pdf")
+    assert served.status_code == status.HTTP_200_OK
+    assert served.content == PDF
+    assert served.headers["content-disposition"] == 'inline; filename="guia.pdf"'
+    assert client.get("/api/files/guia.pdf").status_code == status.HTTP_404_NOT_FOUND
+    assert (
+        client.get("/api/files/outra/guia.pdf").status_code == status.HTTP_404_NOT_FOUND
+    )
+
+
+def test_the_same_file_name_can_be_in_two_folders_but_not_twice_in_one(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+
+    assert send(auth_client, name="a/guia").status_code == status.HTTP_201_CREATED
+    assert send(auth_client, name="b/guia").status_code == status.HTTP_201_CREATED
+    assert send(auth_client, name="guia").status_code == status.HTTP_201_CREATED
+    again = send(auth_client, name="a/guia")
+
+    assert again.status_code == status.HTTP_409_CONFLICT
+    assert again.json()["detail"]["code"] == "name_taken"
+
+
+@pytest.mark.parametrize("folder", RESERVED_FOLDERS)
+def test_a_folder_name_the_site_already_uses_is_refused(
+    auth_client, db_session, folder
+):
+    staff_in(auth_client, db_session)
+
+    response = send(auth_client, name=f"{folder}/guia")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"]["code"] == "reserved_folder"
+    assert db_session.scalar(select(PublicFile.id)) is None
+
+
+def test_a_file_with_the_name_of_a_page_is_still_fine_at_the_root(
+    auth_client, db_session
+):
+    """Only the folder is reserved: ``/agenda.pdf`` is not the page ``/agenda``."""
+    staff_in(auth_client, db_session)
+
+    assert send(auth_client, name="agenda").status_code == status.HTTP_201_CREATED
+
+
+def test_moving_a_file_to_a_reserved_folder_is_refused_and_changes_nothing(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+    send(auth_client, name="guia")
+
+    response = edit(auth_client, name="guia", new_name="agenda/guia")
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"]["code"] == "reserved_folder"
+    assert stored(db_session, "guia") is not None
+
+
+def test_a_file_moves_between_folders_by_renaming(auth_client, client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client, name="guia")
+
+    moved = edit(auth_client, name="guia", new_name="documentos/guia")
+
+    assert moved.status_code == status.HTTP_200_OK
+    assert moved.json()["file"]["url_path"] == "/documentos/guia.pdf"
+    assert stored(db_session, "guia") is None
+    assert client.get("/api/files/guia.pdf").status_code == status.HTTP_404_NOT_FOUND
+    assert client.get("/api/files/documentos/guia.pdf").content == PDF
+    entry = entries(db_session, "files.rename")[-1]
+    assert entry.detail == {"name": "documentos/guia", "previous_name": "guia"}
+    assert entry.target_id == "documentos/guia"
+
+    again = edit(auth_client, name="documentos/guia", data=PDF2)
+    assert again.status_code == status.HTTP_200_OK
+    assert client.get("/api/files/documentos/guia.pdf").content == PDF2
+
+
+def test_a_file_in_a_folder_can_be_deleted(auth_client, client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client, name="documentos/guia")
+
+    response = auth_client.delete(f"{URL}/documentos/guia")
+
+    assert response.status_code == status.HTTP_200_OK
+    assert response.json() == {"name": "documentos/guia"}
+    assert (
+        client.get("/api/files/documentos/guia.pdf").status_code
+        == status.HTTP_404_NOT_FOUND
+    )
+    assert entries(db_session, "files.delete")[-1].detail["name"] == "documentos/guia"
+
+
+@pytest.mark.parametrize("folder", RESERVED_FOLDERS)
+def test_the_public_address_never_answers_in_a_reserved_folder(
+    client, db_session, folder
+):
+    """Even if a row got there some other way (an old import, the database by hand)."""
+    db_session.add(
+        PublicFile(
+            name=f"{folder}/guia", size_bytes=len(PDF), sha256="0" * 64, data=PDF
+        )
+    )
+    db_session.commit()
+
+    assert (
+        client.get(f"/api/files/{folder}/guia.pdf").status_code
+        == status.HTTP_404_NOT_FOUND
+    )
+
+
+def test_the_list_groups_by_folder_with_the_root_first(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    send(auth_client, name="zeta/b")
+    send(auth_client, name="alfa/c")
+    send(auth_client, name="alfa/a")
+    send(auth_client, name="solto")
+
+    names = [item["name"] for item in auth_client.get(URL).json()["items"]]
+
+    assert names == ["solto", "alfa/a", "alfa/c", "zeta/b"]
+
+
+def test_the_list_says_which_folders_are_taken(auth_client, db_session):
+    staff_in(auth_client, db_session)
+
+    assert auth_client.get(URL).json()["reserved_folders"] == list(RESERVED_FOLDERS)
+
+
+# --- the files that used to come with the site ---------------------------------------
+
+MIGRATION = (
+    Path(__file__).resolve().parents[1]
+    / "alembic"
+    / "versions"
+    / "d6a1e4f9c837_import_site_pdfs.py"
+)
+
+
+def run_import(db_session) -> None:
+    """Run the upgrade of the migration that imports the two PDFs."""
+    spec = importlib.util.spec_from_file_location("import_site_pdfs", MIGRATION)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    with Operations.context(MigrationContext.configure(db_session.connection())):
+        module.upgrade()
+    db_session.commit()
+
+
+def test_the_migration_imports_the_brochure_and_the_partners_guide(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+
+    run_import(db_session)
+
+    items = {item["name"]: item for item in auth_client.get(URL).json()["items"]}
+    assert list(items) == ["brochura", "parceiros"]
+    assert items["brochura"]["url_path"] == "/brochura.pdf"
+    assert items["brochura"]["by_name"] is None
+    for name, item in items.items():
+        data = db_session.scalar(select(PublicFile.data).where(PublicFile.name == name))
+        assert data.startswith(b"%PDF-")
+        assert item["size_bytes"] == len(data)
+        assert (
+            db_session.scalar(select(PublicFile.sha256).where(PublicFile.name == name))
+            == hashlib.sha256(data).hexdigest()
+        )
+
+
+def test_the_migration_does_not_touch_a_file_that_was_sent_before(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+    send(auth_client, name="brochura")
+
+    run_import(db_session)
+    run_import(db_session)
+
+    rows = db_session.scalars(select(PublicFile).order_by(PublicFile.name)).all()
+    assert [row.name for row in rows] == ["brochura", "parceiros"]
+    assert rows[0].size_bytes == len(PDF)
+
+
+def test_the_imported_files_are_edited_and_deleted_like_the_others(
+    auth_client, db_session
+):
+    staff_in(auth_client, db_session)
+    run_import(db_session)
+
+    assert replace(auth_client, "brochura").status_code == status.HTTP_200_OK
+    assert (
+        edit(auth_client, "parceiros", new_name="documentos/parceiros").status_code
+        == status.HTTP_200_OK
+    )
+    assert auth_client.delete(f"{URL}/brochura").status_code == status.HTTP_200_OK
+    names = [item["name"] for item in auth_client.get(URL).json()["items"]]
+    assert names == ["documentos/parceiros"]
+
+
+# --- the lists that must follow the rest of the site ---------------------------------
+
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+needs_frontend = pytest.mark.skipif(
+    not FRONTEND.is_dir(),
+    reason="the frontend folder is not here (backend-only checkout)",
+)
+
+
+@needs_frontend
+def test_every_first_part_of_an_address_the_site_uses_is_a_reserved_folder():
+    """A page, the API, the media or the built-in folders must never be hidden by a
+    folder sent from the panel (and the other way round)."""
+    used: set[str] = set()
+    app = (FRONTEND / "src" / "App.tsx").read_text(encoding="utf-8")
+    used |= {
+        m for m in re.findall(r'path="/([a-z0-9-]+)', app)
+    }  # /agenda, /conta/perfil, /admin/* ...
+    nginx = (FRONTEND / "nginx.conf.template").read_text(encoding="utf-8")
+    used |= set(re.findall(r"location (?:\^~|=) /([a-z0-9-]+)(?:/|\s)", nginx))
+    used |= {path.name for path in (FRONTEND / "public").iterdir() if path.is_dir()}
+
+    assert used, "found no routes: the check itself is broken"
+    assert used <= set(RESERVED_FOLDERS), sorted(used - set(RESERVED_FOLDERS))

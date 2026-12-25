@@ -260,9 +260,9 @@ class PublicFile(Base):
     keep writable and backed up, the replacement is one transaction, and the cheap
     answer (``304``) never reads them (``data`` is only loaded to serve the file).
 
-    ``name`` is the part before the ``.pdf`` (letters, numbers and hyphens, lowercase);
-    only PDFs for now. A file here wins over the one built into the site with the same
-    name, and deleting it brings that one back.
+    ``name`` is the part before the ``.pdf`` (letters, numbers and hyphens, lowercase),
+    with at most one folder in front (``documentos/guia``); only PDFs for now. The
+    brochure and the partners guide are rows too (a migration imports them).
     """
 
     __tablename__ = "public_files"

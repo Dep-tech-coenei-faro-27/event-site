@@ -1,8 +1,8 @@
 """create public_files: PDFs sent from the panel and served at the site's own address
 
-President and Tech can send a PDF (``brochura``) from the panel; it is served at
-``/brochura.pdf`` and wins over the file built into the site with that name. The bytes
-are kept in the database, with their size and hash, and who sent them.
+President and Tech can send a PDF (``brochura``, or ``documentos/guia`` with a folder)
+from the panel; it is served at ``/brochura.pdf``. The bytes are kept in the database,
+with their size and hash, and who sent them.
 
 Revision ID: c5f0d3e8b726
 Revises: b4e9c2d7a615

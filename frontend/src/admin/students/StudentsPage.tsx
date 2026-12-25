@@ -118,8 +118,7 @@ export default function StudentsPage() {
   return (
     <>
       <PageHero title="Estudantes">
-        Os comprovativos de matrícula que a leitura automática não aprovou sozinha. Abre o ficheiro, confirma que o nome é o da
-        conta e decide. Cada abertura e cada decisão ficam no registo de ações.
+        Aprova ou recusa os comprovativos de matrícula que a leitura automática não validou. Cada abertura e cada decisão ficam no registo de ações.
       </PageHero>
 
       <div className="contents">

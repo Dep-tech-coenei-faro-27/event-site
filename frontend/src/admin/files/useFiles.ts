@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listFiles, type FileList } from './filesApi';
 
-export type FilesState =
-  | { status: 'loading' }
-  | { status: 'error'; error: unknown }
-  | ({ status: 'ready' } & FileList);
+export type FilesState = { status: 'loading' } | { status: 'error'; error: unknown } | ({ status: 'ready' } & FileList);
 
 /** Os ficheiros enviados. Só conta a resposta do último pedido; `reload` mantém a lista à vista. */
 export function useFiles() {

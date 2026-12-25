@@ -90,8 +90,7 @@ export default function AccessPage() {
   return (
     <>
       <PageHero title="Acessos">
-        Quem tem acesso ao painel e a que departamento. Só o Presidente e o Tech dão e tiram acessos. Cada alteração fica
-        no registo de ações e avisa a pessoa e quem tem acesso total por email.
+        Dá e tira acessos ao painel, por departamento. Só o Presidente e o Tech o podem fazer. Cada alteração fica no registo de ações.
       </PageHero>
 
       <div className="contents">

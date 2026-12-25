@@ -120,14 +120,18 @@ export default function AdminRoutes() {
               </RequirePermission>
             }
           />
-          <Route
-            path="ficheiros"
-            element={
-              <RequirePermission permission="content.files">
-                <FilesPage />
-              </RequirePermission>
-            }
-          />
+          {/* A pasta aberta vai no endereço (`/admin/ficheiros/documentos`): o «Voltar» do browser e os links funcionam. */}
+          {['ficheiros', 'ficheiros/:folder'].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <RequirePermission permission="content.files">
+                  <FilesPage />
+                </RequirePermission>
+              }
+            />
+          ))}
           <Route path="*" element={<AdminNotFound />} />
         </Route>
       </Routes>

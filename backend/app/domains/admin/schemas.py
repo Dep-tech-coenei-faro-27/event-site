@@ -636,18 +636,22 @@ class ReconcileLatest(BaseModel):
 class PublicFileRead(BaseModel):
     """A file the site serves at its own address (see ``PublicFile``)."""
 
-    name: str  # «brochura»
+    name: str  # «brochura», or «documentos/guia» when it is in a folder
+    folder: str | None  # «documentos»; null at the root
     url_path: str  # «/brochura.pdf»
     size_bytes: int
     created_at: datetime
     updated_at: datetime
-    # Who sent it last (the name of that staff member; null if the account is gone).
+    # Who sent it last (the name of that staff member; null if the account is gone, or
+    # if it came with the site: the brochure and the partners guide).
     by_name: str | None
 
 
 class PublicFileList(BaseModel):
     items: list[PublicFileRead]
     max_bytes: int
+    # Folders the site already uses: they cannot be taken for files.
+    reserved_folders: list[str]
 
 
 class PublicFileSaved(BaseModel):

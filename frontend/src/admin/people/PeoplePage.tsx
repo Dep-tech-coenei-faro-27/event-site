@@ -82,8 +82,7 @@ export default function PeoplePage() {
   return (
     <>
       <PageHero title="Pessoas">
-        Procura uma conta, vê o bilhete, o estado de estudante e os pagamentos dela. Cada abertura de dados de
-        faturação fica no registo de ações.
+        Procura contas e consulta o bilhete, o estado de estudante e os pagamentos de cada uma. Abrir dados de faturação fica no registo de ações.
       </PageHero>
 
       <section aria-labelledby="people-title" className="card">

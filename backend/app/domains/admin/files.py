@@ -1,9 +1,12 @@
 """Public files (the brochure, the partners guide...) sent from the panel.
 
 President and Tech send a PDF and say the name it has on the site: ``brochura`` is
-served at ``/brochura.pdf``. The bytes are kept in the database (``PublicFile``); the
-site's nginx asks the backend first and falls back to the file built into the site, so
-a file sent here wins over the one in the code and deleting it brings that one back.
+served at ``/brochura.pdf``. The name may carry one folder (``documentos/guia`` is
+served at ``/documentos/guia.pdf``); a folder exists while it has files, and the
+folders the site already uses for something else (``RESERVED_FOLDERS``) cannot be
+taken. The bytes are kept in the database (``PublicFile``) and the site's nginx asks
+the backend for them. The brochure and the partners guide are rows like any other (a
+migration imports them), so they are edited and deleted the same way.
 
 Everything that writes asks for the password again, has a limit per minute and goes
 in the log in the same transaction (the name and the size, never the content). Only
@@ -48,7 +51,35 @@ router = AdminRouter(
 
 # Lowercase letters, numbers and hyphens, not starting or ending with a hyphen: the
 # name is the address (``/<name>.pdf``) and the nginx rule accepts the same shape.
-NAME = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?$")
+SEGMENT = r"[a-z0-9](?:[a-z0-9-]{0,58}[a-z0-9])?"
+# The whole name: the file, with at most one folder in front (``documentos/guia``). It
+# is also the target of the log entry, which holds 64 characters, so the whole name
+# (folder, slash and file) is at most that long.
+NAME = re.compile(rf"^(?:(?P<folder>{SEGMENT})/)?(?P<base>{SEGMENT})$")
+NAME_MAX_LENGTH = 64
+
+# First parts of an address that the site already uses: its pages (the routes of the
+# frontend), the API, the media and the built-in assets. A folder with one of these
+# names would hide it or be hidden by it, so it cannot be created. A test compares this
+# list with the routes of the frontend, the nginx and the folders built into the site.
+RESERVED_FOLDERS = (
+    "acessibilidade",
+    "admin",
+    "agenda",
+    "api",
+    "assets",
+    "bilhetes",
+    "conta",
+    "equipa",
+    "informacao-ajuda",
+    "media",
+    "parcerias",
+    "perfil",
+    "privacidade",
+    "sobre",
+    "termos",
+)
+
 PDF_START = b"%PDF-"
 READ_CHUNK_BYTES = 64 * 1024
 
@@ -59,12 +90,28 @@ def http_error(status_code: int, code: str, message: str) -> HTTPException:
     )
 
 
+def split_name(name: str) -> tuple[str | None, str]:
+    """``a/b`` -> (``a``, ``b``); ``b`` -> (None, ``b``)."""
+    found = NAME.fullmatch(name)
+    if found is None:
+        raise ValueError(name)
+    return found["folder"], found["base"]
+
+
 def check_name(name: str) -> str:
-    if not NAME.fullmatch(name):
+    found = NAME.fullmatch(name)
+    if found is None or len(name) > NAME_MAX_LENGTH:
         raise http_error(
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             "invalid_name",
-            "O nome só pode ter letras minúsculas, números e hífenes.",
+            "O nome só pode ter letras minúsculas, números e hífenes, e no máximo "
+            f"uma pasta; com a pasta, até {NAME_MAX_LENGTH} caracteres.",
+        )
+    if found["folder"] in RESERVED_FOLDERS:
+        raise http_error(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "reserved_folder",
+            "Essa pasta já é usada pelo site. Escolhe outro nome para a pasta.",
         )
     return name
 
@@ -100,8 +147,10 @@ def read_pdf(upload: UploadFile) -> bytes:
 
 
 def to_read(row: PublicFile, by_name: str | None) -> PublicFileRead:
+    folder, _base = split_name(row.name)
     return PublicFileRead(
         name=row.name,
+        folder=folder,
         url_path=f"/{row.name}.pdf",
         size_bytes=row.size_bytes,
         created_at=row.created_at,
@@ -123,16 +172,19 @@ def list_files(
     staff: StaffSession = Depends(require(Permission.CONTENT_FILES)),
     db: Session = Depends(get_db),
 ) -> PublicFileList:
-    """The files sent from the panel (not the ones built into the site)."""
+    """Every public file. The root first, then the folders in order."""
     _limit(db, staff)
     rows = db.execute(
         select(PublicFile, User.name)
         .outerjoin(User, User.id == PublicFile.uploaded_by_id)
         .order_by(PublicFile.name)
     ).all()
+    items = [to_read(row, by_name) for row, by_name in rows]
+    items.sort(key=lambda item: (item.folder is not None, item.folder or "", item.name))
     return PublicFileList(
-        items=[to_read(row, by_name) for row, by_name in rows],
+        items=items,
         max_bytes=settings.PUBLIC_FILE_MAX_BYTES,
+        reserved_folders=list(RESERVED_FOLDERS),
     )
 
 
@@ -182,7 +234,7 @@ def upload_file(
 
 
 @router.put(
-    "/{name}",
+    "/{name:path}",
     response_model=PublicFileSaved,
     openapi_extra=audited(AuditAction.FILE_REPLACE),
 )
@@ -197,7 +249,7 @@ def edit_file(
     """Change a file: its content (a new PDF where the old one was), its name (the
     address changes with it) or both, in one step. Nothing to change (the same bytes
     and the same name) does nothing and leaves no entry. The old address stops
-    answering, or goes back to the file built into the site if it has one."""
+    answering."""
     _limit(db, staff)
     if new_name is None and file is None:
         raise http_error(
@@ -256,7 +308,7 @@ def edit_file(
 
 
 @router.delete(
-    "/{name}",
+    "/{name:path}",
     response_model=PublicFileDeleted,
     openapi_extra=audited(AuditAction.FILE_DELETE),
 )
@@ -286,7 +338,7 @@ def delete_file(
 
 def _locked(db: Session, name: str) -> PublicFile:
     row = None
-    if NAME.fullmatch(name):
+    if NAME.fullmatch(name) and len(name) <= NAME_MAX_LENGTH:
         row = db.scalar(
             select(PublicFile).where(PublicFile.name == name).with_for_update()
         )

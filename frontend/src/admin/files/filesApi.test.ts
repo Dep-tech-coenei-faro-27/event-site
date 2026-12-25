@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { InvalidResponseError, NAME_PATTERN, formatSize, looksLikePdf, parseFile, suggestName } from './filesApi';
+import {
+  FOLDER_PATTERN,
+  InvalidResponseError,
+  NAME_PATTERN,
+  baseName,
+  formatSize,
+  joinName,
+  looksLikePdf,
+  parseFile,
+  suggestName,
+} from './filesApi';
 
 describe('suggestName: o nome sugerido a partir do ficheiro escolhido', () => {
   it.each([
@@ -32,12 +42,9 @@ describe('NAME_PATTERN', () => {
   it.each(['a', 'brochura', 'guia-2027', '9', 'a-b-c', 'x'.repeat(60)])('aceita %s', (name) => {
     expect(NAME_PATTERN.test(name)).toBe(true);
   });
-  it.each(['', 'Brochura', 'bro chura', 'brochura.pdf', '-a', 'a-', 'a/b', '..', 'é', 'x'.repeat(61), 'a\n'])(
-    'recusa %j',
-    (name) => {
-      expect(NAME_PATTERN.test(name)).toBe(false);
-    },
-  );
+  it.each(['', 'Brochura', 'bro chura', 'brochura.pdf', '-a', 'a-', 'a/b', '..', 'é', 'x'.repeat(61), 'a\n'])('recusa %j', (name) => {
+    expect(NAME_PATTERN.test(name)).toBe(false);
+  });
 });
 
 describe('looksLikePdf e formatSize', () => {
@@ -57,6 +64,7 @@ describe('looksLikePdf e formatSize', () => {
 describe('parseFile', () => {
   const RAW = {
     name: 'brochura',
+    folder: null,
     url_path: '/brochura.pdf',
     size_bytes: 10,
     created_at: '2026-12-12T10:00:00Z',
@@ -67,10 +75,29 @@ describe('parseFile', () => {
     const file = parseFile(RAW);
     expect(file).toMatchObject({ name: 'brochura', urlPath: '/brochura.pdf', sizeBytes: 10, byName: null });
     expect(file.updatedAt.toISOString()).toBe('2026-12-12T11:00:00.000Z');
+    expect(file).toMatchObject({ folder: null });
+  });
+  it('lê a pasta', () => {
+    expect(parseFile({ ...RAW, name: 'documentos/guia', folder: 'documentos' })).toMatchObject({ folder: 'documentos' });
   });
   it('uma resposta mal formada é um erro, não dados a meio', () => {
     expect(() => parseFile({ ...RAW, size_bytes: '10' })).toThrow(InvalidResponseError);
     expect(() => parseFile(null)).toThrow(InvalidResponseError);
     expect(() => parseFile({ ...RAW, updated_at: 'ontem' })).toThrow(InvalidResponseError);
+    expect(() => parseFile({ ...RAW, size_bytes: null })).toThrow(InvalidResponseError);
+  });
+});
+
+describe('pastas', () => {
+  it('junta e separa a pasta do nome', () => {
+    expect(joinName('documentos', 'guia')).toBe('documentos/guia');
+    expect(joinName(null, 'guia')).toBe('guia');
+    expect(baseName('documentos/guia')).toBe('guia');
+    expect(baseName('guia')).toBe('guia');
+  });
+  it('o nome de uma pasta tem a mesma forma que o de um ficheiro', () => {
+    expect(FOLDER_PATTERN.test('documentos')).toBe(true);
+    expect(FOLDER_PATTERN.test('Documentos')).toBe(false);
+    expect(FOLDER_PATTERN.test('a/b')).toBe(false);
   });
 });

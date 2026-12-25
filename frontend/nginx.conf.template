@@ -116,7 +116,7 @@ server {
         # Os PDFs que a equipa técnica envia pelo painel (Ficheiros): até 25 MB de ficheiro mais o
         # formulário (o backend também só deixa passar a estas rotas). Dentro do `^~ /api/` pelo mesmo
         # motivo do bloco de cima.
-        location ~ ^/api/admin/files(/[^/]+)?$ {
+        location ~ ^/api/admin/files(/[^/]+)?(/[^/]+)?$ {
             client_max_body_size 26m;
             set $backend http://backend:8000;
             proxy_pass $backend;
@@ -154,21 +154,19 @@ server {
         try_files $uri =404;
     }
 
-    # PDFs públicos na raiz do site (`/brochura.pdf`, `/parceiros.pdf`, …). Primeiro pergunta-se ao backend
-    # (`/api/files/<nome>.pdf`): os ficheiros enviados pelo painel (Ficheiros) vencem os que vêm na imagem
-    # (frontend/public). Se o backend não o tem (404) ou não responde, serve-se o da imagem (@pdf_da_imagem),
-    # por isso apagar um ficheiro do painel faz voltar o original e a brochura nunca fica sem resposta.
+    # PDFs públicos na raiz do site (`/brochura.pdf`, `/parceiros.pdf`, …) ou numa pasta (`/documentos/guia.pdf`;
+    # só uma pasta, e o backend recusa as que o site já usa, como `/agenda/` ou `/assets/`). Estão todos na base de
+    # dados (a brochura e os parceiros entram por uma migração) e vêm do backend (`/api/files/<nome>.pdf`), que é
+    # quem os gere pelo painel (Ficheiros): já não há PDFs na imagem do site.
     # Única exceção à regra de não usar add_header nos location: precisam de CSP próprio porque o
     # object-src 'none' global impede o Chrome de abrir o PDF. O add_header de um location apaga os
     # herdados do server, por isso repetem-se aqui todos os outros (nos dois blocos). Tem de ficar ANTES
     # da regra genérica de ficheiros com extensão (as expressões regulares valem por ordem). O nome tem
     # a mesma forma que o backend aceita (minúsculas, números e hífenes).
-    location ~ ^/[a-z0-9][a-z0-9-]*\.pdf$ {
+    location ~ ^/([a-z0-9][a-z0-9-]*/)?[a-z0-9][a-z0-9-]*\.pdf$ {
         set $backend http://backend:8000;
         proxy_pass $backend/api/files$uri;
         include /etc/nginx/proxy_backend.conf;
-        proxy_intercept_errors on;
-        error_page 404 502 503 504 = @pdf_da_imagem;
         # Os cabeçalhos do backend que o nosso add_header repete (o ETag e o Content-Disposition seguem).
         proxy_hide_header Cache-Control;
         add_header Content-Security-Policy "default-src 'none'; object-src 'self'; frame-ancestors 'none'" always;
@@ -178,17 +176,6 @@ server {
         add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         # Os nomes não têm hash e os ficheiros vão ser substituídos: o browser e a Cloudflare
         # têm de revalidar (ETag, resposta 304 barata) em vez de servir a versão antiga.
-        add_header Cache-Control "no-cache" always;
-    }
-
-    location @pdf_da_imagem {
-        try_files $uri =404;
-        default_type application/pdf;
-        add_header Content-Security-Policy "default-src 'none'; object-src 'self'; frame-ancestors 'none'" always;
-        add_header Strict-Transport-Security "max-age=31536000" always;
-        add_header X-Content-Type-Options "nosniff" always;
-        add_header Referrer-Policy $referrer_policy always;
-        add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
         add_header Cache-Control "no-cache" always;
     }
 

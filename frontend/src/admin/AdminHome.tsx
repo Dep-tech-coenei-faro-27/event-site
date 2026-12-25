@@ -18,7 +18,7 @@ export default function AdminHome() {
     <>
       <PageHero title={`Olá, ${firstName(profile.name)}.`}>
         Entraste como {profile.departments.map((d) => DEPARTMENT_LABELS[d]).join(' e ')}. Estas são as áreas a que tens
-        acesso; vão ficando disponíveis por fases.
+        acesso.
       </PageHero>
 
       <ul className="adm-areas">
