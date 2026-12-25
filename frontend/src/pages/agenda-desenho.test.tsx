@@ -8,7 +8,8 @@ import Agenda, { SAVED_KEY } from "./Agenda";
 import { AGENDA, AGENDA_DAYS, itemsOfDay, type AgendaItem } from "../content/agenda";
 
 // O CSS não se importa com `?raw` nos testes (o vitest devolve-o vazio): lê-se do disco.
-const agendaCss = readFileSync(join(import.meta.dirname, "..", "agenda.css"), "utf8");
+// Com `core.autocrlf` (Windows) o ficheiro vem com `\r\n`, e há testes que procuram por linhas.
+const agendaCss = readFileSync(join(import.meta.dirname, "..", "agenda.css"), "utf8").replace(/\r\n/g, "\n");
 
 beforeEach(() => {
   localStorage.clear();
