@@ -138,6 +138,32 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(reset.what).toBe('Repôs a definição «x» ao valor por omissão (era 5)');
   });
 
+  it('as datas do Call for Papers aparecem pelo nome, nunca pela chave', () => {
+    const what = (key: string, detail: Record<string, unknown>) =>
+      describeEntry(entry({ action: 'settings.update', targetType: 'setting', targetId: key, detail: { key, ...detail } })).what;
+    expect(what('cfp_closes_at', { old: '2027-01-31T23:59:59Z', new: '2027-02-14T23:59:59Z' })).toBe(
+      'Mudou a data «Prazo das submissões» do Call for Papers de 31/01/2027, 23:59 para 14/02/2027, 23:59',
+    );
+    expect(what('cfp_notification_at', { old: null, new: '2027-04-10T17:00:00Z' })).toBe(
+      'Mudou a data «Resposta aos autores» do Call for Papers de por anunciar para 10/04/2027, 18:00',
+    );
+    expect(what('cfp_opens_at', { old: '2027-01-02T00:00:00Z', new: '2027-01-01T00:00:00Z', reset: true })).toBe(
+      'Repôs a data «Abertura das submissões» do Call for Papers ao valor por omissão (era 02/01/2027, 00:00)',
+    );
+  });
+
+  it('a comissão do Call for Papers diz o grupo e o registo, sem nomes', () => {
+    const say = (action: string, detail: Record<string, unknown>) =>
+      describeEntry(entry({ action, targetType: 'cfp_member', targetId: '3', detail }));
+    expect(say('cfp.committee_add', { section: 'program' }).what).toBe(
+      'Adicionou uma pessoa à Comissão do Programa do Call for Papers (registo n.º 3)',
+    );
+    const changed = say('cfp.committee_update', { section: 'organizing', changed: ['name', 'role'] });
+    expect(changed.what).toBe('Alterou uma pessoa da Comissão Organizadora do Call for Papers (registo n.º 3)');
+    expect(changed.note).toBe('Mudou: nome, função');
+    expect(say('cfp.committee_remove', {}).what).toBe('Retirou uma pessoa da comissão do Call for Papers (registo n.º 3)');
+  });
+
   it('um texto comprido de uma definição corta-se', () => {
     const long = 'a'.repeat(200);
     const what = describeEntry(entry({ action: 'settings.update', detail: { key: 'k', old: long, new: 1 } })).what;

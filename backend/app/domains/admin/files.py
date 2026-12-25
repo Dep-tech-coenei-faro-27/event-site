@@ -69,6 +69,7 @@ RESERVED_FOLDERS = (
     "api",
     "assets",
     "bilhetes",
+    "call-for-papers",
     "conta",
     "equipa",
     "informacao-ajuda",

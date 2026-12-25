@@ -4,6 +4,7 @@ import { useAuth } from '../utils/useAuth';
 import { AdminProvider } from './AdminContext';
 import AccessPage from './access/AccessPage';
 import AuditPage from './audit/AuditPage';
+import CfpPage from './cfp/CfpPage';
 import AdminEntry from './AdminEntry';
 import AdminGate from './AdminGate';
 import AdminHome from './AdminHome';
@@ -132,6 +133,14 @@ export default function AdminRoutes() {
               }
             />
           ))}
+          <Route
+            path="call-for-papers"
+            element={
+              <RequirePermission permission="content.cfp">
+                <CfpPage />
+              </RequirePermission>
+            }
+          />
           <Route path="*" element={<AdminNotFound />} />
         </Route>
       </Routes>

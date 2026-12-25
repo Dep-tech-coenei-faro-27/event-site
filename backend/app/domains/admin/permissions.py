@@ -76,6 +76,7 @@ class Permission(StrEnum):
     CONTENT_SITE = "content.site"
     CONTENT_PARTNERS = "content.partners"
     CONTENT_FILES = "content.files"
+    CONTENT_CFP = "content.cfp"
     # Communication
     SUPPORT_MANAGE = "support.manage"
     CAMPAIGNS_WRITE = "campaigns.write"
@@ -135,6 +136,7 @@ _GRANTED: dict[Permission, frozenset[Department]] = {
     _P.CONTENT_PARTNERS: frozenset({_D.COMERCIAL, _D.MARKETING}),
     # Public files (brochure, partners guide): only President and Tech.
     _P.CONTENT_FILES: frozenset(),
+    _P.CONTENT_CFP: frozenset({_D.MARKETING, _D.MESA}),
     _P.SUPPORT_MANAGE: frozenset({_D.MESA}),
     _P.CAMPAIGNS_WRITE: frozenset({_D.MARKETING}),
     _P.CAMPAIGNS_APPROVE: frozenset(),

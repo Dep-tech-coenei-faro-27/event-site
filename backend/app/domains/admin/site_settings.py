@@ -29,6 +29,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.db.locks import lock_until_commit
 from app.domains.admin.audit import AuditAction, record
 from app.domains.admin.models import SiteSetting
 from app.domains.admin.permissions import Permission
@@ -86,9 +87,55 @@ class SettingSpec:
             raise ValueError(f"{self.key}: only a choice has words")
 
 
+def _cfp_date(
+    key: str, label: str, *, default: datetime | None = None, nullable: bool = False
+) -> SettingSpec:
+    """A date of the Call for Papers page (``GET /api/cfp/dates``). The limits only
+    catch a mistyped year."""
+    return SettingSpec(
+        key,
+        "datetime",
+        read=Permission.CONTENT_CFP,
+        write=Permission.CONTENT_CFP,
+        label=f"Call for Papers: {label}",
+        default=default,
+        nullable=nullable,
+        minimum=datetime(2026, 1, 1, tzinfo=UTC),
+        maximum=datetime(2027, 12, 31, 23, 59, 59, tzinfo=UTC),
+    )
+
+
 # The closed list. A setting is added together with the feature that reads it (a key
-# nobody reads would only be a field that does nothing), so it is empty until then.
-SETTINGS: dict[str, SettingSpec] = {}
+# nobody reads would only be a field that does nothing).
+# The Call for Papers opens and closes on a date that always exists; the others are
+# empty until decided (the page then says "To be announced").
+SETTINGS: dict[str, SettingSpec] = {
+    entry.key: entry
+    for entry in (
+        _cfp_date(
+            "cfp_opens_at",
+            "abertura das submissões",
+            default=datetime(2027, 1, 1, tzinfo=UTC),
+        ),
+        _cfp_date(
+            "cfp_closes_at",
+            "prazo das submissões",
+            default=datetime(2027, 1, 31, 23, 59, 59, tzinfo=UTC),
+        ),
+        _cfp_date("cfp_notification_at", "resposta aos autores", nullable=True),
+        _cfp_date("cfp_camera_ready_at", "versão final (camera-ready)", nullable=True),
+        _cfp_date("cfp_registration_at", "inscrição dos autores", nullable=True),
+    )
+}
+
+# The dates of the Call for Papers that must come one after the other; one that is not
+# decided yet is skipped. The registration of the authors has no place in this order.
+CFP_DATE_ORDER = (
+    "cfp_opens_at",
+    "cfp_closes_at",
+    "cfp_notification_at",
+    "cfp_camera_ready_at",
+)
 
 _MISSING = object()
 _lock = threading.Lock()
@@ -150,7 +197,12 @@ def validate(spec: SettingSpec, value: object) -> object:
         ) from None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         raise SettingError("invalid_value", f"{spec.label} must include its time zone.")
-    parsed = parsed.astimezone(UTC).replace(microsecond=0)
+    try:
+        parsed = parsed.astimezone(UTC).replace(microsecond=0)
+    except OverflowError:  # year 1 or 9999 with an offset leaves the calendar
+        raise SettingError(
+            "invalid_value", f"{spec.label} must be a date and time."
+        ) from None
     if spec.minimum is not None and parsed < spec.minimum:
         raise SettingError("invalid_value", f"{spec.label} is too early.")
     if spec.maximum is not None and parsed > spec.maximum:
@@ -237,6 +289,38 @@ def describe(db: Session, spec: SettingSpec) -> dict:
     }
 
 
+def _lock_cfp_dates(db: Session, key: str) -> None:
+    """Two people changing two different dates at once would each check against the
+    other's old value: these changes wait for one another. Taken before the row."""
+    if key in CFP_DATE_ORDER:
+        lock_until_commit(db, "cfp_dates")
+
+
+def _check_cfp_order(db: Session, key: str, stored: str | None) -> None:
+    """Refuses a date of the Call for Papers that would not come after the ones before
+    it and before the ones after it. Only the pairs with ``key`` are compared, so two
+    wrong dates can be put right one at a time."""
+    if key not in CFP_DATE_ORDER or stored is None:
+        return
+    position = CFP_DATE_ORDER.index(key)
+    for index, other in enumerate(CFP_DATE_ORDER):
+        if index == position:
+            continue
+        row = db.get(SiteSetting, other, populate_existing=True)
+        spec = spec_for(other)
+        value = _to_json(spec, _fallback(spec)[0]) if row is None else row.value
+        if value is None:
+            continue
+        # One format and one time zone on both sides: the order of the text is the
+        # order of the dates.
+        if (value >= stored) if index < position else (value <= stored):
+            raise SettingError(
+                "dates_out_of_order",
+                "The dates must follow the order: opening, deadline, notification, "
+                "camera-ready.",
+            )
+
+
 def _locked_row(db: Session, key: str) -> SiteSetting | None:
     return db.scalar(
         select(SiteSetting)
@@ -258,6 +342,7 @@ def set_setting(db: Session, *, actor: User, key: str, value: object) -> Setting
     commits and then calls ``clear_cache``."""
     spec = spec_for(key)
     stored = validate(spec, value)
+    _lock_cfp_dates(db, key)
     row = _locked_row(db, key)
     current, source = (
         (row.value, "database") if row is not None else (_fallback(spec)[0], None)
@@ -265,6 +350,7 @@ def set_setting(db: Session, *, actor: User, key: str, value: object) -> Setting
     current = _to_json(spec, current)
     if row is not None and row.value == stored:
         return spec
+    _check_cfp_order(db, key, stored)
     if row is None:
         try:
             with db.begin_nested():
@@ -296,10 +382,12 @@ def set_setting(db: Session, *, actor: User, key: str, value: object) -> Setting
 def reset_setting(db: Session, *, actor: User, key: str) -> SettingSpec:
     """Remove the row so the environment variable (or the default) rules again."""
     spec = spec_for(key)
+    _lock_cfp_dates(db, key)
     row = _locked_row(db, key)
     if row is None:
         return spec
     old = row.value
+    _check_cfp_order(db, key, _to_json(spec, _fallback(spec)[0]))
     db.delete(row)
     db.flush()
     record(

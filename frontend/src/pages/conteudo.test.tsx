@@ -14,6 +14,7 @@ afterEach(() => {
 const PUBLIC_PAGES = [
   "/", "/sobre", "/agenda", "/equipa", "/bilhetes", "/informacao-ajuda",
   "/acessibilidade", "/termos", "/privacidade", "/conta", "/conta/criar", "/conta/recuperar",
+  "/call-for-papers",
 ];
 
 // Texto de marcador de posição que nunca deve chegar ao público.

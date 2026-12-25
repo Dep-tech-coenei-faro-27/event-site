@@ -1,3 +1,6 @@
+import type { CfpKey } from '../cfp/cfpApi';
+import { CFP_DATES } from '../cfp/cfpText';
+import { groupLabel } from '../cfp/committeeApi';
 import { departmentLabel } from '../departments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
@@ -12,6 +15,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'access.grant': 'Acesso dado',
   'access.revoke': 'Acesso retirado',
   'settings.update': 'Definição alterada',
+  'cfp.committee_add': 'Pessoa adicionada à comissão',
+  'cfp.committee_update': 'Pessoa da comissão alterada',
+  'cfp.committee_remove': 'Pessoa retirada da comissão',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
@@ -57,6 +63,32 @@ function formatValue(value: unknown): string {
     return value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value;
   }
   return '(valor)'; // listas e objetos não aparecem em bruto
+}
+
+/** As datas do Call for Papers aparecem pelo nome que o ecrã delas lhes dá, não pela chave. */
+const cfpDateName = (key: string): string | null =>
+  Object.prototype.hasOwnProperty.call(CFP_DATES, key) ? CFP_DATES[key as CfpKey].label : null;
+
+function describeSetting(key: string, detail: AuditEntry['detail']): string {
+  const date = cfpDateName(key);
+  const name = date ? `a data «${date}» do Call for Papers` : `a definição «${key}»`;
+  const show = (value: unknown) => (date && value === null ? 'por anunciar' : formatValue(value));
+  return detail.reset === true
+    ? `Repôs ${name} ao valor por omissão (era ${show(detail.old)})`
+    : `Mudou ${name} de ${show(detail.old)} para ${show(detail.new)}`;
+}
+
+const MEMBER_FIELDS: Record<string, string> = {
+  name: 'nome',
+  affiliation: 'instituição',
+  role: 'função',
+  section: 'grupo',
+};
+
+/** Uma entrada da comissão: diz o grupo e o número do registo, nunca o nome (o registo não o guarda). */
+function describeMember(entry: AuditEntry, verb: string, preposition: string): string {
+  const group = typeof entry.detail.section === 'string' ? groupLabel(entry.detail.section) : null;
+  return `${verb} uma pessoa ${preposition} ${group ?? 'comissão'} do Call for Papers (registo n.º ${entry.targetId ?? '?'})`;
 }
 
 const str = (value: unknown): string | null => (typeof value === 'string' && value !== '' ? value : null);
@@ -113,12 +145,23 @@ export function describeEntry(entry: AuditEntry): EntryText {
     case 'settings.update':
       return {
         ...base,
-        what:
-          detail.reset === true
-            ? `Repôs a definição «${settingKey}» ao valor por omissão (era ${formatValue(detail.old)})`
-            : `Mudou a definição «${settingKey}» de ${formatValue(detail.old)} para ${formatValue(detail.new)}`,
+        what: describeSetting(settingKey, detail),
         note: null,
       };
+    case 'cfp.committee_add':
+      return { ...base, what: describeMember(entry, 'Adicionou', 'à'), note: null };
+    case 'cfp.committee_update': {
+      const changed = Array.isArray(detail.changed)
+        ? detail.changed.filter((f): f is string => typeof f === 'string').map((f) => MEMBER_FIELDS[f] ?? f)
+        : [];
+      return {
+        ...base,
+        what: describeMember(entry, 'Alterou', 'da'),
+        note: changed.length > 0 ? `Mudou: ${changed.join(', ')}` : null,
+      };
+    }
+    case 'cfp.committee_remove':
+      return { ...base, what: describeMember(entry, 'Retirou', 'da'), note: null };
     case 'students.proof_approve': {
       const institution = str(detail.institution);
       return {

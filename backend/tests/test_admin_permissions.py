@@ -63,6 +63,7 @@ TABLE: dict[str, set[Department]] = {
     "content.site": {M},
     "content.partners": {C, M},
     "content.files": set(),
+    "content.cfp": {M, X},
     "support.manage": {X},
     "campaigns.write": {M},
     "campaigns.approve": set(),

@@ -5,7 +5,7 @@ from the panel; it is served at ``/brochura.pdf``. The bytes are kept in the dat
 with their size and hash, and who sent them.
 
 Revision ID: c5f0d3e8b726
-Revises: b4e9c2d7a615
+Revises: c7a1e5f3b928
 Create Date: 2026-12-12 20:00:00.000000
 
 """
@@ -18,7 +18,7 @@ from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "c5f0d3e8b726"
-down_revision: str | None = "b4e9c2d7a615"
+down_revision: str | None = "c7a1e5f3b928"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

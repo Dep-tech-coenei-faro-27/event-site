@@ -7,6 +7,7 @@ from app.domains.admin.models import (  # noqa: F401
     StaffAccess,
 )
 from app.domains.auth.models import ResetPasswordToken, RevokedToken  # noqa: F401
+from app.domains.cfp.models import CfpCommitteeMember  # noqa: F401
 from app.domains.payments.models import TicketTierPrice, Transaction  # noqa: F401
 from app.domains.students.models import (  # noqa: F401
     InstitutionNipc,

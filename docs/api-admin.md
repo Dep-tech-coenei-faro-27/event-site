@@ -60,7 +60,7 @@ As respostas de `/api/admin` e de `/api/auth` levam `Cache-Control: no-store`: n
 
 ## Definições (`site_settings`)
 
-Valores que a equipa muda no painel em vez de na VPS (limites, datas, interruptores). A **lista é fechada, em código** (`SETTINGS` em `app/domains/admin/site_settings.py`): cada chave diz o tipo (número inteiro com mínimo e máximo, sim/não, data, ou uma de poucas palavras), a permissão que a lê, a que a muda, a variável de ambiente de onde vem por omissão e se tem efeito imediato. Uma chave que não está na lista não se lê, não se escreve e não se guarda. **O modo dos pagamentos, as chaves do Stripe e qualquer segredo nunca são definições.** A lista começa vazia: cada definição entra no PR da funcionalidade que a usa (uma definição que ninguém lê seria só um campo que não faz nada).
+Valores que a equipa muda no painel em vez de na VPS (limites, datas, interruptores). A **lista é fechada, em código** (`SETTINGS` em `app/domains/admin/site_settings.py`): cada chave diz o tipo (número inteiro com mínimo e máximo, sim/não, data, ou uma de poucas palavras), a permissão que a lê, a que a muda, a variável de ambiente de onde vem por omissão e se tem efeito imediato. Uma chave que não está na lista não se lê, não se escreve e não se guarda. **O modo dos pagamentos, as chaves do Stripe e qualquer segredo nunca são definições.** Cada definição entra no PR da funcionalidade que a usa (uma definição que ninguém lê seria só um campo que não faz nada). Hoje: as datas do Call for Papers.
 
 - **Ordem de leitura** (`get_setting(db, chave)`): a linha na base de dados, depois a variável de ambiente, depois o valor por omissão. Apagar a linha (`DELETE`) devolve o comportamento anterior, por isso um valor errado nunca é um beco sem saída.
 - **Cache de 10 segundos** por processo (a escrita limpa a cache de quem escreve); as chaves `immediate` leem a base de dados sempre. O painel mostra sempre o valor guardado, nunca o da cache.
@@ -69,6 +69,44 @@ Valores que a equipa muda no painel em vez de na VPS (limites, datas, interrupto
 - **Valores estritos**: um número não aceita `true`, `1.5` nem texto; as datas levam fuso horário e guardam-se em UTC até ao segundo; só uma definição `nullable` aceita `null`.
 - Erros: `404` `unknown_setting`, `422` `invalid_value`, `403` `reauth_required` (as definições `sensitive` pedem a palavra-passe outra vez).
 - Duas pessoas a criar a mesma chave ao mesmo tempo deixam uma só linha (savepoint e bloqueio da linha; testado em Postgres).
+
+### Datas do Call for Papers
+
+As datas que a página `/call-for-papers` mostra. Ler e mudar pede `content.cfp` (Mesa do evento, Marketing, Presidente, Tech). A página lê-as em `GET /api/cfp/dates`, público e sem sessão, por isso uma alteração aparece sem deploy (no máximo uns 10 segundos depois, por causa da cache).
+
+| Chave | O que é | Por omissão |
+|---|---|---|
+| `cfp_opens_at` | Abertura das submissões | 2027-01-01 00:00 |
+| `cfp_closes_at` | Prazo das submissões (inclusive) | 2027-01-31 23:59:59 |
+| `cfp_notification_at` | Resposta aos autores | por decidir |
+| `cfp_camera_ready_at` | Versão final (camera-ready) | por decidir |
+| `cfp_registration_at` | Inscrição dos autores | por decidir |
+
+A abertura e o prazo existem sempre; as outras três aceitam `null` (a página diz «To be announced»). A página mostra só o dia, na hora de Lisboa: no verão, escreve a data com `+01:00`. As datas definidas têm de vir por esta ordem: abertura, prazo, resposta aos autores, versão final (a inscrição dos autores fica de fora). Uma alteração ou reposição que a parta é recusada com `422` `dates_out_of_order`, mesmo que duas pessoas guardem datas diferentes ao mesmo tempo. O prazo do site só liga e desliga o botão; **o prazo que conta é o do Microsoft CMT, muda-se nos dois sítios**.
+
+No painel muda-se em `/admin/call-for-papers`. Sem o ecrã, depois de entrar em `/admin`, na consola do browser:
+
+```js
+await fetch('/api/admin/settings/cfp_closes_at', {
+  method: 'PUT',
+  headers: { 'Content-Type': 'application/json', 'X-Admin-Request': '1' },
+  body: JSON.stringify({ value: '2027-02-14T23:59:59Z' }),
+}).then((r) => r.json());
+```
+
+Para voltar à data por omissão, o mesmo endereço com `method: 'DELETE'` (sem `body`).
+
+Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz que estão por confirmar e o botão de submeter fica desligado.
+
+### Comissão do Call for Papers
+
+A lista da aba «Committee». Fica na tabela `cfp_committee_members` e é pública: só tem o que a página mostra (`name`, `affiliation`, `role`, `section`). Gerir pede `content.cfp`.
+
+- `GET /api/cfp/committee`: pública, sem sessão, já pela ordem da página (em cada grupo, primeiro quem tem função, depois por nome).
+- `GET /api/admin/cfp/committee`: a mesma lista, com `id` e `updated_at`.
+- `POST /api/admin/cfp/committee`, `PUT /api/admin/cfp/committee/{id}` com `{"name", "affiliation", "role", "section"}`; `section` é `organizing` ou `program`, `role` pode ser `null`. `DELETE /api/admin/cfp/committee/{id}`.
+- Recusas: `409` `member_exists` (o mesmo nome no mesmo grupo), `409` `committee_full` (200 pessoas), `404` `member_not_found`, `422` (campos vazios ou compridos demais).
+- Registo de ações: `cfp.committee_add`, `cfp.committee_update`, `cfp.committee_remove`, com o número do registo, o grupo e os campos mudados, **sem o nome**.
 
 ## `GET /api/admin/audit` (permissão `audit.read`)
 

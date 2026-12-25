@@ -1,0 +1,582 @@
+/*
+ * «Call for Papers» (/call-for-papers). Escrito à mão (não há protótipo em `ui-ux/`), com as medidas das outras
+ * páginas e limitado a `body[data-page="call-for-papers"]`. A caixa do fim vem de `cta-card.css`.
+ */
+
+body[data-page="call-for-papers"] main {
+  padding-top: 64px; /* a barra de topo é fixa (64 px no telemóvel, 76 px a partir de 768 px) */
+  overflow-x: clip;
+  line-height: 1.65;
+  background: var(--bg);
+  color: var(--text);
+}
+@media (min-width: 768px) {
+  body[data-page="call-for-papers"] main {
+    padding-top: 76px;
+  }
+}
+body[data-page="call-for-papers"] main h1,
+body[data-page="call-for-papers"] main h2,
+body[data-page="call-for-papers"] main h3 {
+  font-family: Poppins, sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.06;
+}
+body[data-page="call-for-papers"] main h2 {
+  font-size: clamp(30px, 4vw, 44px);
+}
+body[data-page="call-for-papers"] main h3 {
+  margin-bottom: 12px;
+  font-size: 20px;
+}
+body[data-page="call-for-papers"] main a:not(.btn) {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+body[data-page="call-for-papers"] main .cfp-link {
+  color: var(--accent-strong);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+body[data-page="call-for-papers"] main button:focus-visible,
+body[data-page="call-for-papers"] main a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+body[data-page="call-for-papers"] main .eyebrow {
+  margin-bottom: 14px;
+  color: var(--accent-strong);
+  font: 700 11px/1.4 Montserrat, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+body[data-page="call-for-papers"] main .cfp-narrow {
+  max-width: 920px;
+}
+body[data-page="call-for-papers"] main .cfp-muted {
+  color: var(--muted);
+}
+
+/* Topo */
+body[data-page="call-for-papers"] main .page-hero {
+  padding: clamp(56px, 7vw, 88px) 0 clamp(48px, 6vw, 72px);
+  border-bottom: 1px solid var(--line);
+  background:
+    radial-gradient(circle at 50% -20%, rgba(0, 170, 255, 0.18), transparent 45%),
+    var(--bg);
+}
+body[data-page="call-for-papers"] main .cfp-intro {
+  text-align: center;
+}
+body[data-page="call-for-papers"] main .page-hero h1 {
+  font-size: clamp(42px, 6vw, 72px);
+}
+body[data-page="call-for-papers"] main .page-hero .lead {
+  max-width: 620px;
+  margin: 20px auto 0;
+  color: var(--muted);
+  font-size: clamp(17px, 2vw, 20px);
+}
+
+/* Os dois cartões de datas, iguais aos dias da Agenda */
+body[data-page="call-for-papers"] main .cfp-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* sempre lado a lado e colados: o texto por baixo é do escolhido */
+  margin-top: 40px;
+}
+/* Partilham a linha do meio; o escolhido fica por cima, para o contorno dele aparecer inteiro. */
+body[data-page="call-for-papers"] main .cfp-card + .cfp-card {
+  margin-left: -1px;
+}
+body[data-page="call-for-papers"] main .cfp-card[aria-pressed="true"],
+body[data-page="call-for-papers"] main .cfp-card:hover {
+  z-index: 1;
+}
+body[data-page="call-for-papers"] main .cfp-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+body[data-page="call-for-papers"] main .cfp-card small {
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+body[data-page="call-for-papers"] main .cfp-card strong {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+}
+body[data-page="call-for-papers"] main .cfp-card--deadline strong {
+  color: var(--accent-strong);
+  font-size: 26px;
+}
+body[data-page="call-for-papers"] main .cfp-card:hover,
+body[data-page="call-for-papers"] main .cfp-tab:hover {
+  border-color: var(--line-accent);
+}
+body[data-page="call-for-papers"] main .cfp-card[aria-pressed="true"],
+body[data-page="call-for-papers"] main .cfp-tab[aria-selected="true"] {
+  border-color: rgba(26, 178, 255, 0.7);
+  background: linear-gradient(rgba(26, 178, 255, 0.12), rgba(26, 178, 255, 0.12)), var(--surface);
+}
+body[data-page="call-for-papers"] main .cfp-card[aria-pressed="true"] small {
+  color: var(--accent-strong);
+}
+body[data-page="call-for-papers"] main .cfp-card-text {
+  padding: 22px 20px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  color: var(--muted);
+  background: var(--surface);
+}
+body[data-page="call-for-papers"] main .cfp-submit {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 26px;
+  text-align: center;
+}
+body[data-page="call-for-papers"] main .cfp-submit p,
+body[data-page="call-for-papers"] main .cfp-status {
+  color: #f2d99f;
+  font-size: 13px;
+}
+
+/* Secções */
+body[data-page="call-for-papers"] main .section {
+  position: relative;
+  overflow: hidden;
+  padding: 48px 0 clamp(64px, 8vw, 96px);
+}
+body[data-page="call-for-papers"] main .section > .container {
+  position: relative;
+  z-index: 1;
+}
+body[data-page="call-for-papers"] main > .section:not(.cfp-closing) {
+  background: var(--surface);
+}
+body[data-page="call-for-papers"] main > .section:not(.cfp-closing)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: var(--accent);
+  -webkit-mask: url("./assets/azulejo-pattern-transparent.webp") left top / 96px 96px repeat;
+  mask: url("./assets/azulejo-pattern-transparent.webp") left top / 96px 96px repeat;
+  opacity: 0.026;
+}
+
+/* Abas */
+body[data-page="call-for-papers"] main .cfp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  scroll-margin-top: 92px;
+}
+body[data-page="call-for-papers"] main .cfp-tab {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+body[data-page="call-for-papers"] main .cfp-tab[aria-selected="true"] {
+  color: var(--text);
+}
+body[data-page="call-for-papers"] main .cfp-panel {
+  padding-top: 48px;
+}
+body[data-page="call-for-papers"] main .cfp-heading {
+  margin-bottom: 36px;
+}
+body[data-page="call-for-papers"] main .cfp-heading .cfp-muted {
+  max-width: 700px;
+  margin-top: 16px;
+}
+body[data-page="call-for-papers"] main .cfp-block {
+  max-width: 700px;
+  margin-top: 40px;
+}
+
+/* Temas: lista simples, sem caixas (não são clicáveis) */
+body[data-page="call-for-papers"] main .cfp-topics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  gap: 14px 40px;
+  font-size: 17px;
+}
+body[data-page="call-for-papers"] main .cfp-topics li,
+body[data-page="call-for-papers"] main .cfp-pending li {
+  position: relative;
+  padding-left: 22px;
+}
+body[data-page="call-for-papers"] main .cfp-topics li::before,
+body[data-page="call-for-papers"] main .cfp-pending li::before {
+  content: "";
+  position: absolute;
+  top: 0.75em;
+  left: 0;
+  width: 8px;
+  border-top: 2px solid var(--accent); /* contorno: a mesma grossura a 125 % ou 150 % de escala */
+}
+
+/* Comissão: uma tabela por grupo, com a função logo a seguir à instituição */
+body[data-page="call-for-papers"] main .cfp-group + .cfp-group {
+  margin-top: 40px;
+}
+body[data-page="call-for-papers"] main .cfp-people {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed; /* as duas tabelas ficam com as colunas alinhadas uma com a outra */
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+body[data-page="call-for-papers"] main .cfp-people th,
+body[data-page="call-for-papers"] main .cfp-people td {
+  padding: 9px 14px;
+  text-align: left;
+  vertical-align: middle;
+}
+body[data-page="call-for-papers"] main .cfp-people thead th {
+  border-bottom: 1px solid var(--line-accent);
+  color: var(--subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+/* A coluna da função fica com o resto da largura. */
+body[data-page="call-for-papers"] main .cfp-people thead th:nth-child(1) {
+  width: 200px;
+}
+body[data-page="call-for-papers"] main .cfp-people thead th:nth-child(2) {
+  width: 260px;
+}
+body[data-page="call-for-papers"] main .cfp-people tbody th {
+  font-weight: 600;
+}
+body[data-page="call-for-papers"] main .cfp-people tbody tr:nth-child(even) {
+  background: rgba(255, 255, 255, 0.035);
+}
+body[data-page="call-for-papers"] main .cfp-people__role {
+  color: var(--accent-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* Requisitos */
+body[data-page="call-for-papers"] main .cfp-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 40px;
+}
+body[data-page="call-for-papers"] main .cfp-check li,
+body[data-page="call-for-papers"] main .cfp-ready__list li {
+  position: relative;
+  padding-left: 28px;
+}
+body[data-page="call-for-papers"] main .cfp-check li {
+  padding-bottom: 14px;
+}
+/* O mesmo visto das listas da «Sobre». Só de apresentação: não é um controlo. */
+body[data-page="call-for-papers"] main .cfp-check li::before,
+body[data-page="call-for-papers"] main .cfp-ready__list li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.26em;
+  width: 17px;
+  height: 17px;
+  background: var(--accent);
+  -webkit-mask: var(--svg-check) center / contain no-repeat;
+  mask: var(--svg-check) center / contain no-repeat;
+}
+body[data-page="call-for-papers"] main .cfp-check + p {
+  margin-top: 10px;
+}
+body[data-page="call-for-papers"] main .cfp-pending {
+  display: grid;
+  gap: 14px;
+  color: var(--muted);
+}
+
+/* Passos numerados */
+body[data-page="call-for-papers"] main .cfp-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: 32px 24px;
+  counter-reset: step;
+}
+body[data-page="call-for-papers"] main .cfp-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding-top: 20px;
+  border-top: 2px solid var(--line-accent);
+  counter-increment: step;
+}
+body[data-page="call-for-papers"] main .cfp-steps li::before {
+  content: counter(step, decimal-leading-zero) / "";
+  display: block;
+  margin-bottom: 12px;
+  color: var(--accent);
+  font: 800 40px/1 Montserrat, sans-serif;
+  letter-spacing: -0.04em;
+}
+body[data-page="call-for-papers"] main .cfp-steps li .cfp-muted {
+  margin-bottom: 10px;
+}
+/* As ligações dos três passos ficam à mesma altura, seja qual for o texto de cada um. */
+body[data-page="call-for-papers"] main .cfp-steps li > a,
+body[data-page="call-for-papers"] main .cfp-steps li > .cfp-link {
+  margin-top: auto;
+}
+
+/* Revisão: linha do tempo, um ponto por passo ligado ao seguinte */
+body[data-page="call-for-papers"] main .cfp-timeline li {
+  position: relative;
+  padding: 0 0 26px 34px;
+}
+body[data-page="call-for-papers"] main .cfp-timeline li:last-child {
+  padding-bottom: 0;
+}
+body[data-page="call-for-papers"] main .cfp-timeline li::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 0;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+}
+body[data-page="call-for-papers"] main .cfp-timeline li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 19px;
+  bottom: 1px;
+  left: 5px;
+  border-left: 2px solid var(--line-accent);
+}
+body[data-page="call-for-papers"] main .cfp-timeline h3 {
+  margin-bottom: 4px;
+  font-size: 17px;
+}
+
+/* Lista de verificação e botão do CMT */
+body[data-page="call-for-papers"] main .cfp-ready {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: hidden;
+  margin-top: 48px;
+  border: 1px solid var(--line-accent);
+  border-radius: var(--radius-lg);
+  background: var(--panel);
+}
+body[data-page="call-for-papers"] main .cfp-ready__list {
+  flex: 1 1 380px;
+  min-width: 0;
+  padding: 32px;
+}
+body[data-page="call-for-papers"] main .cfp-ready__list ul {
+  display: grid;
+  gap: 14px;
+}
+body[data-page="call-for-papers"] main .cfp-ready__action {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 14px;
+  padding: 32px;
+  background: rgba(26, 178, 255, 0.12);
+}
+body[data-page="call-for-papers"] main .cfp-ready__action .eyebrow {
+  margin: 0;
+}
+body[data-page="call-for-papers"] main .cfp-ready__action .cfp-muted {
+  font-size: 13px;
+}
+body[data-page="call-for-papers"] main .cfp-ready__date {
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+/* Datas: as linhas são o topo de cada uma, e desaparecem à volta da data destacada */
+body[data-page="call-for-papers"] main .cfp-date {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 18px 16px;
+  border: 1px solid transparent;
+  border-top-color: var(--line);
+}
+body[data-page="call-for-papers"] main .cfp-date:first-child {
+  border-top-color: transparent;
+}
+body[data-page="call-for-papers"] main .cfp-date[aria-current="step"] {
+  margin: 4px 0;
+  border-color: var(--accent);
+  border-radius: 12px;
+  background: rgba(26, 178, 255, 0.12);
+  font-weight: 700;
+}
+body[data-page="call-for-papers"] main .cfp-date[aria-current="step"] + .cfp-date {
+  border-top-color: transparent;
+}
+body[data-page="call-for-papers"] main .cfp-date dt span {
+  margin-left: 10px;
+  color: var(--accent-strong);
+  font-size: 12px;
+}
+body[data-page="call-for-papers"] main .cfp-date dd {
+  font-weight: 700;
+}
+body[data-page="call-for-papers"] main .cfp-date dd.cfp-date__pending {
+  color: var(--subtle);
+  font-weight: 400;
+}
+body[data-page="call-for-papers"] main .cfp-place {
+  margin-top: 28px;
+  color: var(--accent-strong);
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Perguntas: o mesmo acordeão da «Informações e ajuda» */
+body[data-page="call-for-papers"] main .faq-item {
+  margin-bottom: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+body[data-page="call-for-papers"] main .faq-item:has(.faq-question[aria-expanded="true"]) {
+  border-color: var(--line-accent);
+  background: #0a1930;
+}
+body[data-page="call-for-papers"] main .faq-question {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 58px;
+  padding: 16px 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  cursor: pointer;
+}
+body[data-page="call-for-papers"] main .faq-question::after {
+  content: "";
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-left: 18px;
+  background: var(--accent);
+  -webkit-mask: var(--svg-plus) center / contain no-repeat;
+  mask: var(--svg-plus) center / contain no-repeat;
+}
+body[data-page="call-for-papers"] main .faq-question[aria-expanded="true"]::after {
+  -webkit-mask-image: var(--svg-minus);
+  mask-image: var(--svg-minus);
+}
+body[data-page="call-for-papers"] main .faq-answer {
+  overflow: hidden;
+  padding: 0 30px 17px 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+/* Fim: contacto e agradecimento ao CMT */
+body[data-page="call-for-papers"] main .cfp-closing {
+  padding: clamp(72px, 9vw, 112px) 0 48px;
+}
+body[data-page="call-for-papers"] main .cta h2 {
+  max-width: 650px;
+}
+body[data-page="call-for-papers"] main .cta p {
+  margin-top: 18px;
+}
+body[data-page="call-for-papers"] main .actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 30px;
+}
+body[data-page="call-for-papers"] main .cfp-acknowledgment {
+  max-width: 860px;
+  margin: 48px auto 0;
+  color: var(--subtle);
+  font-size: 12px;
+  text-align: center;
+}
+
+/* Telemóvel */
+@media (max-width: 620px) {
+  body[data-page="call-for-papers"] main .cfp-card {
+    padding: 12px;
+  }
+  body[data-page="call-for-papers"] main .cfp-card small {
+    font-size: 10px;
+    letter-spacing: 0.08em;
+  }
+  body[data-page="call-for-papers"] main .cfp-card strong {
+    font-size: 17px;
+  }
+  /* As abas enchem cada linha, sem ficar uma sozinha a meio. */
+  body[data-page="call-for-papers"] main .cfp-tab {
+    flex: 1 1 auto;
+  }
+  /* Comissão: nome e função numa linha, instituição por baixo; os títulos das colunas ficam só para leitores de ecrã. */
+  body[data-page="call-for-papers"] main .cfp-people,
+  body[data-page="call-for-papers"] main .cfp-people tbody {
+    display: block;
+  }
+  body[data-page="call-for-papers"] main .cfp-people thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  body[data-page="call-for-papers"] main .cfp-people tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    column-gap: 12px;
+    padding: 10px 12px;
+  }
+  body[data-page="call-for-papers"] main .cfp-people tbody th,
+  body[data-page="call-for-papers"] main .cfp-people tbody td {
+    padding: 0;
+  }
+  body[data-page="call-for-papers"] main .cfp-people tbody td.cfp-muted {
+    order: 1;
+    flex-basis: 100%;
+  }
+}
