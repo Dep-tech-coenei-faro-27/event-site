@@ -11,6 +11,7 @@ import AdminHome from './AdminHome';
 import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
+import FilesPage from './files/FilesPage';
 import RequirePermission from './RequirePermission';
 import PaymentPage from './payments/PaymentPage';
 import PaymentsPage from './payments/PaymentsPage';
@@ -120,6 +121,18 @@ export default function AdminRoutes() {
               </RequirePermission>
             }
           />
+          {/* A pasta aberta vai no endereço (`/admin/ficheiros/documentos`): o «Voltar» do browser e os links funcionam. */}
+          {['ficheiros', 'ficheiros/:folder'].map((path) => (
+            <Route
+              key={path}
+              path={path}
+              element={
+                <RequirePermission permission="content.files">
+                  <FilesPage />
+                </RequirePermission>
+              }
+            />
+          ))}
           <Route
             path="call-for-papers"
             element={

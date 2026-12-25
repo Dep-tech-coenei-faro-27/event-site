@@ -66,8 +66,7 @@ export default function AuditPage() {
   return (
     <>
       <PageHero title="Registo de ações">
-        O que foi feito no painel e pelos comandos da VPS, da ação mais recente para a mais antiga. É só para ler: o registo
-        não se altera.
+        Consulta o que foi feito no painel e na VPS, do mais recente para o mais antigo.
       </PageHero>
 
       <section aria-labelledby="audit-title" className="card">

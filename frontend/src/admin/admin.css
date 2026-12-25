@@ -1207,6 +1207,269 @@
   gap: 8px;
 }
 
+/* Ficheiros: o explorador (barra de endereço, barra de ações e lista). Só aqui; nada disto serve outra página. */
+.adm .adm-fx {
+  border: 1px solid var(--adm-line);
+  background: var(--adm-panel);
+  /* As quebras do explorador dependem da largura dele, não da do ecrã (o menu lateral muda a largura útil). */
+  container-type: inline-size;
+}
+
+.adm .adm-fx-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .adm-fx-iconbtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  background: none;
+  color: #fff;
+  cursor: pointer;
+}
+
+.adm .adm-fx-iconbtn:hover:not(:disabled) {
+  background: rgba(215, 227, 244, 0.08);
+}
+
+.adm .adm-fx-cmd:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  color: #fff;
+}
+
+.adm .adm-fx-iconbtn:disabled,
+.adm .adm-fx-cmd:disabled,
+.adm .adm-fx-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.adm .adm-fx-crumbs {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1px solid var(--adm-line-strong);
+  background: var(--adm-bg);
+  color: var(--adm-accent-strong);
+}
+
+.adm .adm-fx-crumbs ol {
+  display: flex;
+  min-width: 0;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 600 13px Poppins, system-ui, sans-serif;
+}
+
+.adm .adm-fx-crumbs li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.adm .adm-fx-crumbs li > svg {
+  flex: none;
+  color: var(--adm-subtle);
+}
+
+.adm .adm-fx-crumbs a {
+  color: var(--adm-accent-strong);
+}
+
+.adm .adm-fx-crumbs [aria-current='page'] {
+  overflow: hidden;
+  color: #fff;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* «Nova pasta» e «Carregar»: só o ícone quando o explorador é estreito (o texto fica para os leitores de ecrã). */
+.adm .adm-fx-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  gap: 8px;
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+
+.adm .adm-fx-lbl {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@container (min-width: 600px) {
+  .adm .adm-fx-btn {
+    width: auto;
+    padding: 0 18px;
+  }
+
+  .adm .adm-fx-lbl {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip: auto;
+  }
+}
+
+.adm .adm-fx-cmds {
+  display: flex;
+  align-items: stretch;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--adm-line);
+  background: rgba(215, 227, 244, 0.03);
+}
+
+/* Como o menu do painel no telemóvel: uma faixa que desliza, sem quebrar em linhas. */
+.adm .adm-fx-cmd {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  min-height: 46px;
+  box-sizing: border-box;
+  padding: 0 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--adm-muted);
+  font: 500 13px Poppins, system-ui, sans-serif;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.adm .adm-fx-cmd.is-danger {
+  color: var(--adm-bad);
+}
+
+.adm .adm-fx-hint {
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--adm-line);
+  color: var(--adm-subtle);
+  font: 400 12px/1.5 Poppins, system-ui, sans-serif;
+}
+
+.adm .adm-fx-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.adm .adm-fx-table th[scope='col'] {
+  padding: 9px 20px;
+  border-bottom: 1px solid var(--adm-line);
+  color: var(--adm-subtle);
+  font: 700 11px Poppins, system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.adm .adm-fx-table tbody tr {
+  border-bottom: 1px solid rgba(215, 227, 244, 0.06);
+}
+
+.adm .adm-fx-table tbody th,
+.adm .adm-fx-table tbody td {
+  padding: 0 20px;
+  color: var(--adm-muted);
+  font: 400 13px Poppins, system-ui, sans-serif;
+  vertical-align: middle;
+}
+
+.adm .adm-fx-table tbody th {
+  padding: 0;
+  font-weight: 600;
+}
+
+.adm .adm-fx-table tbody td {
+  padding-block: 10px;
+}
+
+.adm .adm-fx-table tr.is-selected > * {
+  background: rgba(26, 178, 255, 0.14);
+}
+
+.adm .adm-fx-table tr.is-selected > th {
+  box-shadow: inset 3px 0 0 var(--adm-accent-strong);
+}
+
+.adm .adm-fx-table .adm-fx-num {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.adm .adm-fx-name {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 0 20px;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: 600 14px Poppins, system-ui, sans-serif;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: default;
+}
+
+.adm .adm-fx-name svg {
+  flex: none;
+  color: var(--adm-subtle);
+}
+
+.adm .adm-fx-name.is-folder svg {
+  color: var(--adm-accent-strong);
+}
+
+.adm .adm-fx-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 24px;
+  padding: 10px 20px;
+  color: var(--adm-subtle);
+  font: 400 12px Poppins, system-ui, sans-serif;
+}
+
+@media (max-width: 720px) {
+  .adm .adm-fx-hide {
+    display: none;
+  }
+}
+
 .adm .adm-list {
   display: grid;
   gap: 10px;
