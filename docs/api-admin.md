@@ -271,3 +271,20 @@ Tudo o que se muda na área de administração, e o que os comandos da VPS mudam
 Regista-a no `router` de `app/domains/admin/router.py` (um `AdminRouter`) e declara **sempre** a permissão: `staff: StaffSession = Depends(require(Permission.X))`, ou `require_any_staff` se bastar ter um departamento. A dependência do router por si só não conta: **sem uma declarada na própria rota o servidor não arranca**. Se a rota escreve dados, declara também a ação do registo (`openapi_extra=audited(AuditAction.X)`); um `POST` que só lê usa `read_only_post()`. O teste `tests/test_admin_access.py` percorre as rotas reais de `/api/admin` e exige `401` para anónimos, `403` para uma conta sem departamento e o resultado certo de cada departamento (comparado com uma cópia independente da tabela, em `tests/test_admin_permissions.py`).
 
 Uma permissão nova: acrescenta-a a `Permission`, diz que departamentos a têm em `permissions.py`, e atualiza a tabela de `painel-admin-permissoes.md` e a cópia do teste.
+
+## Parceiros e patrocinadores (`content.partners`, só Presidente e Tech)
+
+O que se guarda aparece logo na página inicial. Os logótipos só podem ser **WebP** (até 500 KB e 2000 píxeis
+de lado, sem animação) e são guardados tal como são enviados, na base de dados. Níveis: `diamond`, `gold`,
+`silver`, `partner`.
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/partners` | Lista, por nível e pela ordem escolhida |
+| `POST /api/admin/content/partners` | Multipart `name`, `tier`, `logo` |
+| `PUT /api/admin/content/partners/{id}` | Multipart com o que muda (`name`, `tier`, `logo`) |
+| `PUT /api/admin/content/partners/order` | `{"tier": "gold", "ids": [3, 1, 2]}`, com todas as empresas do nível |
+| `DELETE /api/admin/content/partners/{id}` | Remove a empresa e o logótipo que ficar sem uso |
+
+As escritas pedem a palavra-passe outra vez e têm limite por minuto (`RATE_LIMIT_ADMIN_CONTENT_PER_MINUTE`).
+Público: `GET /api/content/parceiros` e `GET /api/content/media/{sha256}.webp`.
