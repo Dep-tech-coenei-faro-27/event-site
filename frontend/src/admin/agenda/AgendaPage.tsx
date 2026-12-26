@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom';
 import { AGENDA_DAYS } from '../../content/agenda';
 import { usePageMeta } from '../../utils/usePageMeta';
 import PageHero from '../PageHero';
@@ -24,10 +25,18 @@ export default function AgendaPage() {
   usePageMeta('Agenda · Painel ENEI 2027', 'O programa do evento.');
   const editor = useContentEditor<AgendaList, Open>(listAgenda);
   const { list, open, show, close, busy, dialogError, run } = editor;
+  // `?dia=sexta` no endereço; sem ele (ou com um valor que não existe) aparecem os quatro dias.
+  const [params, setParams] = useSearchParams();
+  const filter = AGENDA_DAYS.find((day) => day.key === params.get('dia'))?.key ?? null;
+  const showDay = (key: Session['day'] | null) => setParams(key ? { dia: key } : {}, { replace: true });
 
   const save = (draft: SessionDraft) => {
     const editing = open?.mode === 'edit' ? open.session : null;
-    void run(() => (editing ? updateSession(editing.id, draft) : addSession(draft)), 'Guardado. Já aparece no site.');
+    void run(async () => {
+      await (editing ? updateSession(editing.id, draft) : addSession(draft));
+      // Guardada noutro dia: passa para ele, para não desaparecer da vista.
+      if (filter && draft.day !== filter) showDay(draft.day);
+    }, 'Guardado. Já aparece no site.');
   };
 
   return (
@@ -40,13 +49,27 @@ export default function AgendaPage() {
         editor={editor}
         errorTitle="Não foi possível carregar a agenda."
       >
+        {list && (
+          <div className="adm-days" role="group" aria-label="Filtrar por dia">
+            <button type="button" aria-pressed={!filter} onClick={() => showDay(null)}>
+              <small>TODOS</small> <strong>{AGENDA_DAYS.length} dias</strong>
+            </button>
+            {AGENDA_DAYS.map(({ key, tab, short }) => (
+              <button key={key} type="button" aria-pressed={filter === key} onClick={() => showDay(key)}>
+                <small>{tab}</small> <strong>{short}</strong>
+              </button>
+            ))}
+          </div>
+        )}
         {list &&
-          AGENDA_DAYS.map(({ key, label }) => {
+          AGENDA_DAYS.filter(({ key }) => !filter || key === filter).map(({ key, label }) => {
             const sessions = list.items.filter((session) => session.day === key);
+            const [weekday, date] = label.split(', ');
             return (
-              <div key={key} className="adm-cfp-group">
+              <div key={key} className="adm-cfp-group adm-agenda-day">
                 <h3>
-                  {label} <span>({sessions.length})</span>
+                  <strong>{weekday}</strong> <span>{date}</span>{' '}
+                  <span className="adm-agenda-count">{sessions.length === 1 ? '1 atividade' : `${sessions.length} atividades`}</span>
                 </h3>
                 {sessions.length === 0 && <p className="note">Sem atividades neste dia.</p>}
                 <ul className="adm-cfp-people" aria-label={label}>
@@ -73,6 +96,7 @@ export default function AgendaPage() {
       {list && (open?.mode === 'add' || open?.mode === 'edit') && (
         <SessionDialog
           session={open.mode === 'edit' ? open.session : null}
+          day={filter}
           limits={list}
           busy={busy}
           error={dialogError}

@@ -6,6 +6,7 @@ import ImageField from '../ui/ImageField';
 import SelectMenu from '../ui/SelectMenu';
 import TextField from '../ui/TextField';
 import { useFormProblem } from '../useFormProblem';
+import IconPicker from './IconPicker';
 import {
   CATEGORY_OPTIONS,
   DAY_OPTIONS,
@@ -28,6 +29,7 @@ const EMPTY: SessionFields = {
   speaker: '',
   company: '',
   announce: '',
+  icon: '',
   paid: false,
   hidden: false,
 };
@@ -45,6 +47,8 @@ function fieldsProblem({ title, start, end, kind }: SessionFields): string | nul
 interface SessionDialogProps {
   /** `null`: uma atividade nova. */
   session: Session | null;
+  /** O dia que se está a ver: é o que uma atividade nova traz escolhido. */
+  day: Session['day'] | null;
   limits: ImageLimits;
   busy: boolean;
   /** O que o servidor recusou. */
@@ -55,8 +59,8 @@ interface SessionDialogProps {
 }
 
 /** Uma atividade, com o que o cartão da Agenda mostra. */
-export default function SessionDialog({ session, limits, busy, error, onSave, onEdit, onCancel }: SessionDialogProps) {
-  const [fields, setFields] = useState<SessionFields>(session ?? EMPTY);
+export default function SessionDialog({ session, day, limits, busy, error, onSave, onEdit, onCancel }: SessionDialogProps) {
+  const [fields, setFields] = useState<SessionFields>(session ?? { ...EMPTY, day: day ?? EMPTY.day });
   const [image, setImage] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const { problem, setProblem, change } = useFormProblem(onEdit);
@@ -65,6 +69,9 @@ export default function SessionDialog({ session, limits, busy, error, onSave, on
   // Só as palestras e os workshops têm orador no cartão; a imagem é então o retrato.
   const speaks = fields.category !== 'encontro';
   const portrait = speaks && fields.speaker.trim() !== '';
+  // Um momento não tem silhueta: ao mudar de cartão volta ao ícone de origem.
+  const icon = speaks || fields.icon !== 'portrait' ? fields.icon : '';
+  const hasImage = image !== null || (Boolean(session?.imageUrl) && !removeImage);
 
   const set = <K extends keyof SessionFields>(name: K) =>
     change((value: SessionFields[K]) => setFields((current) => ({ ...current, [name]: value })));
@@ -84,6 +91,7 @@ export default function SessionDialog({ session, limits, busy, error, onSave, on
       speaker: speaks ? speaker.trim() : '',
       company: portrait ? company.trim() : '',
       announce: speaks ? announce.trim() : '',
+      icon,
       paid,
       hidden,
       image,
@@ -125,6 +133,7 @@ export default function SessionDialog({ session, limits, busy, error, onSave, on
         onChange={change(setImage)}
       />
       {session?.imageUrl && !image && <CheckField label="Tirar a imagem atual" checked={removeImage} onChange={change(setRemoveImage)} />}
+      {!hasImage && <IconPicker value={icon || (speaks ? 'portrait' : 'activity')} speaks={speaks} onChange={set('icon')} />}
       <CheckField label="Paga à parte, com inscrição obrigatória" checked={fields.paid} onChange={set('paid')} />
       <CheckField label="Esconder do site" checked={fields.hidden} onChange={set('hidden')} />
     </ContentDialog>

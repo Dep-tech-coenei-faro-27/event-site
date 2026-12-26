@@ -144,6 +144,7 @@ const ACTIVITY_FIELDS: Record<string, string> = {
   title: 'o título',
   kind: 'o tipo',
   category: 'o cartão',
+  icon: 'o ícone',
   location: 'o local',
   speaker: 'o orador',
   company: 'a organização',

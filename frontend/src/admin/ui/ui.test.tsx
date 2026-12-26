@@ -76,6 +76,51 @@ describe('Dialog', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
   });
 
+  const veil = () => screen.getByRole('dialog').parentElement!;
+  const tap = (from: Element, to: Element = from) => {
+    fireEvent.pointerDown(from);
+    fireEvent.click(to);
+  };
+
+  it('um clique fora fecha; dentro, ou começado lá dentro, não', () => {
+    render(<Opener />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    const field = screen.getByLabelText('Campo');
+    tap(field);
+    tap(screen.getByRole('dialog'));
+    tap(field, veil()); // selecionar texto e largar fora
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(fireEvent.mouseDown(veil())).toBe(false); // o foco fica lá dentro
+    expect(fireEvent.mouseDown(field)).toBe(true);
+    tap(veil());
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('com closable falso, um clique fora não fecha', () => {
+    render(<Opener closable={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+    tap(veil());
+    expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('com uma lista aberta lá dentro, o primeiro clique fora não fecha o diálogo', () => {
+    const closed = vi.fn();
+    const { rerender } = render(
+      <Dialog title="A" onClose={closed}>
+        <button aria-expanded="true">Lista</button>
+      </Dialog>,
+    );
+    tap(veil());
+    expect(closed).not.toHaveBeenCalled();
+    rerender(
+      <Dialog title="A" onClose={closed}>
+        <button aria-expanded="false">Lista</button>
+      </Dialog>,
+    );
+    tap(veil());
+    expect(closed).toHaveBeenCalledTimes(1);
+  });
+
   it('com dois abertos, só o de cima responde ao Esc', () => {
     const closed: string[] = [];
     render(

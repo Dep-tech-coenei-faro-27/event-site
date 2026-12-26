@@ -60,15 +60,50 @@ describe('AgendaPage', () => {
 
     await find('Alterar: Abertura, Sexta-feira 10:00');
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'Quinta-feira, 1 de abril (0)',
-      'Sexta-feira, 2 de abril (1)',
-      'Sábado, 3 de abril (1)',
-      'Domingo, 4 de abril (0)',
+      'Quinta-feira 1 de abril 0 atividades',
+      'Sexta-feira 2 de abril 1 atividade',
+      'Sábado 3 de abril 1 atividade',
+      'Domingo 4 de abril 0 atividades',
     ]);
     expect(screen.getByText('10:00 – 11:00')).toBeTruthy();
     expect(screen.getByText('Palestra · Auditório 1 · Ana')).toBeTruthy();
     expect(screen.getByText('Noite · Paga · Escondida')).toBeTruthy();
     expect(screen.getByText('21:30')).toBeTruthy();
+    expect((await axe(document.body, AXE)).violations).toEqual([]);
+  });
+
+  it('filtra por dia, e uma atividade nova vem com o dia que se está a ver', async () => {
+    let sent: FormData | undefined;
+    page([row(1, 'Abertura'), row(2, 'Rally', { day: 'sabado' })], {
+      'POST /admin/content/agenda': (init) => {
+        sent = init?.body as FormData;
+        return json(201, row(3, 'Novo', { day: String(sent.get('day')) }));
+      },
+    });
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.querySelector('strong')?.textContent);
+
+    fireEvent.click(await find('SÁBADO 3 Abr'));
+    expect(headings()).toEqual(['Sábado']);
+    expect(screen.queryByText('Abertura')).toBeNull();
+    expect((await find('SÁBADO 3 Abr')).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(await find('Adicionar atividade'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('combobox', { name: 'Dia' }).textContent).toContain('Sábado');
+
+    // Guardada noutro dia: o filtro passa para ele, para não desaparecer da vista.
+    pick(dialog, 'Dia', 'Domingo, 4 de abril');
+    type(dialog, 'Título', 'Novo');
+    type(dialog, 'Início', '10:00');
+    type(dialog, 'Tipo', 'Teste');
+    save(dialog);
+    await closed();
+    expect(sent?.get('day')).toBe('domingo');
+    // O router muda o endereço numa transição, que pode chegar depois de o diálogo fechar.
+    await waitFor(() => expect(headings()).toEqual(['Domingo']), SLOW);
+
+    fireEvent.click(await find('TODOS 4 dias'));
+    expect(headings()).toEqual(['Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']);
     expect((await axe(document.body, AXE)).violations).toEqual([]);
   });
 
@@ -147,6 +182,43 @@ describe('AgendaPage', () => {
     save(dialog);
     expect(alert()).toBe('A imagem tem de ser WebP.');
     expect(countCalls(view.calls, 'POST /admin/content/agenda')).toBe(0);
+  });
+
+  it('o ícone só se escolhe quando não há fotografia; a silhueta só nos cartões com orador', async () => {
+    const view = page([row(2, 'Abertura', { category: 'encontro', icon: 'meal', image_url: '/api/content/media/a.webp' })], {
+      'PUT /admin/content/agenda/2': () => json(200, row(2, 'Abertura')),
+    });
+
+    fireEvent.click(await find('Alterar: Abertura, Sexta-feira 10:00'));
+    const dialog = screen.getByRole('dialog');
+    const picker = () => within(dialog).queryByRole('group', { name: 'Placeholder (Sem foto)' });
+    const chosen = () => within(picker()!).getAllByRole<HTMLInputElement>('radio').find((radio) => radio.checked)?.value;
+
+    expect(picker()).toBeNull();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Tirar a imagem atual' }));
+    expect(chosen()).toBe('meal');
+    expect(within(dialog).queryByRole('radio', { name: 'Silhueta' })).toBeNull();
+    pick(dialog, 'Cartão', 'Palestra');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Silhueta' }));
+    pick(dialog, 'Cartão', 'Momento (refeição, noite, convívio)');
+    expect(chosen()).toBe('activity');
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'Troféu' }));
+    expect((await axe(document.body, AXE)).violations).toEqual([]);
+    save(dialog);
+
+    await closed();
+    const body = view.calls.find((call) => call.method === 'PUT')!.body as FormData;
+    expect(body.get('icon')).toBe('trophy');
+  });
+
+  it('escolher uma fotografia esconde o ícone', async () => {
+    page([]);
+
+    fireEvent.click(await find('Adicionar atividade'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: 'Ecrã' }).checked).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Imagem da atividade (opcional)'), { target: { files: [webp()] } });
+    expect(within(dialog).queryByRole('radio', { name: 'Ecrã' })).toBeNull();
   });
 
   it('altera: o que se apaga deixa de ir, e a recusa do servidor fica no diálogo', async () => {
