@@ -290,3 +290,23 @@ describe('describeEntry: ficheiros do site', () => {
     );
   });
 });
+
+describe('describeEntry: a equipa', () => {
+  const base = { targetType: 'member', targetId: '12', targetName: null };
+
+  it('adicionar, alterar e remover dizem o departamento e o que mudou, nunca um nome', () => {
+    const add = describeEntry(entry({ ...base, action: 'content.member_add', detail: { department: 'logistica' } }));
+    expect(add.what).toBe('Adicionou uma pessoa da equipa (Logística)');
+    const update = describeEntry(
+      entry({ ...base, action: 'content.member_update', detail: { department: 'direcao', changed: ['role', 'image'] } }),
+    );
+    expect([update.what, update.note]).toEqual(['Alterou uma pessoa da equipa (Direção)', 'Mudou: o cargo, a fotografia']);
+    expect(describeEntry(entry({ ...base, action: 'content.member_remove' })).what).toBe('Removeu uma pessoa da equipa');
+  });
+
+  it('as duas ordens', () => {
+    const people = describeEntry(entry({ ...base, action: 'content.member_reorder', detail: { department: 'comercial', count: 3 } }));
+    expect(people.what).toBe('Mudou a ordem das pessoas de Comercial');
+    expect(describeEntry(entry({ ...base, action: 'content.team_order' })).what).toBe('Mudou a ordem dos departamentos da equipa');
+  });
+});

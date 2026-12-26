@@ -2,6 +2,7 @@ import type { CfpKey } from '../cfp/cfpApi';
 import { CFP_DATES } from '../cfp/cfpText';
 import { groupLabel } from '../cfp/committeeApi';
 import { departmentLabel } from '../departments';
+import { teamDepartmentLabel } from '../../data/teamDepartments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { formatSize } from '../files/filesApi';
@@ -23,6 +24,11 @@ export const ACTION_LABELS: Record<string, string> = {
   'content.partner_update': 'Empresa alterada',
   'content.partner_remove': 'Empresa removida',
   'content.partner_reorder': 'Ordem das empresas alterada',
+  'content.member_add': 'Pessoa adicionada à equipa',
+  'content.member_update': 'Pessoa da equipa alterada',
+  'content.member_remove': 'Pessoa removida da equipa',
+  'content.member_reorder': 'Ordem das pessoas alterada',
+  'content.team_order': 'Ordem dos departamentos alterada',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
@@ -125,6 +131,15 @@ function targetPerson(entry: AuditEntry): string {
 }
 
 const PARTNER_FIELDS: Record<string, string> = { name: 'o nome', tier: 'o nível', image: 'o logótipo' };
+const PERSON_FIELDS: Record<string, string> = { name: 'o nome', role: 'o cargo', department: 'o departamento', image: 'a fotografia' };
+
+/** «Mudou: …», com os campos pelo nome; `null` se a entrada não os traz. */
+function changedNote(changed: unknown, labels: Record<string, string>): string | null {
+  const fields = Array.isArray(changed)
+    ? changed.filter((f): f is string => typeof f === 'string').map((f) => labels[f] ?? f)
+    : [];
+  return fields.length > 0 ? `Mudou: ${fields.join(', ')}` : null;
+}
 
 /** Cada ação numa frase em português. Nunca JSON cru; uma ação nova aparece pelo nome técnico. */
 export function describeEntry(entry: AuditEntry): EntryText {
@@ -176,19 +191,36 @@ export function describeEntry(entry: AuditEntry): EntryText {
       const level = str(detail.tier);
       const verb =
         entry.action === 'content.partner_add' ? 'Adicionou' : entry.action === 'content.partner_update' ? 'Alterou' : 'Removeu';
-      const changed = Array.isArray(detail.changed)
-        ? detail.changed.filter((f): f is string => typeof f === 'string').map((f) => PARTNER_FIELDS[f] ?? f)
-        : [];
       return {
         ...base,
         what: `${verb} a empresa ${name}${level ? ` (${tierLabel(level)})` : ''}`,
-        note: changed.length > 0 ? `Mudou: ${changed.join(', ')}` : null,
+        note: changedNote(detail.changed, PARTNER_FIELDS),
       };
     }
     case 'content.partner_reorder': {
       const level = str(detail.tier) ?? entry.targetId ?? '?';
       return { ...base, what: `Mudou a ordem das empresas de ${tierLabel(level)}`, note: null };
     }
+    case 'content.member_add':
+    case 'content.member_update':
+    case 'content.member_remove': {
+      // O registo nunca leva o nome de uma pessoa: só o departamento.
+      const verb =
+        entry.action === 'content.member_add' ? 'Adicionou' : entry.action === 'content.member_update' ? 'Alterou' : 'Removeu';
+      return {
+        ...base,
+        what: `${verb} uma pessoa da equipa${department ? ` (${teamDepartmentLabel(department)})` : ''}`,
+        note: changedNote(detail.changed, PERSON_FIELDS),
+      };
+    }
+    case 'content.member_reorder':
+      return {
+        ...base,
+        what: `Mudou a ordem das pessoas de ${teamDepartmentLabel(department ?? entry.targetId ?? '?')}`,
+        note: null,
+      };
+    case 'content.team_order':
+      return { ...base, what: 'Mudou a ordem dos departamentos da equipa', note: null };
     case 'students.proof_approve': {
       const institution = str(detail.institution);
       return {

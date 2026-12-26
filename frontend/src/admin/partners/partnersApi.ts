@@ -1,11 +1,10 @@
 import { adminApi } from '../adminApi';
 import { PARTNER_TIERS as TIERS, type PartnerTier } from '../../data/partnerTiers';
 import { InvalidResponseError, date, isObject, number, parseList, text } from '../parse';
+import { parseImageLimits, type ImageLimits } from '../content';
 
 export { TIERS };
 export type Tier = PartnerTier;
-
-export const NAME_MAX_LENGTH = 120;
 
 export const tierLabel = (tier: string): string => TIERS.find((item) => item.key === tier)?.label ?? tier;
 
@@ -19,10 +18,8 @@ export interface Partner {
   updatedAt: Date;
 }
 
-export interface PartnerList {
+export interface PartnerList extends ImageLimits {
   partners: Partner[];
-  maxBytes: number;
-  maxSide: number;
 }
 
 const parsePartner = (raw: unknown): Partner => {
@@ -45,8 +42,7 @@ export async function listPartners(): Promise<PartnerList> {
   if (!isObject(raw)) throw new InvalidResponseError('partners');
   return {
     partners: parseList(raw.items, parsePartner, 'partners'),
-    maxBytes: number(raw.max_bytes, 'max_bytes'),
-    maxSide: number(raw.max_side, 'max_side'),
+    ...parseImageLimits(raw),
   };
 }
 

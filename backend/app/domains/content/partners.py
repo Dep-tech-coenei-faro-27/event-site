@@ -1,20 +1,26 @@
 """The partners and sponsors of the site, kept from the panel. Every change writes its
 audit entry in the same transaction; the caller commits."""
 
-import unicodedata
 import uuid
-from datetime import UTC, datetime
 
-from fastapi import status
 from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
-from app.core.config import settings
 from app.core.text import plain
 from app.db.locks import lock_until_commit
 from app.domains.admin.audit import AuditAction, AuditDetailError, check_detail, record
 from app.domains.content import images
 from app.domains.content.errors import ContentError
+from app.domains.content.items import (
+    clean_line,
+    find,
+    image_url,
+    in_group,
+    next_position,
+    reorder,
+    rows_of,
+    save,
+)
 from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.content.schemas import (
     NAME_MAX_LENGTH,
@@ -27,34 +33,13 @@ KIND = "partner"
 MAX_PARTNERS = 100
 
 
-def image_url(sha256: str) -> str:
-    return f"{settings.API_V1_PREFIX}/content/media/{sha256}.webp"
-
-
 def clean_name(value: str) -> str:
-    """Single spaces, no control or invisible characters."""
-    name = " ".join(value.split())
-    if (
-        not name
-        or len(name) > NAME_MAX_LENGTH
-        or any(unicodedata.category(c) in ("Cc", "Cf", "Cs") for c in name)
-    ):
-        raise ContentError(
-            "partner_name_invalid",
-            f"Escreve o nome, até {NAME_MAX_LENGTH} caracteres.",
-            status.HTTP_422_UNPROCESSABLE_CONTENT,
-        )
-    return name
-
-
-def _rows(db: Session) -> list[ContentItem]:
-    """In the order of the site: by tier, then by position."""
-    rows = db.scalars(
-        select(ContentItem)
-        .where(ContentItem.kind == KIND)
-        .execution_options(populate_existing=True)
-    ).all()
-    return sorted(rows, key=lambda r: (TIERS.index(r.draft["tier"]), r.position, r.id))
+    return clean_line(
+        value,
+        max_length=NAME_MAX_LENGTH,
+        code="partner_name_invalid",
+        message=f"Escreve o nome, até {NAME_MAX_LENGTH} caracteres.",
+    )
 
 
 def _read(
@@ -108,10 +93,10 @@ def _not_found() -> ContentError:
 
 
 def _find(rows: list[ContentItem], partner_id: int) -> ContentItem:
-    for row in rows:
-        if row.id == partner_id:
-            return row
-    raise _not_found()
+    row = find(rows, partner_id)
+    if row is None:
+        raise _not_found()
+    return row
 
 
 def _refuse_duplicate(rows: list[ContentItem], name: str, own_id: int | None) -> None:
@@ -119,20 +104,6 @@ def _refuse_duplicate(rows: list[ContentItem], name: str, own_id: int | None) ->
         raise ContentError(
             "partner_exists", "Já existe uma empresa com esse nome.", 409
         )
-
-
-def _last_position(rows: list[ContentItem], tier: str) -> int:
-    return max((r.position for r in rows if r.draft["tier"] == tier), default=-1)
-
-
-def _save(row: ContentItem, value: dict, actor: User) -> None:
-    """Saving publishes: there is no separate draft yet."""
-    now = datetime.now(UTC)
-    row.draft = dict(value)
-    row.live = dict(value)
-    row.updated_by_id = actor.id
-    row.updated_at = now
-    row.published_at = now
 
 
 def _named(name: str) -> dict:
@@ -148,14 +119,16 @@ def add_partner(
     db: Session, *, actor: User, name: str, tier: str, image: images.WebP
 ) -> ContentItem:
     lock_until_commit(db, "content")
-    rows = _rows(db)
+    rows = rows_of(db, KIND)
     if len(rows) >= MAX_PARTNERS:
         raise ContentError("partners_full", "A lista está cheia.", 409)
     _refuse_duplicate(rows, name, own_id=None)
     row = ContentItem(
-        kind=KIND, key=uuid.uuid4().hex, position=_last_position(rows, tier) + 1
+        kind=KIND,
+        key=uuid.uuid4().hex,
+        position=next_position(in_group(rows, "tier", tier)),
     )
-    _save(
+    save(
         row,
         {"name": name, "tier": tier, "image": images.store(db, image, actor.id)},
         actor,
@@ -185,7 +158,7 @@ def update_partner(
     """Change what was sent; nothing different changes nothing and leaves no entry. A
     new tier puts the company at the end of it."""
     lock_until_commit(db, "content")
-    rows = _rows(db)
+    rows = rows_of(db, KIND)
     row = _find(rows, partner_id)
     value = dict(row.draft)
     changed = []
@@ -194,7 +167,7 @@ def update_partner(
         value["name"] = name
         changed.append("name")
     if tier is not None and tier != value["tier"]:
-        row.position = _last_position(rows, tier) + 1
+        row.position = next_position(in_group(rows, "tier", tier))
         value["tier"] = tier
         changed.append("tier")
     if image is not None:
@@ -204,7 +177,7 @@ def update_partner(
             changed.append("image")
     if not changed:
         return row
-    _save(row, value, actor)
+    save(row, value, actor)
     db.flush()
     images.drop_unused(db)
     record(
@@ -220,7 +193,7 @@ def update_partner(
 
 def remove_partner(db: Session, *, actor: User, partner_id: int) -> None:
     lock_until_commit(db, "content")
-    row = _find(_rows(db), partner_id)
+    row = _find(rows_of(db, KIND), partner_id)
     name, tier = row.draft["name"], row.draft["tier"]
     db.delete(row)
     db.flush()
@@ -239,22 +212,9 @@ def reorder_tier(db: Session, *, actor: User, tier: str, ids: list[int]) -> None
     """The new order of one tier. It must name exactly the companies that are in it, so
     that an order made from an old list is refused instead of losing one."""
     lock_until_commit(db, "content")
-    rows = [r for r in _rows(db) if r.draft["tier"] == tier]
-    current = [r.id for r in rows]
-    if sorted(current) != sorted(ids):
-        raise ContentError(
-            "order_outdated",
-            "A lista mudou entretanto. Atualiza a página e tenta outra vez.",
-            409,
-        )
-    if current == ids:
+    rows = in_group(rows_of(db, KIND), "tier", tier)
+    if not reorder(rows, ids, actor):
         return
-    by_id = {r.id: r for r in rows}
-    for position, partner_id in enumerate(ids):
-        row = by_id[partner_id]
-        if row.position != position:
-            row.position = position
-            _save(row, row.draft, actor)
     db.flush()
     record(
         db,
