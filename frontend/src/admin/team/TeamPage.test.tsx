@@ -33,6 +33,7 @@ const page = (items: ReturnType<typeof row>[], routes: Record<string, Handler> =
   });
 
 const find = (name: string) => screen.findByRole('button', { name }, SLOW);
+const countRows = () => [...document.querySelectorAll('.adm-media-row strong')].map((name) => name.textContent);
 const noContent = () => new Response(null, { status: 204 });
 
 describe('TeamPage', () => {
@@ -139,6 +140,28 @@ describe('TeamPage', () => {
       { department: 'tecnologia', ids: [3, 2] },
       { departments: ['marketing', 'direcao', 'atividades', 'tecnologia', 'comercial', 'logistica'] },
     ]);
+  });
+
+  it('pelo teclado, o foco fica no botão; no limite passa para o outro', async () => {
+    let items = [row(2, 'Rui'), row(3, 'Bia'), row(4, 'Eva')];
+    openAdmin('/admin/equipa', {
+      'GET /admin/me': meWith(['content.site']),
+      'GET /admin/content/team': () => json(200, { departments: ORDER, items, max_bytes: 512000, max_side: 2000 }),
+      'PUT /admin/content/team/order': () => {
+        items = items[1].id === 4 ? [items[1], items[0], items[2]] : [items[0], items[2], items[1]];
+        return noContent();
+      },
+    });
+
+    const up = await find('Subir: Eva');
+    up.focus();
+    fireEvent.click(up);
+    await waitFor(() => expect(countRows()).toEqual(['Rui', 'Eva', 'Bia']), SLOW);
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Subir: Eva'), SLOW);
+
+    fireEvent.click(document.activeElement!);
+    await waitFor(() => expect(countRows()).toEqual(['Eva', 'Rui', 'Bia']), SLOW);
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Descer: Eva'), SLOW);
   });
 
   it('pede confirmação para remover', async () => {

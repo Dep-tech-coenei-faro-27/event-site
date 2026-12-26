@@ -1,8 +1,8 @@
 import { adminApi } from '../adminApi';
 import { completeOrder, isTeamDepartment, type TeamDepartmentId } from '../../data/teamDepartments';
 import { InvalidResponseError, date, isObject, number, optionalText, parseList, text } from '../parse';
+import { parseImageLimits, type ImageLimits } from '../content';
 
-export const NAME_MAX_LENGTH = 120;
 export const ROLE_MAX_LENGTH = 60;
 
 export interface Member {
@@ -14,12 +14,10 @@ export interface Member {
   updatedAt: Date;
 }
 
-export interface TeamList {
+export interface TeamList extends ImageLimits {
   /** Pela ordem da página. */
   departments: TeamDepartmentId[];
   members: Member[];
-  maxBytes: number;
-  maxSide: number;
 }
 
 const parseMember = (raw: unknown): Member => {
@@ -41,8 +39,7 @@ export async function listTeam(): Promise<TeamList> {
   return {
     departments: completeOrder(raw.departments as unknown[]),
     members: parseList(raw.items, parseMember, 'team'),
-    maxBytes: number(raw.max_bytes, 'max_bytes'),
-    maxSide: number(raw.max_side, 'max_side'),
+    ...parseImageLimits(raw),
   };
 }
 

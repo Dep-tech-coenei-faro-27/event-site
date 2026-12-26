@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domains.admin.audit import AuditAction, audited
-from app.domains.admin.content_common import limit_changes, refuse
+from app.domains.admin.content_common import content_change
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
@@ -16,7 +16,7 @@ from app.domains.admin.dependencies import (
 )
 from app.domains.admin.permissions import Permission
 from app.domains.content import images, team
-from app.domains.content.errors import ContentError
+from app.domains.content.models import ContentItem
 from app.domains.content.schemas import (
     DepartmentOrder,
     MemberOrder,
@@ -41,9 +41,10 @@ def _photo(upload: UploadFile | None) -> images.WebP | None:
 def list_team(
     staff: StaffSession = Depends(_editor), db: Session = Depends(get_db)
 ) -> TeamList:
+    departments, members = team.read_team(db, ContentItem.draft)
     return TeamList(
-        departments=team.department_order(db),
-        items=team.list_members(db),
+        departments=departments,
+        items=members,
         max_bytes=images.MAX_BYTES,
         max_side=images.MAX_SIDE,
     )
@@ -64,8 +65,7 @@ def add_member(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> MemberRead:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         row = team.add_member(
             db,
             actor=staff.user,
@@ -75,9 +75,6 @@ def add_member(
             photo=_photo(photo),
         )
         member_id = row.id
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return team.read_one(db, member_id)
 
 
@@ -92,14 +89,10 @@ def reorder_members(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> Response:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         team.reorder_members(
             db, actor=staff.user, department=payload.department, ids=payload.ids
         )
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -114,14 +107,10 @@ def order_departments(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> Response:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         team.order_departments(
             db, actor=staff.user, departments=list(payload.departments)
         )
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -143,8 +132,7 @@ def change_member(
 ) -> MemberRead:
     """The whole person as it should be (no role means none); the photo stays unless a
     new one comes or ``remove_photo``."""
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         team.update_member(
             db,
             actor=staff.user,
@@ -155,9 +143,6 @@ def change_member(
             photo=_photo(photo),
             remove_photo=remove_photo,
         )
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return team.read_one(db, member_id)
 
 
@@ -172,10 +157,6 @@ def remove_member(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> Response:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         team.remove_member(db, actor=staff.user, member_id=member_id)
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)

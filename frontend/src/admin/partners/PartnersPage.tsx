@@ -4,9 +4,9 @@ import { moved } from '../moved';
 import PageHero from '../PageHero';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
-import OrderButtons from '../ui/OrderButtons';
+import MediaRow from '../ui/MediaRow';
 import StatusMessage from '../ui/StatusMessage';
-import { BTN_PRIMARY, BTN_SECONDARY, H2, PANEL } from '../ui/styles';
+import { BTN_PRIMARY, H2, PANEL } from '../ui/styles';
 import { useContentEditor } from '../useContentEditor';
 import PartnerDialog from './PartnerDialog';
 import {
@@ -80,44 +80,20 @@ export default function PartnersPage() {
                 <h3>
                   {tier.label} <span>({companies.length})</span>
                 </h3>
-                <ul className="adm-cfp-people">
+                <ul className="adm-cfp-people" aria-label={tier.label}>
                   {companies.map((partner, index) => (
-                    <li key={partner.id} className="adm-media-row">
-                      <OrderButtons
-                        name={partner.name}
-                        busy={busy}
-                        first={index === 0}
-                        last={index === companies.length - 1}
-                        onMove={(step) => move(tier.key, ids, index, step)}
-                      />
-                      <div className="adm-media-thumb">
-                        <img src={partner.imageUrl} alt="" width={partner.width} height={partner.height} />
-                      </div>
-                      <div className="adm-cfp-what">
-                        <strong>{partner.name}</strong>
-                        <span>
-                          {partner.width} × {partner.height} píxeis
-                        </span>
-                      </div>
-                      <div className="adm-cfp-actions">
-                        <button
-                          type="button"
-                          className="adm-link adm-link-button"
-                          aria-label={`Remover: ${partner.name}`}
-                          onClick={() => show({ mode: 'remove', partner })}
-                        >
-                          Remover
-                        </button>
-                        <button
-                          type="button"
-                          className={BTN_SECONDARY}
-                          aria-label={`Alterar: ${partner.name}`}
-                          onClick={() => show({ mode: 'edit', partner })}
-                        >
-                          Alterar
-                        </button>
-                      </div>
-                    </li>
+                    <MediaRow
+                      key={partner.id}
+                      name={partner.name}
+                      busy={busy}
+                      first={index === 0}
+                      last={index === companies.length - 1}
+                      onMove={(step) => move(tier.key, ids, index, step)}
+                      image={<img src={partner.imageUrl} alt="" width={partner.width} height={partner.height} />}
+                      detail={`${partner.width} × ${partner.height} píxeis`}
+                      onRemove={() => show({ mode: 'remove', partner })}
+                      onEdit={() => show({ mode: 'edit', partner })}
+                    />
                   ))}
                 </ul>
               </div>
@@ -129,8 +105,7 @@ export default function PartnersPage() {
       {list && (open?.mode === 'add' || open?.mode === 'edit') && (
         <PartnerDialog
           partner={open.mode === 'edit' ? open.partner : null}
-          maxBytes={list.maxBytes}
-          maxSide={list.maxSide}
+          limits={list}
           busy={busy}
           error={dialogError}
           onSave={save}

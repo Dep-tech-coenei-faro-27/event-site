@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domains.admin.audit import AuditAction, audited
-from app.domains.admin.content_common import limit_changes, refuse
+from app.domains.admin.content_common import content_change
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
@@ -15,7 +15,6 @@ from app.domains.admin.dependencies import (
 )
 from app.domains.admin.permissions import Permission
 from app.domains.content import images, partners
-from app.domains.content.errors import ContentError
 from app.domains.content.schemas import PartnerList, PartnerOrder, PartnerRead, Tier
 
 router = AdminRouter(prefix="/admin/content/partners", tags=["admin"])
@@ -48,8 +47,7 @@ def add_partner(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> PartnerRead:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         row = partners.add_partner(
             db,
             actor=staff.user,
@@ -58,9 +56,6 @@ def add_partner(
             image=images.read_webp(logo.file),
         )
         partner_id = row.id
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return partners.read_one(db, partner_id)
 
 
@@ -75,12 +70,8 @@ def reorder_partners(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> Response:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         partners.reorder_tier(db, actor=staff.user, tier=payload.tier, ids=payload.ids)
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -98,8 +89,7 @@ def change_partner(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> PartnerRead:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         partners.update_partner(
             db,
             actor=staff.user,
@@ -108,9 +98,6 @@ def change_partner(
             tier=tier,
             image=None if logo is None else images.read_webp(logo.file),
         )
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return partners.read_one(db, partner_id)
 
 
@@ -125,10 +112,6 @@ def remove_partner(
     _recent: StaffSession = Depends(require_recent_password),
     db: Session = Depends(get_db),
 ) -> Response:
-    limit_changes(db, staff)
-    try:
+    with content_change(db, staff):
         partners.remove_partner(db, actor=staff.user, partner_id=partner_id)
-        db.commit()
-    except ContentError as error:
-        raise refuse(db, error) from None
     return Response(status_code=status.HTTP_204_NO_CONTENT)

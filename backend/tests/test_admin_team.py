@@ -141,6 +141,24 @@ def test_the_photo_is_kept_without_its_metadata(auth_client, db_session):
         assert before.tobytes() == after.tobytes()
 
 
+def test_the_site_gets_no_more_than_it_shows(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    join(auth_client, "Ana")
+
+    shown = auth_client.get("/api/content/equipa").json()
+
+    assert set(shown) == {"departments", "members"}
+    assert set(shown["members"][0]) == {"name", "role", "department", "image_url"}
+
+
+def test_what_comes_after_the_end_of_the_picture_is_dropped(auth_client, db_session):
+    staff_in(auth_client, db_session)
+
+    url = join(auth_client, photo=tagged() + b"SegredoNoFim").json()["image_url"]
+
+    assert b"Segredo" not in auth_client.get(url).content
+
+
 def test_a_photo_upright_only_by_its_metadata_is_refused(auth_client, db_session):
     staff_in(auth_client, db_session)
 

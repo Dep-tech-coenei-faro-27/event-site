@@ -90,6 +90,22 @@ describe('a equipa que vem da API', () => {
     expect(sections()).toEqual(['direcao']);
   });
 
+  it('se a resposta tardia já não tem o departamento escolhido, mostra tudo', async () => {
+    vi.useFakeTimers();
+    let arrive: (response: Response) => void = () => {};
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((resolve) => (arrive = resolve))));
+    open();
+    act(() => void vi.advanceTimersByTime(PATIENCE_MS));
+    const bar = screen.getByRole('group', { name: 'Filtrar departamentos' });
+    fireEvent.click(within(bar).getByRole('button', { name: /^Tecnologia/ }));
+    expect(sections()).toEqual(['tecnologia']);
+
+    vi.useRealTimers();
+    await act(async () => arrive(new Response(JSON.stringify({ departments: [], members: [person('Ana', 'direcao')] }))));
+    expect(sections()).toEqual(['direcao']);
+    expect(screen.getByRole('button', { name: /^Tudo/ }).getAttribute('aria-pressed')).toBe('true');
+  });
+
   it('com uma resposta estranha fica a equipa do site', async () => {
     answer({ departments: [], members: [{ name: 1 }] });
     open();

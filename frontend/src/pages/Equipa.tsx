@@ -32,8 +32,10 @@ export default function Equipa() {
     { id: 'all', label: 'Tudo', count: departments.reduce((total, department) => total + department.members.length, 0) },
     ...departments.map(({ id, label, members }) => ({ id, label, count: members.length })),
   ];
-  const visibleDepartments = selected === 'all' ? departments : departments.filter(({ id }) => id === selected);
+  // A resposta que chega tarde pode já não ter o departamento escolhido: volta a mostrar tudo.
   const currentOption = options.find(({ id }) => id === selected) ?? options[0];
+  const active = currentOption.id;
+  const visibleDepartments = active === 'all' ? departments : departments.filter(({ id }) => id === active);
 
   return (
     <>
@@ -42,7 +44,7 @@ export default function Equipa() {
       <div className="departments-nav container" role="group" aria-label="Filtrar departamentos">
         <div className="departments-nav__links">
           {options.map(({ id, label, count }) => (
-            <button key={id} type="button" onClick={() => setSelected(id)} aria-pressed={selected === id}>
+            <button key={id} type="button" onClick={() => setSelected(id)} aria-pressed={active === id}>
               <span className="departments-nav__label">{label}</span>
               <span className="departments-nav__count" aria-label={`${count} pessoas`}>{String(count).padStart(2, '0')}</span>
             </button>
@@ -62,7 +64,7 @@ export default function Equipa() {
           </button>
           <div id="department-filter-options" className="departments-nav__options" hidden={!filterOpen} role="group" aria-label="Escolher departamento">
             {options.map(({ id, label, count }) => (
-              <button key={id} type="button" aria-pressed={selected === id} onClick={() => {
+              <button key={id} type="button" aria-pressed={active === id} onClick={() => {
                 setSelected(id);
                 setFilterOpen(false);
                 filterTrigger.current?.focus();
@@ -75,7 +77,7 @@ export default function Equipa() {
       </div>
       )}
       <p className="sr-only" role="status">
-        {selected === 'all' ? 'A mostrar todos os departamentos.' : `A mostrar apenas ${options.find(({ id }) => id === selected)?.label}.`}
+        {active === 'all' ? 'A mostrar todos os departamentos.' : `A mostrar apenas ${currentOption.label}.`}
       </p>
       {visibleDepartments.map((department) => (
         <TeamDepartment key={department.id} {...department} />

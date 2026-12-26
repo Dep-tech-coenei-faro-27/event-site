@@ -6,9 +6,10 @@ import { moved } from '../moved';
 import PageHero from '../PageHero';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
+import MediaRow from '../ui/MediaRow';
 import OrderButtons from '../ui/OrderButtons';
 import StatusMessage from '../ui/StatusMessage';
-import { BTN_PRIMARY, BTN_SECONDARY, H2, PANEL } from '../ui/styles';
+import { BTN_PRIMARY, H2, PANEL } from '../ui/styles';
 import { useContentEditor } from '../useContentEditor';
 import MemberDialog from './MemberDialog';
 import {
@@ -93,42 +94,21 @@ export default function TeamPage() {
                   />
                 </div>
                 {people.length === 0 && <p className="note">Sem ninguém: o departamento não aparece no site.</p>}
-                <ul className="adm-cfp-people">
+                <ul className="adm-cfp-people" aria-label={label}>
                   {people.map((member, index) => (
-                    <li key={member.id} className="adm-media-row adm-media-row--photo">
-                      <OrderButtons
-                        name={member.name}
-                        busy={busy}
-                        first={index === 0}
-                        last={index === people.length - 1}
-                        onMove={(step) => move(department, ids, index, step)}
-                      />
-                      <div className="adm-media-thumb adm-media-thumb--photo">
-                        <img src={member.imageUrl ?? mascot} alt="" width={64} height={64} loading="lazy" />
-                      </div>
-                      <div className="adm-cfp-what">
-                        <strong>{member.name}</strong>
-                        <span>{[member.role, member.imageUrl ? null : 'Sem fotografia'].filter(Boolean).join(' · ')}</span>
-                      </div>
-                      <div className="adm-cfp-actions">
-                        <button
-                          type="button"
-                          className="adm-link adm-link-button"
-                          aria-label={`Remover: ${member.name}`}
-                          onClick={() => show({ mode: 'remove', member })}
-                        >
-                          Remover
-                        </button>
-                        <button
-                          type="button"
-                          className={BTN_SECONDARY}
-                          aria-label={`Alterar: ${member.name}`}
-                          onClick={() => show({ mode: 'edit', member })}
-                        >
-                          Alterar
-                        </button>
-                      </div>
-                    </li>
+                    <MediaRow
+                      key={member.id}
+                      photo
+                      name={member.name}
+                      busy={busy}
+                      first={index === 0}
+                      last={index === people.length - 1}
+                      onMove={(step) => move(department, ids, index, step)}
+                      image={<img src={member.imageUrl ?? mascot} alt="" width={64} height={64} loading="lazy" />}
+                      detail={[member.role, member.imageUrl ? null : 'Sem fotografia'].filter(Boolean).join(' · ')}
+                      onRemove={() => show({ mode: 'remove', member })}
+                      onEdit={() => show({ mode: 'edit', member })}
+                    />
                   ))}
                 </ul>
               </div>
@@ -140,8 +120,7 @@ export default function TeamPage() {
       {list && (open?.mode === 'add' || open?.mode === 'edit') && (
         <MemberDialog
           member={open.mode === 'edit' ? open.member : null}
-          maxBytes={list.maxBytes}
-          maxSide={list.maxSide}
+          limits={list}
           busy={busy}
           error={dialogError}
           onSave={save}

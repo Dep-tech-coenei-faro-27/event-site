@@ -1,10 +1,13 @@
 """What the pieces of the content have in common: clean text, the address of an image,
-saving (which publishes) and putting a list in a new order."""
+reading the rows of a kind and its groups (the tiers, the departments), saving (which
+publishes) and putting a list in a new order."""
 
 import unicodedata
 from datetime import UTC, datetime
 
 from fastapi import status
+from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.domains.content.errors import ContentError
@@ -26,6 +29,31 @@ def clean_line(value: str, *, max_length: int, code: str, message: str) -> str:
     ):
         raise ContentError(code, message, status.HTTP_422_UNPROCESSABLE_CONTENT)
     return text
+
+
+def rows_of(db: Session, kind: str) -> list[ContentItem]:
+    """The rows of ``kind``, by position, as they are in the database now."""
+    return list(
+        db.scalars(
+            select(ContentItem)
+            .where(ContentItem.kind == kind)
+            .order_by(ContentItem.position, ContentItem.id)
+            .execution_options(populate_existing=True)
+        )
+    )
+
+
+def find(rows: list[ContentItem], item_id: int) -> ContentItem | None:
+    return next((r for r in rows if r.id == item_id), None)
+
+
+def in_group(rows: list[ContentItem], field: str, group: str) -> list[ContentItem]:
+    return [r for r in rows if r.draft[field] == group]
+
+
+def next_position(rows: list[ContentItem]) -> int:
+    """The position after the last of ``rows``."""
+    return max((r.position for r in rows), default=-1) + 1
 
 
 def save(row: ContentItem, value: dict, actor: User) -> None:

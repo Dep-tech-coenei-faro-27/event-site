@@ -13,7 +13,16 @@ from app.db.locks import lock_until_commit
 from app.domains.admin.audit import AuditAction, record
 from app.domains.content import images
 from app.domains.content.errors import ContentError
-from app.domains.content.items import clean_line, image_url, reorder, save
+from app.domains.content.items import (
+    clean_line,
+    find,
+    image_url,
+    in_group,
+    next_position,
+    reorder,
+    rows_of,
+    save,
+)
 from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.content.schemas import (
     NAME_MAX_LENGTH,
@@ -70,23 +79,14 @@ def department_order(db: Session, *, live: bool = False) -> list[str]:
     return _complete(value["order"] if value else [])
 
 
-def _rows(db: Session) -> list[ContentItem]:
-    return list(
-        db.scalars(
-            select(ContentItem)
-            .where(ContentItem.kind == KIND)
-            .order_by(ContentItem.position, ContentItem.id)
-            .execution_options(populate_existing=True)
-        )
-    )
-
-
 def _read(
-    db: Session, version: InstrumentedAttribute, *where: ColumnElement[bool]
+    db: Session,
+    version: InstrumentedAttribute,
+    order: list[str],
+    *where: ColumnElement[bool],
 ) -> list[MemberRead]:
     """The people as ``version`` (draft or live) has them, by the order of the
     departments and then by position. One statement for the people and their photos."""
-    order = department_order(db, live=version is ContentItem.live)
     found = db.execute(
         select(ContentItem, MediaAsset.sha256)
         .outerjoin(MediaAsset, MediaAsset.sha256 == version["image"].as_string())
@@ -108,18 +108,19 @@ def _read(
     return [member for *_, member in sorted(members, key=lambda m: m[:3])]
 
 
-def list_members(db: Session) -> list[MemberRead]:
-    """What the panel shows."""
-    return _read(db, ContentItem.draft)
-
-
-def live_members(db: Session) -> list[MemberRead]:
-    """What the site shows."""
-    return _read(db, ContentItem.live)
+def read_team(
+    db: Session, version: InstrumentedAttribute
+) -> tuple[list[str], list[MemberRead]]:
+    """The order of the departments and the people: ``draft`` is what the panel shows,
+    ``live`` what the site shows."""
+    order = department_order(db, live=version is ContentItem.live)
+    return order, _read(db, version, order)
 
 
 def read_one(db: Session, member_id: int) -> MemberRead:
-    found = _read(db, ContentItem.draft, ContentItem.id == member_id)
+    found = _read(
+        db, ContentItem.draft, department_order(db), ContentItem.id == member_id
+    )
     if not found:
         raise _not_found()
     return found[0]
@@ -134,18 +135,10 @@ def _not_found() -> ContentError:
 
 
 def _find(rows: list[ContentItem], member_id: int) -> ContentItem:
-    for row in rows:
-        if row.id == member_id:
-            return row
-    raise _not_found()
-
-
-def _of(rows: list[ContentItem], department: str) -> list[ContentItem]:
-    return [r for r in rows if r.draft["department"] == department]
-
-
-def _last_position(rows: list[ContentItem], department: str) -> int:
-    return max((r.position for r in _of(rows, department)), default=-1)
+    row = find(rows, member_id)
+    if row is None:
+        raise _not_found()
+    return row
 
 
 def add_member(
@@ -158,7 +151,7 @@ def add_member(
     photo: images.WebP | None,
 ) -> ContentItem:
     lock_until_commit(db, "content")
-    rows = _rows(db)
+    rows = rows_of(db, KIND)
     if len(rows) >= MAX_MEMBERS:
         raise ContentError(
             "team_full", "A equipa está cheia.", status.HTTP_409_CONFLICT
@@ -167,7 +160,9 @@ def add_member(
     if photo is not None:
         value["image"] = images.store(db, photo, actor.id)
     row = ContentItem(
-        kind=KIND, key=uuid.uuid4().hex, position=_last_position(rows, department) + 1
+        kind=KIND,
+        key=uuid.uuid4().hex,
+        position=next_position(in_group(rows, "department", department)),
     )
     save(row, value, actor)
     db.add(row)
@@ -198,13 +193,13 @@ def update_member(
     sent or it is taken away. Nothing different changes nothing and leaves no entry. A
     new department puts the person at the end of it."""
     lock_until_commit(db, "content")
-    rows = _rows(db)
+    rows = rows_of(db, KIND)
     row = _find(rows, member_id)
     value = dict(row.draft)
     new = {"name": name, "role": role, "department": department}
     changed = [field for field, sent in new.items() if value.get(field) != sent]
     if "department" in changed:
-        row.position = _last_position(rows, department) + 1
+        row.position = next_position(in_group(rows, "department", department))
     value.update(new)
     if photo is not None:
         digest = images.store(db, photo, actor.id)
@@ -232,7 +227,7 @@ def update_member(
 
 def remove_member(db: Session, *, actor: User, member_id: int) -> None:
     lock_until_commit(db, "content")
-    row = _find(_rows(db), member_id)
+    row = _find(rows_of(db, KIND), member_id)
     department = row.draft["department"]
     db.delete(row)
     db.flush()
@@ -251,7 +246,8 @@ def reorder_members(
     db: Session, *, actor: User, department: str, ids: list[int]
 ) -> None:
     lock_until_commit(db, "content")
-    if not reorder(_of(_rows(db), department), ids, actor):
+    rows = in_group(rows_of(db, KIND), "department", department)
+    if not reorder(rows, ids, actor):
         return
     db.flush()
     record(
