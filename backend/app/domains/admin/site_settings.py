@@ -131,7 +131,7 @@ SETTINGS: dict[str, SettingSpec] = {
             "datetime",
             read=Permission.MEALS_READ,
             write=Permission.MEALS_MANAGE,
-            label="Refeições: prazo das restrições alimentares",
+            label="Refeições: data limite das restrições alimentares",
             default=datetime(2027, 3, 18, 23, 59, 59, tzinfo=UTC),
             minimum=datetime(2026, 1, 1, tzinfo=UTC),
             maximum=datetime(2027, 4, 4, 22, 59, 59, tzinfo=UTC),

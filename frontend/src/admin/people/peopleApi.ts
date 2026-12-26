@@ -1,6 +1,6 @@
 import { adminApi } from '../adminApi';
 import { InvalidResponseError, date, isObject, optionalText, parseList, text } from '../parse';
-import type { DietaryChoices } from '../../utils/dietary';
+import { DIETARY_OPTIONS, type DietaryChoices, type DietaryOption } from '../../utils/dietary';
 
 export { InvalidResponseError };
 
@@ -187,13 +187,8 @@ function parseTicket(raw: unknown): PersonTicket {
 function parseDietary(raw: unknown): DietaryChoices | null {
   if (raw === null || raw === undefined) return null;
   if (!isObject(raw)) throw new InvalidResponseError('dietary');
-  return {
-    vegetarian: raw.vegetarian === true,
-    vegan: raw.vegan === true,
-    gluten_free: raw.gluten_free === true,
-    lactose_free: raw.lactose_free === true,
-    other: optionalText(raw.other, 'dietary other'),
-  };
+  const chosen = Object.fromEntries(DIETARY_OPTIONS.map(({ key }) => [key, raw[key] === true])) as Record<DietaryOption, boolean>;
+  return { ...chosen, other: optionalText(raw.other, 'dietary other') };
 }
 
 function parseStudent(raw: unknown): PersonStudent {

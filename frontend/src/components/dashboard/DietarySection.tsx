@@ -17,16 +17,15 @@ const EMPTY: DietaryChoices = { vegetarian: false, vegan: false, gluten_free: fa
 
 const BUTTON = `h-11 rounded-[2px] border ${BORDER} bg-transparent px-4 text-[12px] font-semibold text-[#d7e3f4] transition-colors hover:bg-white/5 disabled:cursor-default disabled:opacity-60`;
 
-function failure(error: unknown): string {
+function failure(error: unknown, action: "guardar" | "apagar"): string {
   if (error instanceof NetworkError) return "Sem ligação. Verifica a rede e tenta outra vez.";
   if (error instanceof ApiError) {
     if (error.status === 409) return "O prazo para alterar já passou.";
     if (error.status === 401) return "A tua sessão terminou. Entra outra vez para continuar.";
   }
-  return "Não foi possível guardar. Tenta outra vez.";
+  return `Não foi possível ${action}. Tenta outra vez.`;
 }
 
-/** «Vegetariano · Sem lactose · Frutos secos». */
 /** A caixa quadrada: a verdadeira está por baixo, para o teclado e o leitor de ecrã. */
 function Box({ id, checked, onChange }: { id?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -104,7 +103,7 @@ export default function DietarySection() {
     setMessage(null);
   };
 
-  const run = async (request: () => Promise<Dietary>, done: string) => {
+  const run = async (request: () => Promise<Dietary>, done: string, action: "guardar" | "apagar") => {
     if (busy) return;
     setBusy(true);
     setMessage(null);
@@ -114,9 +113,10 @@ export default function DietarySection() {
       setConfirmDelete(false);
       setMessage({ ok: true, text: done });
     } catch (error) {
-      setMessage({ ok: false, text: failure(error) });
-      // O prazo pode ter fechado com a página aberta: volta a perguntar.
-      if (error instanceof ApiError && error.status === 409) {
+      setMessage({ ok: false, text: failure(error, action) });
+      // Com a página aberta, o prazo pode ter fechado (409) ou o bilhete deixado de ter refeições (404):
+      // volta a perguntar.
+      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
         setDraft(null);
         load();
       }
@@ -130,7 +130,7 @@ export default function DietarySection() {
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!draft || !chosen || !consent) return;
-    void run(() => saveDietary(draft), "Guardado.");
+    void run(() => saveDietary(draft), "Guardado.", "guardar");
   };
 
   const remove = () => {
@@ -142,7 +142,7 @@ export default function DietarySection() {
     void run(async () => {
       await deleteDietary();
       return { ...data!, preferences: null };
-    }, "Apagado.");
+    }, "Apagado.", "apagar");
   };
 
   const removeButton = saved && (

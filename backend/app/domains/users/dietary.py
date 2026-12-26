@@ -39,27 +39,30 @@ def _changes_open(db: Session) -> bool:
     return datetime.now(UTC) <= _closes_at(db)
 
 
-def _has_meals(db: Session, user_id: int, *, lock: bool = False) -> bool:
+def _meals_ticket(db: Session, user_id: int, *, lock: bool = False) -> Ticket | None:
+    """The person's paid ticket, when its modality has meals."""
     query = active_ticket_query(user_id)
     if lock:  # dois pedidos da mesma pessoa não criam duas linhas
         query = query.with_for_update(of=Ticket)
     row = db.execute(query).first()
-    return row is not None and TIER_SPECS[row[1].tier].has_meals
+    if row is None or not TIER_SPECS[row[1].tier].has_meals:
+        return None
+    return row[0]
 
 
 def ticket_dietary(db: Session, user_id: int) -> tuple[int, DietaryChoices] | None:
     """For the panel: the paid ticket with meals of a person and what they said
     (nothing chosen when they said nothing). ``None`` without such a ticket."""
-    row = db.execute(active_ticket_query(user_id)).first()
-    if row is None or not TIER_SPECS[row[1].tier].has_meals:
+    ticket = _meals_ticket(db, user_id)
+    if ticket is None:
         return None
     saved = db.get(DietaryPreference, user_id)
     choices = DietaryChoices.model_validate(saved) if saved else DietaryChoices()
-    return row[0].id, choices
+    return ticket.id, choices
 
 
 def read_dietary(db: Session, user: User) -> DietaryRead:
-    applies = _has_meals(db, user.id)
+    applies = _meals_ticket(db, user.id) is not None
     row = db.get(DietaryPreference, user.id)
     return DietaryRead(
         applies=applies,
@@ -70,7 +73,7 @@ def read_dietary(db: Session, user: User) -> DietaryRead:
 
 
 def save_dietary(db: Session, user: User, payload: DietaryUpdate) -> DietaryRead:
-    if not _has_meals(db, user.id, lock=True):
+    if _meals_ticket(db, user.id, lock=True) is None:
         db.rollback()
         raise NoMealsTicketError("No ticket with meals")
     if not _changes_open(db):

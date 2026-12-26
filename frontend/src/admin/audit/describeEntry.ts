@@ -89,7 +89,7 @@ function describeSetting(key: string, detail: AuditEntry['detail']): string {
   const name = date
     ? `a data «${date}» do Call for Papers`
     : key === 'dietary_closes_at'
-      ? 'o prazo das restrições alimentares'
+      ? 'a data limite das restrições alimentares'
       : `a definição «${key}»`;
   const show = (value: unknown) => (date && value === null ? 'por anunciar' : formatValue(value));
   return detail.reset === true

@@ -143,6 +143,27 @@ describe("alimentação na área pessoal", () => {
     expect(screen.getByRole("checkbox", { name: "Vegano" })).toBeChecked();
   });
 
+  it("uma falha a apagar diz que não apagou", async () => {
+    mocks.deleteDietary.mockRejectedValue(new ApiError(500, "x"));
+    await show(dietary({ preferences: choices({ vegan: true }) }));
+    fireEvent.click(await screen.findByRole("button", { name: "Alterar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apagar" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível apagar.");
+  });
+
+  it("se o bilhete deixar de ter refeições com a página aberta, a secção sai", async () => {
+    mocks.saveDietary.mockRejectedValue(new ApiError(404, "no ticket"));
+    const { container } = await show(dietary());
+    fireEvent.click(await screen.findByRole("button", { name: "Indicar" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Vegano" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: /autorizo/i }));
+    mocks.getDietary.mockResolvedValue(dietary({ applies: false, can_change: false }));
+    fireEvent.click(save());
+
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
+  });
+
   it("se não carregar, deixa tentar outra vez", async () => {
     mocks.getDietary.mockRejectedValueOnce(new NetworkError()).mockResolvedValue(dietary());
     render(

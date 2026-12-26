@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { usePageMeta } from '../../utils/usePageMeta';
-import { AdminError } from '../adminApi';
 import { formatDateTime } from '../format';
 import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
 import { InvalidResponseError } from '../parse';
 import { getSetting, parseDateSetting, resetSettingValue, saveDateValue, type DateSetting } from '../settingsApi';
-import ConfirmDialog from '../ui/ConfirmDialog';
 import DateDialog from '../ui/DateDialog';
 import DateRow from '../ui/DateRow';
+import ResetDateDialog from '../ui/ResetDateDialog';
+import { useDateEditor } from '../useDateEditor';
 import LoadStatus from '../ui/LoadStatus';
 import StatusMessage from '../ui/StatusMessage';
 import { H2, PANEL } from '../ui/styles';
@@ -29,13 +29,8 @@ function parse(raw: Parameters<typeof parseDateSetting>[0]): DateSetting {
 export default function MealsPage() {
   usePageMeta('Refeições · Painel ENEI 2027', 'O prazo das restrições alimentares.');
   const [state, setState] = useState<State>({ status: 'loading' });
-  const [open, setOpen] = useState<'edit' | 'reset' | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const editButton = useRef<HTMLButtonElement | null>(null);
-  // Depois de repor, o botão «Repor» desaparece: o foco passa para o «Alterar».
-  const focusAfter = useRef(false);
+  const editor = useDateEditor<typeof KEY>();
+  const { open, busy } = editor;
 
   const load = useCallback(() => {
     getSetting(KEY)
@@ -48,37 +43,10 @@ export default function MealsPage() {
 
   useEffect(load, [load]);
 
-  useEffect(() => {
-    if (open || !focusAfter.current) return;
-    editButton.current?.focus();
-    focusAfter.current = false;
-  }, [open]);
-
-  const show = (mode: 'edit' | 'reset') => {
-    setDialogError(null);
-    setSuccess(null);
-    setOpen(mode);
-  };
-
-  const close = () => {
-    setOpen(null);
-    setDialogError(null);
-  };
-
-  const change = async (request: () => ReturnType<typeof getSetting>, done: string) => {
-    if (busy) return;
-    setBusy(true);
-    setDialogError(null);
-    try {
+  const change = (request: () => ReturnType<typeof getSetting>, done: string) =>
+    editor.run(async () => {
       setState({ status: 'ready', setting: parse(await request()) });
-      close();
-      setSuccess(done);
-    } catch (error) {
-      setDialogError(error instanceof AdminError ? error.message : 'Não foi possível guardar. Verifica a ligação e tenta novamente.');
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, done);
 
   const setting = state.status === 'ready' ? state.setting : null;
 
@@ -102,7 +70,7 @@ export default function MealsPage() {
       {setting && (
         <>
           <div className="contents">
-            <StatusMessage kind="success" message={success} />
+            <StatusMessage kind="success" message={editor.success} />
           </div>
           <section aria-labelledby="meals-dates" className={PANEL}>
             <h2 id="meals-dates" className={H2}>
@@ -114,47 +82,40 @@ export default function MealsPage() {
                 setting={setting}
                 label={LABEL}
                 note="Inclui o minuto indicado"
-                onEdit={() => show('edit')}
-                onReset={() => show('reset')}
-                editRef={(button) => {
-                  editButton.current = button;
-                }}
+                onEdit={() => editor.show(KEY, 'edit')}
+                onReset={() => editor.show(KEY, 'reset')}
+                editRef={(button) => editor.rowButton(KEY, button)}
               />
             </ul>
           </section>
         </>
       )}
 
-      {setting && open === 'edit' && (
+      {setting && open?.mode === 'edit' && (
         <DateDialog
           title={LABEL}
           setting={setting}
           inclusive
           busy={busy}
-          error={dialogError}
-          onEdit={() => setDialogError(null)}
-          onCancel={close}
+          error={editor.error}
+          onEdit={editor.clearError}
+          onCancel={editor.cancel}
           onSave={(value) => void change(() => saveDateValue(KEY, value), 'Data guardada.')}
         />
       )}
 
-      {setting && open === 'reset' && (
-        <ConfirmDialog
-          title={`Repor: ${LABEL}`}
-          confirmLabel="Repor"
+      {setting && open?.mode === 'reset' && (
+        <ResetDateDialog
+          label={LABEL}
+          current={formatDateTime(setting.value!)}
+          fallback={formatDateTime(setting.fallback!)}
           busy={busy}
-          error={dialogError}
-          onCancel={close}
+          error={editor.error}
+          onCancel={editor.cancel}
           onConfirm={() => {
-            focusAfter.current = true;
+            editor.focusRowAfter(KEY);
             void change(() => resetSettingValue(KEY), 'Data reposta.');
           }}
-          description={
-            <>
-              <p className="m-0">Hoje está: {formatDateTime(setting.value!)}</p>
-              <p className="m-0">Volta a ficar: {formatDateTime(setting.fallback!)}</p>
-            </>
-          }
         />
       )}
     </>

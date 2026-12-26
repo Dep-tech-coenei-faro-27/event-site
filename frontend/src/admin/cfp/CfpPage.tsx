@@ -1,80 +1,39 @@
-import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageMeta } from '../../utils/usePageMeta';
-import { AdminError } from '../adminApi';
 import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
-import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
 import StatusMessage from '../ui/StatusMessage';
 import DateDialog from '../ui/DateDialog';
 import DateRow from '../ui/DateRow';
+import ResetDateDialog from '../ui/ResetDateDialog';
+import { useDateEditor } from '../useDateEditor';
 import { BTN_SECONDARY, H2, PANEL } from '../ui/styles';
 import { CFP_KEYS, getCfpSetting, resetCfpSetting, saveCfpSetting, type CfpKey, type CfpSetting } from './cfpApi';
 import { CFP_DATES, CMT_WARNING, DEADLINES, END_OF_DAY_WARNING, orderProblem, phaseAt, showDate } from './cfpText';
 import CommitteePanel from './CommitteePanel';
 import { useCfpSettings } from './useCfpSettings';
 
-interface Open {
-  key: CfpKey;
-  mode: 'edit' | 'reset';
-}
-
 /** Call for Papers: as datas e a comissão da página pública. Só quem tem `content.cfp` chega aqui. */
 export default function CfpPage() {
   usePageMeta('Call for Papers · Painel ENEI 2027', 'As datas e a comissão do Call for Papers.');
   const { state, retry, replace } = useCfpSettings();
-  const [open, setOpen] = useState<Open | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [dialogError, setDialogError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
-  const editButtons = useRef<Partial<Record<CfpKey, HTMLButtonElement | null>>>({});
-  // Depois de repor, o botão «Repor» desaparece: o foco passa para o da mesma linha.
-  const focusAfter = useRef<CfpKey | null>(null);
-
-  useEffect(() => {
-    if (open || !focusAfter.current) return;
-    editButtons.current[focusAfter.current]?.focus();
-    focusAfter.current = null;
-  }, [open]);
-
-  const show = (next: Open) => {
-    setDialogError(null);
-    setSuccess(null);
-    setOpen(next);
-  };
-
-  const close = () => {
-    setOpen(null);
-    setDialogError(null);
-  };
+  const editor = useDateEditor<CfpKey>();
+  const { open, busy } = editor;
 
   /** Guarda (ou repõe) `key`, depois de confirmar que a abertura continua antes do prazo. */
-  const change = async (key: CfpKey, next: Date | null, request: () => Promise<CfpSetting>, done: string) => {
-    if (busy) return;
-    setBusy(true);
-    setDialogError(null);
-    try {
+  const change = (key: CfpKey, next: Date | null, request: () => Promise<CfpSetting>, done: string) =>
+    editor.run(async () => {
       // A abertura e o prazo comparam-se com o que está guardado agora, não com o que estava quando a
       // página abriu: outra pessoa pode ter mudado a outra data entretanto.
       if (next && (key === 'cfp_opens_at' || key === 'cfp_closes_at')) {
         const other = await getCfpSetting(key === 'cfp_opens_at' ? 'cfp_closes_at' : 'cfp_opens_at');
         replace(other);
         const problem = orderProblem(key, next, other.value!);
-        if (problem) {
-          setDialogError(problem);
-          return;
-        }
+        if (problem) return problem;
       }
       replace(await request());
-      close();
-      setSuccess(done);
-    } catch (error) {
-      setDialogError(error instanceof AdminError ? error.message : 'Não foi possível guardar. Verifica a ligação e tenta novamente.');
-    } finally {
-      setBusy(false);
-    }
-  };
+    }, done);
 
   const settings = state.status === 'ready' ? state.settings : null;
   const editing = settings && open ? settings[open.key] : null;
@@ -116,7 +75,7 @@ export default function CfpPage() {
           )}
 
           <div className="contents">
-            <StatusMessage kind="success" message={success} />
+            <StatusMessage kind="success" message={editor.success} />
           </div>
 
           <section aria-labelledby="cfp-dates" className={PANEL}>
@@ -131,11 +90,9 @@ export default function CfpPage() {
                   setting={settings[key]}
                   label={CFP_DATES[key].label}
                   note={CFP_DATES[key].note}
-                  onEdit={() => show({ key, mode: 'edit' })}
-                  onReset={() => show({ key, mode: 'reset' })}
-                  editRef={(button) => {
-                    editButtons.current[key] = button;
-                  }}
+                  onEdit={() => editor.show(key, 'edit')}
+                  onReset={() => editor.show(key, 'reset')}
+                  editRef={(button) => editor.rowButton(key, button)}
                 />
               ))}
             </ul>
@@ -158,9 +115,9 @@ export default function CfpPage() {
           earlyWarning={DEADLINES.has(editing.key) ? END_OF_DAY_WARNING : undefined}
           warning={editing.key === 'cfp_closes_at' ? CMT_WARNING : undefined}
           busy={busy}
-          error={dialogError}
-          onEdit={() => setDialogError(null)}
-          onCancel={close}
+          error={editor.error}
+          onEdit={editor.clearError}
+          onCancel={editor.cancel}
           onSave={(value) =>
             void change(
               editing.key,
@@ -173,30 +130,18 @@ export default function CfpPage() {
       )}
 
       {editing && open?.mode === 'reset' && (
-        <ConfirmDialog
-          title={`Repor: ${CFP_DATES[editing.key].label}`}
-          confirmLabel="Repor"
+        <ResetDateDialog
+          label={CFP_DATES[editing.key].label}
+          current={showDate(editing.value)}
+          fallback={showDate(editing.fallback)}
+          warning={editing.key === 'cfp_closes_at' ? CMT_WARNING : undefined}
           busy={busy}
-          error={dialogError}
-          onCancel={() => {
-            focusAfter.current = null;
-            close();
-          }}
+          error={editor.error}
+          onCancel={editor.cancel}
           onConfirm={() => {
-            focusAfter.current = editing.key;
+            editor.focusRowAfter(editing.key);
             void change(editing.key, editing.fallback, () => resetCfpSetting(editing.key), 'Data reposta.');
           }}
-          description={
-            <>
-              <p className="m-0">Hoje está: {showDate(editing.value)}</p>
-              <p className="m-0">Volta a ficar: {showDate(editing.fallback)}</p>
-              {editing.key === 'cfp_closes_at' && (
-                <div className="mt-3">
-                  <p className="note">{CMT_WARNING}</p>
-                </div>
-              )}
-            </>
-          }
         />
       )}
     </>
