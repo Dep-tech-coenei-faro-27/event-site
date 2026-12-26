@@ -2333,3 +2333,195 @@
   color: var(--adm-muted);
   font-size: 13px;
 }
+
+/* ---------- Refeições: quem tem restrições e o resumo para a cozinha ---------- */
+
+.adm .adm-meals-totals {
+  margin: -8px 0 16px;
+  color: var(--adm-muted);
+}
+
+.adm .adm-meals-totals strong {
+  color: #fff;
+}
+
+.adm .adm-meals-views {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-width: 420px;
+  margin-bottom: 16px;
+  border: 1px solid var(--adm-line-strong);
+}
+
+.adm .adm-meals-views button {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: 700 13px Poppins, system-ui, sans-serif;
+  cursor: pointer;
+}
+
+.adm .adm-meals-views button[aria-pressed='true'] {
+  background: var(--adm-accent);
+  color: var(--adm-on-accent);
+}
+
+/* Os contadores que filtram. */
+.adm .adm-meals-filters {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adm .adm-meals-filters button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 64px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 2px;
+  background: var(--adm-surface);
+  color: #fff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.adm .adm-meals-filters button[aria-pressed='true'] {
+  border-color: var(--adm-accent);
+  background: color-mix(in srgb, var(--adm-accent) 16%, transparent);
+}
+
+.adm .adm-meals-filters strong {
+  font-size: 24px;
+  line-height: 1.1;
+  letter-spacing: -0.04em;
+}
+
+.adm .adm-meals-filters span {
+  color: var(--adm-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.adm .adm-meals-search {
+  max-width: 420px;
+  margin: 14px 0;
+}
+
+.adm .adm-meals-people,
+.adm .adm-meals-kitchen ul,
+.adm .adm-meals-kitchen dl {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm .adm-meals-people {
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-meals-people li {
+  display: grid;
+  grid-template-columns: minmax(0, 190px) minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 48px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--adm-line);
+  overflow-wrap: anywhere;
+}
+
+.adm .adm-meals-people a {
+  display: flex;
+  grid-column: 3;
+  align-items: center;
+  min-height: 44px;
+  font-size: 12px;
+}
+
+.adm .adm-meals-kitchen > p {
+  margin: 0 0 16px;
+  color: var(--adm-muted);
+}
+
+.adm .adm-meals-kitchen h3 {
+  margin: 18px 0 6px;
+  color: var(--adm-accent-strong);
+  font: 700 11px Montserrat, system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.adm .adm-meals-kitchen ul {
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-meals-kitchen li,
+.adm .adm-meals-kitchen dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  overflow-wrap: anywhere;
+}
+
+.adm .adm-meals-kitchen li {
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .adm-meals-kitchen dl {
+  margin-top: 8px;
+  color: var(--adm-muted);
+}
+
+.adm .adm-meals-kitchen dd {
+  margin: 0;
+  color: #fff;
+  font-weight: 700;
+}
+
+.adm .adm-meals-kitchen .adm-meals-total {
+  border-top: 1px solid var(--adm-line-strong);
+  color: #fff;
+  font-weight: 700;
+}
+
+.adm .adm-meals-copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .adm .adm-meals-filters {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .adm .adm-meals-filters button {
+    padding: 8px 10px;
+  }
+
+  /* O nome e «Ver ficha» na primeira linha; as restrições por baixo, a toda a largura. */
+  .adm .adm-meals-people li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .adm .adm-meals-people li > strong {
+    grid-area: 1 / 1;
+  }
+
+  .adm .adm-meals-people li > span {
+    grid-area: 2 / 1 / auto / -1;
+  }
+
+  .adm .adm-meals-people a {
+    grid-area: 1 / 2;
+  }
+}

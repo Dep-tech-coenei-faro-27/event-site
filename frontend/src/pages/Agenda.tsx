@@ -9,6 +9,7 @@ import { useBodyPage } from "../utils/useBodyPage";
 import { usePageMeta } from "../utils/usePageMeta";
 import { useSelectOnlyCombobox } from "../utils/useSelectOnlyCombobox";
 import { useSiteContent } from "../utils/useSiteContent";
+import { plainText } from "../utils/plainText";
 import {
   AGENDA,
   AGENDA_DAYS,
@@ -36,12 +37,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 
 export const SAVED_KEY = "enei-agenda-saved";
 const DEFAULT_DAY: AgendaDay["key"] = "sexta";
-
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 
 /** Tudo o que o cartão mostra, para a pesquisa. */
 function searchableText(item: AgendaItem): string {
@@ -383,10 +378,10 @@ function Programme({ items: content, renderAction = paidActivityAction }: Omit<A
     if (wasSaved && savedOnly) window.setTimeout(() => filterRefs.current.saved?.focus(), 0);
   };
 
-  const q = normalize(query.trim());
+  const q = plainText(query.trim());
   const current = AGENDA_DAYS.find((d) => d.key === day) ?? AGENDA_DAYS[1];
   const cards = itemsOfDay(items, current)
-    .filter((item) => matchesFilter(item, filter, saved) && (!savedOnly || saved.has(item.id)) && normalize(searchableText(item)).includes(q))
+    .filter((item) => matchesFilter(item, filter, saved) && (!savedOnly || saved.has(item.id)) && plainText(searchableText(item)).includes(q))
     .map((item) => ({ item, action: renderAction?.(item) ?? null }));
   const count = cards.length;
   const savedCount = items.filter((item) => saved.has(item.id)).length;

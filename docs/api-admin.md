@@ -104,7 +104,11 @@ Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz qu
 |---|---|---|
 | `dietary_closes_at` | Até quando quem tem refeições no bilhete indica ou muda restrições (inclusive) | 2027-03-18 23:59:59 |
 
-Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. No painel, as restrições aparecem só na ficha da pessoa (`GET /api/admin/people/{id}`, campo `dietary` do bilhete pago com refeições) e só para quem tem `meals.read`; aos outros o campo vem `null`. Cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
+Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. No painel, as restrições aparecem na ficha da pessoa (`GET /api/admin/people/{id}`, campo `dietary` do bilhete pago com refeições; a quem não tem `meals.read` o campo vem `null`) e na lista abaixo. Cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
+
+### Refeições: quem tem restrições (`meals.read`)
+
+`GET /api/admin/meals` responde com `{"with_meals", "people"}`: `with_meals` conta quem tem um bilhete pago com refeições; `people` tem só quem indicou alguma coisa (`user_id`, `name`, `dietary`), por nome. A aba `/admin/refeicoes` mostra a lista e um resumo sem nomes, feito no browser, para copiar e enviar a quem prepara as refeições. Não há exportação com nomes.
 
 ### Comissão do Call for Papers
 
