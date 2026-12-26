@@ -1,6 +1,7 @@
 // O que a lista das restrições conta e o resumo que se envia a quem prepara as refeições.
 import { DIETARY_OPTIONS, dietarySummary, type DietaryChoices, type DietaryOption } from '../../utils/dietary';
 import type { Meals, MealsPerson } from './mealsApi';
+import { plainText } from '../../utils/plainText';
 
 /** `null`: todos os que indicaram alguma coisa; `other`: quem escreveu uma alergia ou outra nota. */
 export type MealsFilter = DietaryOption | 'other' | null;
@@ -14,12 +15,9 @@ export const FILTERS: readonly { key: MealsFilter; label: string }[] = [
 export const matches = (dietary: DietaryChoices, filter: MealsFilter) =>
   filter === null || (filter === 'other' ? dietary.other !== null : dietary[filter]);
 
-/** Sem maiúsculas nem acentos, para «ines» encontrar «Inês». */
-const plain = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-
 export const filterPeople = (people: MealsPerson[], filter: MealsFilter, query: string) => {
-  const wanted = plain(query.trim());
-  return people.filter((person) => matches(person.dietary, filter) && plain(person.name).includes(wanted));
+  const wanted = plainText(query.trim());
+  return people.filter((person) => matches(person.dietary, filter) && plainText(person.name).includes(wanted));
 };
 
 export interface KitchenSummary {

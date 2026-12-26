@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import FaqItem from './FaqItem';
 import { CATEGORIES, FAQ_DATA } from './faqData';
+import { plainText } from '../../utils/plainText';
 
 type Props = {
   query: string;
@@ -8,24 +9,16 @@ type Props = {
   onCategoryChange: (category: string) => void;
 };
 
-/** Texto sem acentos e em minúsculas, como a pesquisa do protótipo. */
-const normalize = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .trim();
-
 /** Perguntas frequentes (`ui-ux/informacao-ajuda`): categorias à esquerda, lista à direita, pesquisa no cabeçalho. */
 export default function FaqSection({ query, category, onCategoryChange }: Props) {
-  const searching = normalize(query) !== '';
+  const searching = plainText(query.trim()) !== '';
   const items = useMemo(() => {
-    const q = normalize(query);
+    const q = plainText(query.trim());
     // Enquanto se pesquisa, procura-se em todas as perguntas, seja qual for a categoria escolhida.
     return FAQ_DATA.filter(
       (item) =>
         (q !== '' || category === 'todos' || item.category === category) &&
-        (!q || normalize(`${item.question} ${item.answer}`).includes(q)),
+        (!q || plainText(`${item.question} ${item.answer}`).includes(q)),
     );
   }, [query, category]);
 

@@ -1,5 +1,6 @@
 import { adminApi } from '../adminApi';
 import { date, InvalidResponseError, isObject, number, optionalText, parseList, text } from '../parse';
+import { plainText } from '../../utils/plainText';
 
 export { InvalidResponseError };
 
@@ -111,11 +112,7 @@ export async function deleteFile(name: string): Promise<void> {
  * hífenes (`Brochura Final (2).pdf` → `brochura-final-2`). Vazio se não sobrar nada aproveitável.
  */
 export function suggestName(filename: string): string {
-  return filename
-    .replace(/\.pdf$/i, '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  return plainText(filename.replace(/\.pdf$/i, ''))
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, NAME_MAX_LENGTH)
