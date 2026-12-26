@@ -14,7 +14,7 @@ from app.core.validators import validate_name
 from app.domains.admin.permissions import Department, Permission
 from app.domains.payments.models import TicketTier
 from app.domains.users.models import StudentVerificationStatus
-from app.domains.users.schemas import UserRead
+from app.domains.users.schemas import DietaryChoices, UserRead
 
 
 class AdminProfile(UserRead):
@@ -315,6 +315,9 @@ class PersonTicket(BaseModel):
     checked_in_at: datetime | None
     shirt_size: str | None
     created_at: datetime
+    # Health data: only on the paid ticket with meals, and only for who has
+    # ``meals.read``; ``None`` otherwise.
+    dietary: DietaryChoices | None = None
 
 
 class PersonProof(BaseModel):

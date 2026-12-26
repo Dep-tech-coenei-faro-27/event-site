@@ -14,6 +14,12 @@ export const DIETARY_OTHER_MAX_LENGTH = 200;
 
 export type DietaryChoices = Record<DietaryOption, boolean> & { other: string | null };
 
+/** «Vegetariano · Sem lactose · Frutos secos»; vazio quando não há nada. */
+export const dietarySummary = (choices: DietaryChoices) =>
+  [...DIETARY_OPTIONS.filter(({ key }) => choices[key]).map(({ label }) => label), choices.other]
+    .filter(Boolean)
+    .join(" · ");
+
 /** O que o servidor diz sobre as restrições da própria pessoa. */
 export interface Dietary {
   /** Tem um bilhete pago com refeições. */

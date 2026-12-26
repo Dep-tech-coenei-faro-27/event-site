@@ -104,7 +104,7 @@ Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz qu
 |---|---|---|
 | `dietary_closes_at` | Até quando quem tem refeições no bilhete indica ou muda restrições (inclusive) | 2027-03-18 23:59:59 |
 
-Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. As restrições em si não têm rota no painel; cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
+Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. No painel, as restrições aparecem só na ficha da pessoa (`GET /api/admin/people/{id}`, campo `dietary` do bilhete pago com refeições) e só para quem tem `meals.read`; aos outros o campo vem `null`. Cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
 
 ### Comissão do Call for Papers
 

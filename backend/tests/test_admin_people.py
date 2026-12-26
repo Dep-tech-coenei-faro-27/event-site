@@ -29,7 +29,11 @@ from app.domains.students.models import (
     StudentProofEvent,
 )
 from app.domains.tickets.models import PaymentStatus, Ticket
-from app.domains.users.models import StudentVerificationStatus, User
+from app.domains.users.models import (
+    DietaryPreference,
+    StudentVerificationStatus,
+    User,
+)
 from tests.admin_helpers import confirm_password, login, make_staff, make_user
 from tests.helpers import seed_ticket_tiers
 
@@ -322,6 +326,62 @@ def test_a_person_with_a_cancelled_ticket_and_a_new_one_shows_the_live_ticket(
         )
         == 1
     )
+
+
+def food_on_the_page(auth_client, db_session, user, *department, tier):
+    tiers = seed_ticket_tiers_again(db_session)
+    add_payment(db_session, user, tiers, reference="ENEI-0000000299", tier=tier)
+    choices = {"vegetarian": False, "gluten_free": False, "lactose_free": False}
+    db_session.add(
+        DietaryPreference(user_id=user.id, vegan=True, other="Nozes", **choices)
+    )
+    db_session.commit()
+    reader(auth_client, db_session, *department)
+    return auth_client.get(person_url(user.id)).json()["tickets"]
+
+
+@pytest.mark.parametrize("department", [Department.MESA, Department.LOGISTICA])
+def test_the_ticket_shows_the_food_restrictions_to_who_deals_with_meals(
+    auth_client, db_session, crowd, department
+):
+    tickets = food_on_the_page(
+        auth_client, db_session, crowd["carla"], department, tier=TicketTier.COMPLETO
+    )
+
+    paid = next(ticket for ticket in tickets if ticket["status"] == "paid")
+    assert paid["dietary"] == {
+        "vegetarian": False,
+        "vegan": True,
+        "gluten_free": False,
+        "lactose_free": False,
+        "other": "Nozes",
+    }
+    assert [t["dietary"] for t in tickets if t["status"] != "paid"] == [None] * (
+        len(tickets) - 1
+    )
+
+
+def test_the_food_restrictions_are_not_for_who_only_deals_with_money(
+    auth_client, db_session, crowd
+):
+    tickets = food_on_the_page(
+        auth_client,
+        db_session,
+        crowd["carla"],
+        Department.TESOUREIRO,
+        tier=TicketTier.COMPLETO,
+    )
+
+    assert all(ticket["dietary"] is None for ticket in tickets)
+    assert "Nozes" not in auth_client.get(person_url(crowd["carla"].id)).text
+
+
+def test_a_ticket_without_meals_has_no_food_line(auth_client, db_session, crowd):
+    tickets = food_on_the_page(
+        auth_client, db_session, crowd["carla"], tier=TicketTier.GERAL
+    )
+
+    assert all(ticket["dietary"] is None for ticket in tickets)
 
 
 def seed_ticket_tiers_again(db_session):

@@ -47,6 +47,17 @@ def _has_meals(db: Session, user_id: int, *, lock: bool = False) -> bool:
     return row is not None and TIER_SPECS[row[1].tier].has_meals
 
 
+def ticket_dietary(db: Session, user_id: int) -> tuple[int, DietaryChoices] | None:
+    """For the panel: the paid ticket with meals of a person and what they said
+    (nothing chosen when they said nothing). ``None`` without such a ticket."""
+    row = db.execute(active_ticket_query(user_id)).first()
+    if row is None or not TIER_SPECS[row[1].tier].has_meals:
+        return None
+    saved = db.get(DietaryPreference, user_id)
+    choices = DietaryChoices.model_validate(saved) if saved else DietaryChoices()
+    return row[0].id, choices
+
+
 def read_dietary(db: Session, user: User) -> DietaryRead:
     applies = _has_meals(db, user.id)
     row = db.get(DietaryPreference, user.id)

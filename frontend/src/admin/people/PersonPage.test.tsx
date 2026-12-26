@@ -85,6 +85,22 @@ describe('Pessoas: a ficha', () => {
     expect(timeline.getByText('Criou a conta')).toBeTruthy();
   });
 
+  it('o bilhete com refeições mostra a alimentação, ou que nada foi indicado', async () => {
+    const dietary = { vegetarian: false, vegan: true, gluten_free: false, lactose_free: true, other: 'Nozes' };
+    await openPerson(READ, ficha({ tickets: [{ ...PERSON.tickets[0], dietary }] }));
+    expect(screen.getByText('Vegano · Sem lactose · Nozes')).toBeTruthy();
+    cleanup();
+
+    const nothing = { vegetarian: false, vegan: false, gluten_free: false, lactose_free: false, other: null };
+    await openPerson(READ, ficha({ tickets: [{ ...PERSON.tickets[0], dietary: nothing }] }));
+    expect(screen.getByText('Nada indicado')).toBeTruthy();
+  });
+
+  it('sem dados de alimentação não há essa linha', async () => {
+    await openPerson(READ);
+    expect(screen.queryByText('Alimentação')).toBeNull();
+  });
+
   it('sem acesso a pagamentos, a ficha diz que estão ocultos e não afirma que não há nada', async () => {
     await openPerson(READ, ficha({ payments: [], payments_hidden: true }));
     expect(screen.getByText(/Os pagamentos só os vê quem tem acesso ao dinheiro/)).toBeTruthy();

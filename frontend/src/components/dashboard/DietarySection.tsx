@@ -4,6 +4,7 @@ import {
   DIETARY_OPTIONS,
   DIETARY_OTHER_MAX_LENGTH,
   deleteDietary,
+  dietarySummary,
   getDietary,
   saveDietary,
   type Dietary,
@@ -26,11 +27,6 @@ function failure(error: unknown): string {
 }
 
 /** «Vegetariano · Sem lactose · Frutos secos». */
-const summary = (choices: DietaryChoices) =>
-  [...DIETARY_OPTIONS.filter(({ key }) => choices[key]).map(({ label }) => label), choices.other]
-    .filter(Boolean)
-    .join(" · ");
-
 /** A caixa quadrada: a verdadeira está por baixo, para o teclado e o leitor de ecrã. */
 function Box({ id, checked, onChange }: { id?: string; checked: boolean; onChange: (checked: boolean) => void }) {
   return (
@@ -129,7 +125,7 @@ export default function DietarySection() {
     }
   };
 
-  const chosen = draft !== null && summary({ ...draft, other: draft.other?.trim() || null }) !== "";
+  const chosen = draft !== null && dietarySummary({ ...draft, other: draft.other?.trim() || null }) !== "";
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -164,7 +160,7 @@ export default function DietarySection() {
           </h3>
           {data && !isOpen && (
             <p className="mb-0 mt-1 break-words text-[12px] text-cinza-texto">
-              {saved ? summary(saved) : data.can_change ? "Tens alguma restrição alimentar?" : "Nada indicado."}
+              {saved ? dietarySummary(saved) : data.can_change ? "Tens alguma restrição alimentar?" : "Nada indicado."}
               {!data.can_change && <span className="block">O prazo para alterar já passou.</span>}
               {confirmDelete && <span className="block">Já não podes voltar a indicar.</span>}
             </p>
