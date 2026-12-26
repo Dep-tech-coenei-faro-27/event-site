@@ -127,10 +127,12 @@ function FilterDropdown({ value, onChange }: FilterDropdownProps) {
 
 function Portrait({ item }: { item: AgendaItem }) {
   const photo = item.speaker?.photo;
+  // Sem fotografia, quem já tem nome está escrito ao lado: a silhueta não acrescenta nada.
+  const alt = photo ? (item.speaker?.photoAlt ?? "") : item.speaker ? "" : "Retrato do orador por anunciar";
   return (
     <img
       src={photo ?? portraitPlaceholder}
-      alt={photo ? (item.speaker?.photoAlt ?? "") : "Retrato do orador por anunciar"}
+      alt={alt}
       width={168}
       height={188}
       loading="lazy"
