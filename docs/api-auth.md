@@ -150,6 +150,22 @@ Precisa de sessão. Dá ou muda o tamanho da camisola do bilhete **ativo e pago*
 | `409` | passou a data `SHIRT_SIZE_CHANGE_UNTIL` |
 | `422` | tamanho inválido ou em falta |
 
+### `GET`, `PUT` e `DELETE /api/users/me/dietary`
+
+Restrições alimentares da própria pessoa. Podem ser dados de saúde: ficam numa tabela à parte, só com consentimento, e não vêm em `GET /api/users/me`. Precisam de sessão com o email verificado.
+
+|       |       |
+|-------|-------|
+| `GET` | `{"applies", "can_change", "change_until", "preferences"}`. `applies`: há um bilhete pago com refeições (`refeicoes`, `completo`, `geral_refeicoes`) |
+| Corpo do `PUT` | `{"vegetarian", "vegan", "gluten_free", "lactose_free", "other", "consent": true}`; pelo menos uma opção ou texto em `other` (uma linha, até 200 caracteres) |
+| `200` | como o `GET` |
+| `204` | `DELETE`: apaga, também depois da data limite e sem bilhete |
+| `404` | `PUT` sem bilhete pago com refeições |
+| `409` | passou a data `dietary_closes_at` (muda-se no painel, ver `api-admin.md`) |
+| `422` | sem `consent`, sem nada escolhido, texto longo demais ou campos a mais |
+
+O comando diário de limpeza (`deploy.md`) apaga as de quem deixou de ter bilhete com refeições e, a partir de 18/04/2027, todas.
+
 ### `PUT /api/users/me`
 
 Precisa de sessão. Atualiza o `name`, `institution` e `course` do próprio utilizador e devolve o perfil atualizado.

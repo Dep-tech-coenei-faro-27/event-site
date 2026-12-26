@@ -16,4 +16,4 @@ from app.domains.students.models import (  # noqa: F401
     StudentProofEvent,
 )
 from app.domains.tickets.models import Ticket  # noqa: F401
-from app.domains.users.models import User  # noqa: F401
+from app.domains.users.models import DietaryPreference, User  # noqa: F401

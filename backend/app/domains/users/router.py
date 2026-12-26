@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -13,8 +13,17 @@ from app.domains.payments.service import (
 )
 from app.domains.tickets.models import PaymentStatus
 from app.domains.tickets.service import get_ticket_for_user
+from app.domains.users.dietary import (
+    DietaryClosedError,
+    NoMealsTicketError,
+    delete_dietary,
+    read_dietary,
+    save_dietary,
+)
 from app.domains.users.models import User
 from app.domains.users.schemas import (
+    DietaryRead,
+    DietaryUpdate,
     TicketSummaryRead,
     UserProfileRead,
     UserRead,
@@ -73,3 +82,36 @@ def update_shirt_size(
     except PaymentError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
     return TicketSummaryRead(**account_payment_overview(db, current_user)["ticket"])
+
+
+@router.get("/me/dietary", response_model=DietaryRead)
+def get_dietary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_verified_user),
+) -> DietaryRead:
+    """The person's own food restrictions (never part of the profile)."""
+    return read_dietary(db, current_user)
+
+
+@router.put("/me/dietary", response_model=DietaryRead)
+def put_dietary(
+    payload: DietaryUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_verified_user),
+) -> DietaryRead:
+    """404 without a paid ticket with meals; 409 after ``dietary_closes_at``."""
+    try:
+        return save_dietary(db, current_user, payload)
+    except NoMealsTicketError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DietaryClosedError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.delete("/me/dietary", status_code=status.HTTP_204_NO_CONTENT)
+def remove_dietary(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_verified_user),
+) -> Response:
+    delete_dietary(db, current_user)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

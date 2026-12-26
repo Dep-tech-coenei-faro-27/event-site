@@ -1,5 +1,6 @@
 import { adminApi } from '../adminApi';
 import { InvalidResponseError, date, isObject, optionalText, parseList, text } from '../parse';
+import { DIETARY_OPTIONS, type DietaryChoices, type DietaryOption } from '../../utils/dietary';
 
 export { InvalidResponseError };
 
@@ -112,6 +113,8 @@ export interface PersonTicket {
   checkedInAt: Date | null;
   shirtSize: string | null;
   createdAt: Date;
+  /** Só no bilhete pago com refeições e para quem tem `meals.read`; `null` no resto. */
+  dietary: DietaryChoices | null;
 }
 
 export interface PersonStudent {
@@ -177,7 +180,15 @@ function parseTicket(raw: unknown): PersonTicket {
     checkedInAt: optionalDate(raw.checked_in_at, 'checked_in_at'),
     shirtSize: optionalText(raw.shirt_size, 'shirt_size'),
     createdAt: date(raw.created_at, 'created_at'),
+    dietary: parseDietary(raw.dietary),
   };
+}
+
+function parseDietary(raw: unknown): DietaryChoices | null {
+  if (raw === null || raw === undefined) return null;
+  if (!isObject(raw)) throw new InvalidResponseError('dietary');
+  const chosen = Object.fromEntries(DIETARY_OPTIONS.map(({ key }) => [key, raw[key] === true])) as Record<DietaryOption, boolean>;
+  return { ...chosen, other: optionalText(raw.other, 'dietary other') };
 }
 
 function parseStudent(raw: unknown): PersonStudent {

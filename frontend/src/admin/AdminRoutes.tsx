@@ -5,6 +5,7 @@ import { AdminProvider } from './AdminContext';
 import AccessPage from './access/AccessPage';
 import AuditPage from './audit/AuditPage';
 import AgendaPage from './agenda/AgendaPage';
+import MealsPage from './meals/MealsPage';
 import CfpPage from './cfp/CfpPage';
 import AdminEntry from './AdminEntry';
 import AdminGate from './AdminGate';
@@ -141,6 +142,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="content.cfp">
                 <CfpPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="refeicoes"
+            element={
+              <RequirePermission permission="meals.read">
+                <MealsPage />
               </RequirePermission>
             }
           />

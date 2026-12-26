@@ -1,13 +1,20 @@
 import { useId, useRef, useState, type SyntheticEvent } from 'react';
-import Dialog from '../ui/Dialog';
-import StatusMessage from '../ui/StatusMessage';
-import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL } from '../ui/styles';
-import type { CfpSetting } from './cfpApi';
-import { CFP_DATES, CMT_WARNING, DEADLINES, END_OF_DAY_WARNING, showDate } from './cfpText';
-import { fromLisbonInput, toLisbonInput } from './lisbonTime';
+import { formatDateTime } from '../format';
+import { fromLisbonInput, toLisbonInput } from '../lisbonTime';
+import type { DateSetting } from '../settingsApi';
+import Dialog from './Dialog';
+import StatusMessage from './StatusMessage';
+import { BTN_PRIMARY, BTN_SECONDARY, INPUT, LABEL } from './styles';
 
 interface DateDialogProps {
-  setting: CfpSetting;
+  title: string;
+  setting: DateSetting;
+  /** É um prazo: inclui o minuto escolhido (as outras datas começam nele). */
+  inclusive?: boolean;
+  /** Aviso enquanto a hora escolhida não for 23:59 (só avisa: pode ser de propósito). */
+  earlyWarning?: string;
+  /** Outro aviso, sempre à vista. */
+  warning?: string;
   busy: boolean;
   /** O que o servidor (ou a ordem das datas) recusou. */
   error: string | null;
@@ -18,16 +25,25 @@ interface DateDialogProps {
 }
 
 /** Escolher o dia e a hora (de Lisboa) de uma data. */
-export default function DateDialog({ setting, busy, error, onSave, onEdit, onCancel }: DateDialogProps) {
+export default function DateDialog({
+  title,
+  setting,
+  inclusive = false,
+  earlyWarning,
+  warning,
+  busy,
+  error,
+  onSave,
+  onEdit,
+  onCancel,
+}: DateDialogProps) {
   const [draft, setDraft] = useState(setting.value ? toLisbonInput(setting.value) : '');
   const [invalid, setInvalid] = useState<string | null>(null);
   const field = useRef<HTMLInputElement>(null);
   const fieldId = useId();
   const problem = invalid ?? error;
-  // O prazo inclui o minuto escolhido; as outras datas começam nele.
-  const seconds = setting.key === 'cfp_closes_at' ? 59 : 0;
-  // Só avisa, não impede: um prazo a meio do dia pode ser de propósito.
-  const endsEarly = DEADLINES.has(setting.key) && draft !== '' && !draft.includes('T23:59');
+  const seconds = inclusive ? 59 : 0;
+  const endsEarly = earlyWarning !== undefined && draft !== '' && !draft.includes('T23:59');
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -45,7 +61,7 @@ export default function DateDialog({ setting, busy, error, onSave, onEdit, onCan
       year > setting.maximum.getUTCFullYear() ||
       (value !== null && (value < setting.minimum || value > setting.maximum));
     if (outOfRange) {
-      setInvalid(`Escolhe uma data entre ${showDate(setting.minimum)} e ${showDate(setting.maximum)}.`);
+      setInvalid(`Escolhe uma data entre ${formatDateTime(setting.minimum)} e ${formatDateTime(setting.maximum)}.`);
     } else if (!value) {
       setInvalid('Essa hora não existe em Lisboa: nessa noite os relógios avançam uma hora.');
     } else {
@@ -55,8 +71,8 @@ export default function DateDialog({ setting, busy, error, onSave, onEdit, onCan
 
   return (
     <Dialog
-      title={CFP_DATES[setting.key].label}
-      description={<p className="m-0">Hoje está: {showDate(setting.value)}</p>}
+      title={title}
+      description={<p className="m-0">Hoje está: {setting.value ? formatDateTime(setting.value) : 'Por anunciar'}</p>}
       closable={!busy}
       onClose={onCancel}
       initialFocus={field}
@@ -96,10 +112,10 @@ export default function DateDialog({ setting, busy, error, onSave, onEdit, onCan
         </div>
         {endsEarly && (
           <p id={`${fieldId}-early`} className="note">
-            {END_OF_DAY_WARNING}
+            {earlyWarning}
           </p>
         )}
-        {setting.key === 'cfp_closes_at' && <p className="note">{CMT_WARNING}</p>}
+        {warning && <p className="note">{warning}</p>}
         <StatusMessage kind="error" message={problem} />
       </form>
     </Dialog>
