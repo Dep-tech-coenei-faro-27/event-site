@@ -5,6 +5,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Agenda from "./Agenda";
+import { AGENDA } from "../content/agenda";
 import Bilhetes from "./Bilhetes";
 import Equipa from "./Equipa";
 import InformacaoAjuda from "./InformacaoAjuda";
@@ -40,7 +41,7 @@ describe("Sobre: menos história, mais informação", () => {
 
 describe("Agenda: só o programa por dia", () => {
   it("já não tem os oradores, os 3 eixos nem as experiências, e mantém os quatro dias", () => {
-    at(<Agenda />);
+    at(<Agenda items={AGENDA} />);
     expect(document.getElementById("oradores")).toBeNull();
     expect(document.querySelectorAll(".speaker-profile, .programme-axis, .experience-tile")).toHaveLength(0);
     expect(screen.getAllByRole("tab")).toHaveLength(4);

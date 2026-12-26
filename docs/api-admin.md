@@ -312,3 +312,27 @@ O registo de ações guarda o departamento e o que mudou, nunca o nome da pessoa
 `GET /api/content/equipa`. A migração `f3a9c1d7e5b2` importa a equipa que estava no site. Se a API falhar, a
 página mostra a cópia que vai no site (`frontend/src/data/Team.ts`), que **não** acompanha o que se muda no
 painel.
+
+## Agenda (`content.agenda`: Presidente, Tech, Marketing e Mesa)
+
+O que se guarda aparece logo na página da Agenda (e na contagem da página Sobre). Os quatro dias são fixos. Cada
+atividade tem o dia e as horas (`HH:MM`, hora de Lisboa); antes das 06:00 conta como a noite desse dia, na data
+seguinte (a discoteca de sexta é à 00:00 de sábado). O fim é opcional; quando existe é depois do início, e só uma
+noite passa da meia-noite, até às 06:00. As atividades podem sobrepor-se. A página ordena-as pela hora de início.
+
+Só as palestras e os workshops têm orador. A imagem é o retrato do orador quando o há, ou a imagem da atividade;
+segue as regras das fotografias da equipa (só WebP, sem metadados). O identificador público de cada atividade
+(`sex-1000-palestra`) nunca muda, mesmo que mude a hora ou o título: é por ele que o navegador de cada pessoa
+guarda as sessões.
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/agenda` | As atividades, pela hora, também as escondidas |
+| `POST /api/admin/content/agenda` | Multipart `day`, `start`, `title`, `kind`, `category`; opcionais `end`, `location`, `speaker`, `company`, `announce`, `paid`, `hidden`, `image` |
+| `PUT /api/admin/content/agenda/{id}` | O mesmo (o que não vier fica vazio), e `image` ou `remove_image` |
+| `DELETE /api/admin/content/agenda/{id}` | Remove a atividade e a imagem que ficar sem uso |
+
+O registo de ações guarda o título, o dia, a hora e o que mudou, nunca o orador. Público:
+`GET /api/content/agenda` (sem as escondidas). A migração `a8c4e1f7b3d9` importa o programa que estava no site,
+com os mesmos identificadores. Se a API falhar, a página mostra a cópia que vai no site
+(`frontend/src/content/agenda.ts`), que **não** acompanha o que se muda no painel.

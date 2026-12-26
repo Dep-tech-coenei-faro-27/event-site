@@ -14,16 +14,19 @@ from app.domains.admin.audit import AuditAction, record
 from app.domains.content import images
 from app.domains.content.errors import ContentError
 from app.domains.content.items import (
+    change_image,
     clean_line,
     find,
     image_url,
     in_group,
     next_position,
+    optional_line,
     reorder,
     rows_of,
+    rows_with_images,
     save,
 )
-from app.domains.content.models import ContentItem, MediaAsset
+from app.domains.content.models import ContentItem
 from app.domains.content.schemas import (
     NAME_MAX_LENGTH,
     ROLE_MAX_LENGTH,
@@ -49,9 +52,7 @@ def clean_name(value: str) -> str:
 
 def clean_role(value: str | None) -> str | None:
     """``None`` if the person has no role to show."""
-    if value is None or not value.strip():
-        return None
-    return clean_line(
+    return optional_line(
         value,
         max_length=ROLE_MAX_LENGTH,
         code="member_role_invalid",
@@ -86,15 +87,9 @@ def _read(
     *where: ColumnElement[bool],
 ) -> list[MemberRead]:
     """The people as ``version`` (draft or live) has them, by the order of the
-    departments and then by position. One statement for the people and their photos."""
-    found = db.execute(
-        select(ContentItem, MediaAsset.sha256)
-        .outerjoin(MediaAsset, MediaAsset.sha256 == version["image"].as_string())
-        .where(ContentItem.kind == KIND, *where)
-        .execution_options(populate_existing=True)
-    ).all()
+    departments and then by position."""
     members = []
-    for row, sha256 in found:
+    for row, sha256 in rows_with_images(db, KIND, version, *where):
         value = getattr(row, version.key)
         member = MemberRead(
             id=row.id,
@@ -132,13 +127,6 @@ def _not_found() -> ContentError:
         "Essa pessoa não está na equipa.",
         status.HTTP_404_NOT_FOUND,
     )
-
-
-def _find(rows: list[ContentItem], member_id: int) -> ContentItem:
-    row = find(rows, member_id)
-    if row is None:
-        raise _not_found()
-    return row
 
 
 def add_member(
@@ -194,20 +182,14 @@ def update_member(
     new department puts the person at the end of it."""
     lock_until_commit(db, "content")
     rows = rows_of(db, KIND)
-    row = _find(rows, member_id)
+    row = find(rows, member_id, _not_found)
     value = dict(row.draft)
     new = {"name": name, "role": role, "department": department}
     changed = [field for field, sent in new.items() if value.get(field) != sent]
     if "department" in changed:
         row.position = next_position(in_group(rows, "department", department))
     value.update(new)
-    if photo is not None:
-        digest = images.store(db, photo, actor.id)
-        if digest != value.get("image"):
-            value["image"] = digest
-            changed.append("image")
-    elif remove_photo and value.get("image"):
-        value["image"] = None
+    if change_image(db, value, photo, remove=remove_photo, actor_id=actor.id):
         changed.append("image")
     if not changed:
         return row
@@ -227,7 +209,7 @@ def update_member(
 
 def remove_member(db: Session, *, actor: User, member_id: int) -> None:
     lock_until_commit(db, "content")
-    row = _find(rows_of(db, KIND), member_id)
+    row = find(rows_of(db, KIND), member_id, _not_found)
     department = row.draft["department"]
     db.delete(row)
     db.flush()

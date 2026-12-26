@@ -2,6 +2,7 @@ import type { CfpKey } from '../cfp/cfpApi';
 import { CFP_DATES } from '../cfp/cfpText';
 import { groupLabel } from '../cfp/committeeApi';
 import { departmentLabel } from '../departments';
+import { AGENDA_DAYS } from '../../content/agenda';
 import { teamDepartmentLabel } from '../../data/teamDepartments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
@@ -29,6 +30,9 @@ export const ACTION_LABELS: Record<string, string> = {
   'content.member_remove': 'Pessoa removida da equipa',
   'content.member_reorder': 'Ordem das pessoas alterada',
   'content.team_order': 'Ordem dos departamentos alterada',
+  'content.agenda_add': 'Atividade adicionada à agenda',
+  'content.agenda_update': 'Atividade da agenda alterada',
+  'content.agenda_remove': 'Atividade removida da agenda',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
@@ -133,6 +137,22 @@ function targetPerson(entry: AuditEntry): string {
 const PARTNER_FIELDS: Record<string, string> = { name: 'o nome', tier: 'o nível', image: 'o logótipo' };
 const PERSON_FIELDS: Record<string, string> = { name: 'o nome', role: 'o cargo', department: 'o departamento', image: 'a fotografia' };
 
+const ACTIVITY_FIELDS: Record<string, string> = {
+  day: 'o dia',
+  start: 'o início',
+  end: 'o fim',
+  title: 'o título',
+  kind: 'o tipo',
+  category: 'o cartão',
+  location: 'o local',
+  speaker: 'o orador',
+  company: 'a organização',
+  announce: 'o texto do orador',
+  paid: 'o pagamento',
+  hidden: 'a visibilidade',
+  image: 'a imagem',
+};
+
 /** «Mudou: …», com os campos pelo nome; `null` se a entrada não os traz. */
 function changedNote(changed: unknown, labels: Record<string, string>): string | null {
   const fields = Array.isArray(changed)
@@ -200,6 +220,20 @@ export function describeEntry(entry: AuditEntry): EntryText {
     case 'content.partner_reorder': {
       const level = str(detail.tier) ?? entry.targetId ?? '?';
       return { ...base, what: `Mudou a ordem das empresas de ${tierLabel(level)}`, note: null };
+    }
+    case 'content.agenda_add':
+    case 'content.agenda_update':
+    case 'content.agenda_remove': {
+      const title = str(detail.title);
+      const day = AGENDA_DAYS.find((d) => d.key === detail.day)?.label.split(',')[0];
+      const when = [day, str(detail.start)].filter(Boolean).join(', ');
+      const verb =
+        entry.action === 'content.agenda_add' ? 'Adicionou' : entry.action === 'content.agenda_update' ? 'Alterou' : 'Removeu';
+      return {
+        ...base,
+        what: `${verb} ${title ? `«${title}»` : 'uma atividade'} na agenda${when ? ` (${when})` : ''}`,
+        note: changedNote(detail.changed, ACTIVITY_FIELDS),
+      };
     }
     case 'content.member_add':
     case 'content.member_update':

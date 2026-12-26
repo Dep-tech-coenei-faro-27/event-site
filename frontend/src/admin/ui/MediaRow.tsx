@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import OrderButtons, { type OrderButtonsProps } from './OrderButtons';
-import { BTN_SECONDARY } from './styles';
+import RowActions from './RowActions';
 
 interface MediaRowProps extends Omit<OrderButtonsProps, 'row'> {
   /** Uma pessoa: a fotografia é quadrada e enche a moldura. */
@@ -23,14 +23,7 @@ export default function MediaRow({ photo, image, detail, onRemove, onEdit, ...or
         <strong>{name}</strong>
         <span>{detail}</span>
       </div>
-      <div className="adm-cfp-actions">
-        <button type="button" className="adm-link adm-link-button" aria-label={`Remover: ${name}`} onClick={onRemove}>
-          Remover
-        </button>
-        <button type="button" className={BTN_SECONDARY} aria-label={`Alterar: ${name}`} onClick={onEdit}>
-          Alterar
-        </button>
-      </div>
+      <RowActions name={name} onRemove={onRemove} onEdit={onEdit} />
     </li>
   );
 }
