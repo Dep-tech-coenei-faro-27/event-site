@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.db.session import get_db
 from app.domains.admin.audit import AuditAction, audited
-from app.domains.admin.content_common import content_change
+from app.domains.admin.content_common import content_change, person_photo
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
@@ -28,13 +28,6 @@ from app.domains.content.schemas import (
 router = AdminRouter(prefix="/admin/content/team", tags=["admin"])
 
 _editor = require(Permission.CONTENT_SITE)
-
-
-def _photo(upload: UploadFile | None) -> images.WebP | None:
-    """A photo of a person is kept without its metadata (where it was taken...)."""
-    if upload is None:
-        return None
-    return images.read_webp(upload.file, strip_metadata=True)
 
 
 @router.get("", response_model=TeamList)
@@ -72,7 +65,7 @@ def add_member(
             name=team.clean_name(name),
             role=team.clean_role(role),
             department=department,
-            photo=_photo(photo),
+            photo=person_photo(photo),
         )
         member_id = row.id
     return team.read_one(db, member_id)
@@ -140,7 +133,7 @@ def change_member(
             name=team.clean_name(name),
             role=team.clean_role(role),
             department=department,
-            photo=_photo(photo),
+            photo=person_photo(photo),
             remove_photo=remove_photo,
         )
     return team.read_one(db, member_id)

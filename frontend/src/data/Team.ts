@@ -1,4 +1,5 @@
 import { TEAM_DEPARTMENTS, completeOrder, isTeamDepartment, type TeamDepartmentId } from "./teamDepartments";
+import { isObject, isOptionalText } from "../utils/shape";
 
 /** `photo`: o endereço da fotografia; sem ele a página mostra a mascote. */
 export type Member = { name: string; role?: string; photo?: string };
@@ -92,9 +93,6 @@ export const departments: Department[] = TEAM_DEPARTMENTS.map((department) => ({
   ...department,
   members: BUILT_IN_MEMBERS[department.id],
 }));
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-const isOptionalText = (value: unknown): value is string | null => value === null || typeof value === "string";
 
 /**
  * A resposta do servidor, pela ordem da página, ou `null` se não tem a forma combinada.

@@ -4,9 +4,11 @@ import AgendaVisual from '../components/AgendaVisual';
 import portraitPlaceholder from "../assets/portrait-placeholder.svg";
 import "../agenda-base.css";
 import "../agenda.css";
+import { refreshMotion } from "../utils/useMotion";
 import { useBodyPage } from "../utils/useBodyPage";
 import { usePageMeta } from "../utils/usePageMeta";
 import { useSelectOnlyCombobox } from "../utils/useSelectOnlyCombobox";
+import { useSiteContent } from "../utils/useSiteContent";
 import {
   AGENDA,
   AGENDA_DAYS,
@@ -15,6 +17,7 @@ import {
   endOf,
   itemsOfDay,
   matchesFilter,
+  parseAgenda,
   pendingLocation,
   pendingSpeaker,
   timeOf,
@@ -34,8 +37,6 @@ const FILTERS: { key: Filter; label: string }[] = [
 export const SAVED_KEY = "enei-agenda-saved";
 const DEFAULT_DAY: AgendaDay["key"] = "sexta";
 
-const speakerPhotos = import.meta.glob("../assets/speakers/*", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-
 const normalize = (value: string) =>
   value
     .normalize("NFD")
@@ -48,10 +49,11 @@ function searchableText(item: AgendaItem): string {
   return [timeOf(item), endOf(item) ?? "", item.kind, item.title, item.location ?? pendingLocation(item), ...(cardOf(item) === "speaker" ? who : [])].join(" ");
 }
 
-function readSaved(items: AgendaItem[]): Set<string> {
+/** Sem olhar para o programa: se a API falhar, o que se guardou não se perde. A contagem é só do que lá está. */
+function readSaved(): Set<string> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "[]");
-    if (Array.isArray(stored)) return new Set(stored.filter((id): id is string => typeof id === "string" && items.some((item) => item.id === id)));
+    if (Array.isArray(stored)) return new Set(stored.filter((id): id is string => typeof id === "string"));
   } catch {
     // A agenda continua a funcionar sem armazenamento.
   }
@@ -124,7 +126,7 @@ function FilterDropdown({ value, onChange }: FilterDropdownProps) {
 }
 
 function Portrait({ item }: { item: AgendaItem }) {
-  const photo = item.speaker?.photo ? speakerPhotos[`../assets/speakers/${item.speaker.photo}`] : undefined;
+  const photo = item.speaker?.photo;
   return (
     <img
       src={photo ?? portraitPlaceholder}
@@ -144,10 +146,8 @@ interface CardProps {
 }
 
 /** Atividades pagas à parte: levam o aviso de pagamento e o botão de inscrição, ainda indisponível. */
-const PAID_ACTIVITY_IDS: ReadonlySet<string> = new Set(['sab-2130-rally-tascas']);
-
 function paidActivityAction(item: AgendaItem): ReactNode {
-  return PAID_ACTIVITY_IDS.has(item.id) ? (
+  return item.paid ? (
     <button type="button" className="ag-action" disabled aria-disabled="true">
       Indisponível
     </button>
@@ -194,7 +194,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
             <span> · {item.speaker ? (item.speaker.company ?? "") : "Perfil e organização em breve"}</span>
           </p>
         )}
-        <div className={`ag-card__foot${PAID_ACTIVITY_IDS.has(item.id) ? " ag-card__foot--paid" : ""}`}>
+        <div className={`ag-card__foot${item.paid ? " ag-card__foot--paid" : ""}`}>
           <div className="ag-card__foot-info">
             <p className="ag-card__where">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -203,7 +203,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
               </svg>
               {item.location ?? pendingLocation(item)}
             </p>
-            {PAID_ACTIVITY_IDS.has(item.id) && <p className="ag-registration-note">Atividade paga · Inscrição obrigatória</p>}
+            {item.paid && <p className="ag-registration-note">Atividade paga · Inscrição obrigatória</p>}
           </div>
           {action && (
             <div className="ag-card__action" data-slot="action">
@@ -217,6 +217,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
 }
 
 interface AgendaProps {
+  /** Sem valor, o programa do painel. */
   items?: AgendaItem[];
   /**
    * O espaço da ação no canto de cada cartão (inscrição, compra…). Devolve o botão desse item, ou nada. Por omissão só
@@ -225,8 +226,24 @@ interface AgendaProps {
   renderAction?: (item: AgendaItem) => ReactNode;
 }
 
+const NONE: AgendaItem[] = [];
+
+export default function Agenda({ items, ...props }: AgendaProps) {
+  return items ? <Programme items={items} {...props} /> : <ProgrammeFromPanel {...props} />;
+}
+
+/**
+ * As atividades são as do painel; se a API falhar fica a cópia que vai no site (`content/agenda.ts`).
+ * Enquanto não há resposta não se mostra nenhuma, para não piscar o que já mudou.
+ */
+function ProgrammeFromPanel(props: Omit<AgendaProps, "items">) {
+  const items = useSiteContent("/content/agenda", parseAgenda, AGENDA);
+  return <Programme items={items} {...props} />;
+}
+
 /** A Agenda: proposta B2 (cartões horizontais), escolhida a 26/10/2026. CSS em `agenda.css` e `agenda-base.css`. */
-export default function Agenda({ items = AGENDA, renderAction = paidActivityAction }: AgendaProps) {
+function Programme({ items: content, renderAction = paidActivityAction }: Omit<AgendaProps, "items"> & { items: AgendaItem[] | null }) {
+  const items = content ?? NONE;
   useBodyPage("agenda");
   usePageMeta("Agenda · ENEI 2027", "Programa, atividades e experiências do ENEI 2027.");
 
@@ -236,7 +253,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
   const [savedOnly, setSavedOnly] = useState(false);
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<Set<string>>(() => readSaved(items));
+  const [saved, setSaved] = useState<Set<string>>(readSaved);
   const [toast, setToast] = useState<string | null>(null);
 
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -244,6 +261,11 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  // As atividades chegam depois da página: as animações do scroll têm de as apanhar.
+  useLayoutEffect(() => {
+    if (content) refreshMotion();
+  }, [content]);
 
   // O fundo que acompanha os dias (`.ag-days::before/::after`) leva o mesmo azulejo da secção, alinhado com ele. O
   // azulejo da secção desce com a página e os dias ficam presos ao topo, por isso, a cada scroll, diz-se ao CSS onde
@@ -470,7 +492,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
           </div>
 
           <p className="ag-results" data-ag-result aria-live="polite">
-            {current.label} · {count} {count === 1 ? "sessão" : "sessões"}
+            {content ? `${current.label} · ${count} ${count === 1 ? "sessão" : "sessões"}` : current.label}
           </p>
 
           <div role="tabpanel" id="ag-panel" aria-labelledby={`ag-tab-${current.key}`}>
@@ -481,7 +503,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
             </ul>
           </div>
 
-          <div className="ag-empty" hidden={count > 0}>
+          <div className="ag-empty" hidden={!content || count > 0}>
             <h3>Sem sessões nesta seleção.</h3>
             <p>Não há sessões para esta seleção neste dia.</p>
             <button type="button" data-ag-reset onClick={resetFilters}>

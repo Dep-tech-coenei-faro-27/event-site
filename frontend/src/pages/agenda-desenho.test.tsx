@@ -30,7 +30,7 @@ const open = (path = "/agenda", props: { renderAction?: (item: AgendaItem) => Re
   render(
     <MemoryRouter initialEntries={[path]}>
       <main>
-        <Agenda {...props} />
+        <Agenda items={AGENDA} {...props} />
       </main>
       <Where />
     </MemoryRouter>,
@@ -238,12 +238,12 @@ describe("Agenda: sessões guardadas", () => {
     expect(cards().length).toBeGreaterThan(0);
   });
 
-  it("ao guardar outra sessão, os identificadores que já não existem na agenda não ficam gravados", () => {
+  it("ao guardar outra sessão, o que não está no programa mostrado continua gravado (a API pode ter falhado)", () => {
     const ids = itemsOfDay(AGENDA, AGENDA_DAYS[1]).map((i) => i.id);
     localStorage.setItem(SAVED_KEY, JSON.stringify(["sessao-que-ja-nao-existe", ids[1]]));
     open();
     fireEvent.click(cards()[0].querySelector<HTMLButtonElement>(".ag-save")!);
-    expect(JSON.parse(localStorage.getItem(SAVED_KEY)!).sort()).toEqual([ids[0], ids[1]].sort());
+    expect(JSON.parse(localStorage.getItem(SAVED_KEY)!).sort()).toEqual([ids[0], ids[1], "sessao-que-ja-nao-existe"].sort());
   });
 
   it("sem armazenamento (privado ou cheio) guardar continua a funcionar nesta visita", () => {

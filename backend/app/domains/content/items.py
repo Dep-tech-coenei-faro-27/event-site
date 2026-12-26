@@ -6,12 +6,12 @@ import unicodedata
 from datetime import UTC, datetime
 
 from fastapi import status
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import ColumnElement, select
+from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.config import settings
 from app.domains.content.errors import ContentError
-from app.domains.content.models import ContentItem
+from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.users.models import User
 
 
@@ -29,6 +29,34 @@ def clean_line(value: str, *, max_length: int, code: str, message: str) -> str:
     ):
         raise ContentError(code, message, status.HTTP_422_UNPROCESSABLE_CONTENT)
     return text
+
+
+def optional_line(
+    value: str | None, *, max_length: int, code: str, message: str
+) -> str | None:
+    """Like ``clean_line``, but ``None`` if there is nothing to say."""
+    if value is None or not value.strip():
+        return None
+    return clean_line(value, max_length=max_length, code=code, message=message)
+
+
+def rows_with_images(
+    db: Session,
+    kind: str,
+    version: InstrumentedAttribute,
+    *where: ColumnElement[bool],
+) -> list[tuple[ContentItem, str | None]]:
+    """The rows of ``kind`` with the hash of their image in ``version``, if any. One
+    statement for both: a save between two would drop the old image of a row already
+    read."""
+    return list(
+        db.execute(
+            select(ContentItem, MediaAsset.sha256)
+            .outerjoin(MediaAsset, MediaAsset.sha256 == version["image"].as_string())
+            .where(ContentItem.kind == kind, *where)
+            .execution_options(populate_existing=True)
+        ).tuples()
+    )
 
 
 def rows_of(db: Session, kind: str) -> list[ContentItem]:

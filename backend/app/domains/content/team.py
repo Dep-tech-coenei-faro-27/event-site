@@ -19,11 +19,13 @@ from app.domains.content.items import (
     image_url,
     in_group,
     next_position,
+    optional_line,
     reorder,
     rows_of,
+    rows_with_images,
     save,
 )
-from app.domains.content.models import ContentItem, MediaAsset
+from app.domains.content.models import ContentItem
 from app.domains.content.schemas import (
     NAME_MAX_LENGTH,
     ROLE_MAX_LENGTH,
@@ -49,9 +51,7 @@ def clean_name(value: str) -> str:
 
 def clean_role(value: str | None) -> str | None:
     """``None`` if the person has no role to show."""
-    if value is None or not value.strip():
-        return None
-    return clean_line(
+    return optional_line(
         value,
         max_length=ROLE_MAX_LENGTH,
         code="member_role_invalid",
@@ -86,15 +86,9 @@ def _read(
     *where: ColumnElement[bool],
 ) -> list[MemberRead]:
     """The people as ``version`` (draft or live) has them, by the order of the
-    departments and then by position. One statement for the people and their photos."""
-    found = db.execute(
-        select(ContentItem, MediaAsset.sha256)
-        .outerjoin(MediaAsset, MediaAsset.sha256 == version["image"].as_string())
-        .where(ContentItem.kind == KIND, *where)
-        .execution_options(populate_existing=True)
-    ).all()
+    departments and then by position."""
     members = []
-    for row, sha256 in found:
+    for row, sha256 in rows_with_images(db, KIND, version, *where):
         value = getattr(row, version.key)
         member = MemberRead(
             id=row.id,

@@ -37,3 +37,8 @@ export const number = (value: unknown, what: string): number => {
   if (typeof value !== 'number') throw new InvalidResponseError(what);
   return value;
 };
+
+export const boolean = (value: unknown, what: string): boolean => {
+  if (typeof value !== 'boolean') throw new InvalidResponseError(what);
+  return value;
+};

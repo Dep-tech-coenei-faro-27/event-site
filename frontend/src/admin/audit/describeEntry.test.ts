@@ -294,6 +294,14 @@ describe('describeEntry: ficheiros do site', () => {
 describe('describeEntry: a equipa', () => {
   const base = { targetType: 'member', targetId: '12', targetName: null };
 
+  it('diz que atividade da agenda mudou, de que dia e hora, e o quê', () => {
+    const detail = { day: 'sabado', start: '21:30', title: 'Peddy Paper' };
+    expect(describeEntry(entry({ action: 'content.agenda_add', detail })).what).toBe('Adicionou «Peddy Paper» na agenda (Sábado, 21:30)');
+    const update = describeEntry(entry({ action: 'content.agenda_update', detail: { ...detail, changed: ['location', 'speaker'] } }));
+    expect([update.what, update.note]).toEqual(['Alterou «Peddy Paper» na agenda (Sábado, 21:30)', 'Mudou: o local, o orador']);
+    expect(describeEntry(entry({ action: 'content.agenda_remove' })).what).toBe('Removeu uma atividade na agenda');
+  });
+
   it('adicionar, alterar e remover dizem o departamento e o que mudou, nunca um nome', () => {
     const add = describeEntry(entry({ ...base, action: 'content.member_add', detail: { department: 'logistica' } }));
     expect(add.what).toBe('Adicionou uma pessoa da equipa (Logística)');

@@ -3,6 +3,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import Acessibilidade from "./Acessibilidade";
 import Agenda from "./Agenda";
+import { AGENDA } from "../content/agenda";
 import Bilhetes from "./Bilhetes";
 import Equipa from "./Equipa";
 import InformacaoAjuda from "./InformacaoAjuda";
@@ -27,7 +28,7 @@ const at = (element: React.ReactElement, path = "/") =>
 describe("páginas no desenho novo: o que cada uma marca e liga", () => {
   it.each([
     ["Sobre", <Sobre />, "sobre"],
-    ["Agenda", <Agenda />, "agenda"],
+    ["Agenda", <Agenda items={AGENDA} />, "agenda"],
     ["Equipa", <Equipa />, "equipa"],
     ["Informação e Ajuda", <InformacaoAjuda />, "informacao-ajuda"],
     ["Bilhetes", <Bilhetes />, "bilhetes"],
@@ -83,7 +84,7 @@ describe("Equipa", () => {
 
 describe("Agenda", () => {
   it("os dias são separadores: abre na sexta, o painel mostra só o dia escolhido e as setas passam de um ao outro", () => {
-    const { container } = at(<Agenda />);
+    const { container } = at(<Agenda items={AGENDA} />);
     const tabs = screen.getAllByRole("tab");
     expect(tabs).toHaveLength(4);
     expect(tabs[1]).toHaveAttribute("aria-selected", "true");

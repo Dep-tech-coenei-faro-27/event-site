@@ -4,6 +4,7 @@ import { useAuth } from '../utils/useAuth';
 import { AdminProvider } from './AdminContext';
 import AccessPage from './access/AccessPage';
 import AuditPage from './audit/AuditPage';
+import AgendaPage from './agenda/AgendaPage';
 import CfpPage from './cfp/CfpPage';
 import AdminEntry from './AdminEntry';
 import AdminGate from './AdminGate';
@@ -140,6 +141,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="content.cfp">
                 <CfpPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="agenda"
+            element={
+              <RequirePermission permission="content.agenda">
+                <AgendaPage />
               </RequirePermission>
             }
           />
