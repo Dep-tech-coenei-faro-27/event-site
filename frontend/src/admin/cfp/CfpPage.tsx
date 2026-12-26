@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePageMeta } from '../../utils/usePageMeta';
 import { AdminError } from '../adminApi';
-import { formatDateTime } from '../format';
 import { adminLoadErrorMessage } from '../loadError';
 import PageHero from '../PageHero';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
 import StatusMessage from '../ui/StatusMessage';
+import DateDialog from '../ui/DateDialog';
+import DateRow from '../ui/DateRow';
 import { BTN_SECONDARY, H2, PANEL } from '../ui/styles';
 import { CFP_KEYS, getCfpSetting, resetCfpSetting, saveCfpSetting, type CfpKey, type CfpSetting } from './cfpApi';
-import { CFP_DATES, CMT_WARNING, orderProblem, phaseAt, showDate } from './cfpText';
+import { CFP_DATES, CMT_WARNING, DEADLINES, END_OF_DAY_WARNING, orderProblem, phaseAt, showDate } from './cfpText';
 import CommitteePanel from './CommitteePanel';
-import DateDialog from './DateDialog';
 import { useCfpSettings } from './useCfpSettings';
 
 interface Open {
@@ -125,51 +125,19 @@ export default function CfpPage() {
             </h2>
             <p className="adm-cfp-hint">Sempre na hora de Lisboa. A página pública mostra só o dia.</p>
             <ul className="adm-cfp-dates">
-              {CFP_KEYS.map((key) => {
-                const setting = settings[key];
-                const { label, note } = CFP_DATES[key];
-                const action = setting.value ? 'Alterar' : 'Definir';
-                return (
-                  <li key={key}>
-                    <div className="adm-cfp-what">
-                      <strong>{label}</strong>
-                      <span>
-                        {!setting.changed
-                          ? note
-                          : setting.updatedAt
-                            ? `Alterada no painel a ${formatDateTime(setting.updatedAt)}`
-                            : 'Alterada no painel'}
-                      </span>
-                    </div>
-                    <span className={setting.value ? 'adm-cfp-when' : 'adm-cfp-when adm-cfp-none'}>{showDate(setting.value)}</span>
-                    {setting.canWrite && (
-                      <div className="adm-cfp-actions">
-                        {setting.changed && (
-                          <button
-                            type="button"
-                            className="adm-link adm-link-button"
-                            aria-label={`Repor: ${label}`}
-                            onClick={() => show({ key, mode: 'reset' })}
-                          >
-                            Repor
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className={BTN_SECONDARY}
-                          aria-label={`${action}: ${label}`}
-                          ref={(button) => {
-                            editButtons.current[key] = button;
-                          }}
-                          onClick={() => show({ key, mode: 'edit' })}
-                        >
-                          {action}
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
+              {CFP_KEYS.map((key) => (
+                <DateRow
+                  key={key}
+                  setting={settings[key]}
+                  label={CFP_DATES[key].label}
+                  note={CFP_DATES[key].note}
+                  onEdit={() => show({ key, mode: 'edit' })}
+                  onReset={() => show({ key, mode: 'reset' })}
+                  editRef={(button) => {
+                    editButtons.current[key] = button;
+                  }}
+                />
+              ))}
             </ul>
           </section>
 
@@ -184,7 +152,11 @@ export default function CfpPage() {
 
       {editing && open?.mode === 'edit' && (
         <DateDialog
+          title={CFP_DATES[editing.key].label}
           setting={editing}
+          inclusive={editing.key === 'cfp_closes_at'}
+          earlyWarning={DEADLINES.has(editing.key) ? END_OF_DAY_WARNING : undefined}
+          warning={editing.key === 'cfp_closes_at' ? CMT_WARNING : undefined}
           busy={busy}
           error={dialogError}
           onEdit={() => setDialogError(null)}

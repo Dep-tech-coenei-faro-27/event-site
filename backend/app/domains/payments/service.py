@@ -1483,24 +1483,33 @@ def shirt_changes_open(now: datetime | None = None) -> bool:
     return (now or datetime.now(UTC)) < settings.SHIRT_SIZE_CHANGE_UNTIL
 
 
+def paid_tickets_query():
+    """The paid tickets, each with the modality it was bought as."""
+    return (
+        select(Ticket, TicketTierPrice)
+        .join(Transaction, Transaction.reference == Ticket.transaction_reference)
+        .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
+        .where(Ticket.payment_status == PaymentStatus.PAID)
+    )
+
+
+def active_ticket_query(user_id: int):
+    """The person's paid ticket and its modality, at most one row."""
+    return (
+        paid_tickets_query()
+        .where(Ticket.user_id == user_id)
+        .order_by(Ticket.id.desc())
+        .limit(1)
+    )
+
+
 def set_shirt_size(db: Session, user: User, size: ShirtSize) -> Ticket:
     """Set the shirt size on the person's active ticket of a student modality.
 
     404 when there is no such ticket (a cancelled one does not count, and neither does
     a modality without a shirt); 409 once ``SHIRT_SIZE_CHANGE_UNTIL`` has passed.
     """
-    row = db.execute(
-        select(Ticket, TicketTierPrice)
-        .join(Transaction, Transaction.reference == Ticket.transaction_reference)
-        .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
-        .where(
-            Ticket.user_id == user.id,
-            Ticket.payment_status == PaymentStatus.PAID,
-        )
-        .order_by(Ticket.id.desc())
-        .limit(1)
-        .with_for_update(of=Ticket)
-    ).first()
+    row = db.execute(active_ticket_query(user.id).with_for_update(of=Ticket)).first()
     if row is None or not row[1].is_student:
         db.rollback()
         raise NoShirtTicketError("No ticket with a shirt")
@@ -1520,17 +1529,7 @@ def account_payment_overview(db: Session, user: User) -> dict:
     The active ticket (with its modality), the payment that is waiting, and a payment
     that arrived without a ticket and will be refunded. Each is ``None`` if absent.
     """
-    ticket = db.execute(
-        select(Ticket, TicketTierPrice)
-        .join(Transaction, Transaction.reference == Ticket.transaction_reference)
-        .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)
-        .where(
-            Ticket.user_id == user.id,
-            Ticket.payment_status == PaymentStatus.PAID,
-        )
-        .order_by(Ticket.id.desc())
-        .limit(1)
-    ).first()
+    ticket = db.execute(active_ticket_query(user.id)).first()
     waiting = db.execute(
         select(Transaction, TicketTierPrice)
         .join(TicketTierPrice, TicketTierPrice.id == Transaction.ticket_tier_id)

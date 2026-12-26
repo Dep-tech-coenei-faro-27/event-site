@@ -86,7 +86,11 @@ const cfpDateName = (key: string): string | null =>
 
 function describeSetting(key: string, detail: AuditEntry['detail']): string {
   const date = cfpDateName(key);
-  const name = date ? `a data «${date}» do Call for Papers` : `a definição «${key}»`;
+  const name = date
+    ? `a data «${date}» do Call for Papers`
+    : key === 'dietary_closes_at'
+      ? 'o prazo das restrições alimentares'
+      : `a definição «${key}»`;
   const show = (value: unknown) => (date && value === null ? 'por anunciar' : formatValue(value));
   return detail.reset === true
     ? `Repôs ${name} ao valor por omissão (era ${show(detail.old)})`

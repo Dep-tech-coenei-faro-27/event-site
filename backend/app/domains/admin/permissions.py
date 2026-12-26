@@ -64,6 +64,7 @@ class Permission(StrEnum):
     SHIRTS_READ = "shirts.read"
     SHIRTS_ASK = "shirts.ask"
     MEALS_READ = "meals.read"
+    MEALS_MANAGE = "meals.manage"
     LODGING_READ = "lodging.read"
     LISTS_EXPORT = "lists.export"
     # At the event
@@ -125,6 +126,7 @@ _GRANTED: dict[Permission, frozenset[Department]] = {
     _P.SHIRTS_READ: frozenset({_D.LOGISTICA, _D.MESA}),
     _P.SHIRTS_ASK: frozenset({_D.LOGISTICA}),
     _P.MEALS_READ: frozenset({_D.LOGISTICA, _D.MESA}),
+    _P.MEALS_MANAGE: frozenset({_D.LOGISTICA}),
     _P.LODGING_READ: frozenset({_D.LOGISTICA, _D.MESA}),
     _P.LISTS_EXPORT: frozenset({_D.LOGISTICA, _D.MESA}),
     _P.CHECKIN_SCAN: frozenset({_D.LOGISTICA, _D.MESA}),

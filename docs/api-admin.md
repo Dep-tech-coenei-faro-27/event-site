@@ -98,6 +98,14 @@ Para voltar à data por omissão, o mesmo endereço com `method: 'DELETE'` (sem 
 
 Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz que estão por confirmar e o botão de submeter fica desligado.
 
+### Refeições: data limite das restrições alimentares
+
+| Chave | O que é | Por omissão |
+|---|---|---|
+| `dietary_closes_at` | Até quando quem tem refeições no bilhete indica ou muda restrições (inclusive) | 2027-03-18 23:59:59 |
+
+Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. As restrições em si não têm rota no painel; cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
+
 ### Comissão do Call for Papers
 
 A lista da aba «Committee». Fica na tabela `cfp_committee_members` e é pública: só tem o que a página mostra (`name`, `affiliation`, `role`, `section`). Gerir pede `content.cfp`.

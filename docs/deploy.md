@@ -415,6 +415,9 @@ backend /app/.venv/bin/python -m app.domains.users.cleanup >> /home/debian/enei/
 
 ```
 
+O mesmo comando apaga as restrições alimentares de quem deixou de ter bilhete com refeições e, a partir de 18/04/2027 (duas
+semanas depois do evento, como diz a política de privacidade), todas. Sem o cron não são apagadas.
+
 Para confirmar que funciona: `crontab -l`, `systemctl is-active cron`, e corre o comando uma vez à mão. Deve imprimir
 `Deleted N unverified accounts older than 7 days and ...`. No dia seguinte, o `cleanup.log` tem uma linha dessas com a
 data do dia. As horas do cron são as do fuso do servidor (`date`).
