@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { imageProblem, type ImageLimits } from '../content';
+import CheckField from '../ui/CheckField';
 import ContentDialog from '../ui/ContentDialog';
 import ImageField from '../ui/ImageField';
 import SelectMenu from '../ui/SelectMenu';
@@ -58,19 +59,15 @@ export default function SessionDialog({ session, limits, busy, error, onSave, on
   const [fields, setFields] = useState<SessionFields>(session ?? EMPTY);
   const [image, setImage] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
-  const { problem, setProblem, edited } = useFormProblem(onEdit);
+  const { problem, setProblem, change } = useFormProblem(onEdit);
   const titleField = useRef<HTMLInputElement>(null);
 
   // Só as palestras e os workshops têm orador no cartão; a imagem é então o retrato.
   const speaks = fields.category !== 'encontro';
   const portrait = speaks && fields.speaker.trim() !== '';
 
-  const set =
-    <K extends keyof SessionFields>(name: K) =>
-    (value: SessionFields[K]) => {
-      setFields((current) => ({ ...current, [name]: value }));
-      edited();
-    };
+  const set = <K extends keyof SessionFields>(name: K) =>
+    change((value: SessionFields[K]) => setFields((current) => ({ ...current, [name]: value })));
 
   const submit = () => {
     const refused = fieldsProblem(fields) ?? (image && imageProblem(image, 'A imagem', limits));
@@ -125,32 +122,11 @@ export default function SessionDialog({ session, limits, busy, error, onSave, on
       <ImageField
         label={`${portrait ? 'Fotografia do orador' : 'Imagem da atividade'}${session?.imageUrl ? ' nova' : ''} (opcional)`}
         hint={`Só WebP, até ${Math.floor(limits.maxBytes / 1024)} KB e ${limits.maxSide} píxeis de lado.`}
-        onChange={(file) => {
-          setImage(file);
-          edited();
-        }}
+        onChange={change(setImage)}
       />
-      {session?.imageUrl && !image && (
-        <label className="adm-check">
-          <input
-            type="checkbox"
-            checked={removeImage}
-            onChange={(event) => {
-              setRemoveImage(event.target.checked);
-              edited();
-            }}
-          />
-          Tirar a imagem atual
-        </label>
-      )}
-      <label className="adm-check">
-        <input type="checkbox" checked={fields.paid} onChange={(event) => set('paid')(event.target.checked)} />
-        Atividade paga à parte
-      </label>
-      <label className="adm-check">
-        <input type="checkbox" checked={fields.hidden} onChange={(event) => set('hidden')(event.target.checked)} />
-        Esconder do site
-      </label>
+      {session?.imageUrl && !image && <CheckField label="Tirar a imagem atual" checked={removeImage} onChange={change(setRemoveImage)} />}
+      <CheckField label="Paga à parte, com inscrição obrigatória" checked={fields.paid} onChange={set('paid')} />
+      <CheckField label="Esconder do site" checked={fields.hidden} onChange={set('hidden')} />
     </ContentDialog>
   );
 }

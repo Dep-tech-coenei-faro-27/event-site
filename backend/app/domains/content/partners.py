@@ -12,6 +12,7 @@ from app.domains.admin.audit import AuditAction, AuditDetailError, check_detail,
 from app.domains.content import images
 from app.domains.content.errors import ContentError
 from app.domains.content.items import (
+    change_image,
     clean_line,
     find,
     image_url,
@@ -92,13 +93,6 @@ def _not_found() -> ContentError:
     return ContentError("partner_not_found", "Essa empresa não está na lista.", 404)
 
 
-def _find(rows: list[ContentItem], partner_id: int) -> ContentItem:
-    row = find(rows, partner_id)
-    if row is None:
-        raise _not_found()
-    return row
-
-
 def _refuse_duplicate(rows: list[ContentItem], name: str, own_id: int | None) -> None:
     if any(r.id != own_id and plain(r.draft["name"]) == plain(name) for r in rows):
         raise ContentError(
@@ -159,7 +153,7 @@ def update_partner(
     new tier puts the company at the end of it."""
     lock_until_commit(db, "content")
     rows = rows_of(db, KIND)
-    row = _find(rows, partner_id)
+    row = find(rows, partner_id, _not_found)
     value = dict(row.draft)
     changed = []
     if name is not None and name != value["name"]:
@@ -170,11 +164,8 @@ def update_partner(
         row.position = next_position(in_group(rows, "tier", tier))
         value["tier"] = tier
         changed.append("tier")
-    if image is not None:
-        digest = images.store(db, image, actor.id)
-        if digest != value["image"]:
-            value["image"] = digest
-            changed.append("image")
+    if change_image(db, value, image, actor_id=actor.id):
+        changed.append("image")
     if not changed:
         return row
     save(row, value, actor)
@@ -193,7 +184,7 @@ def update_partner(
 
 def remove_partner(db: Session, *, actor: User, partner_id: int) -> None:
     lock_until_commit(db, "content")
-    row = _find(rows_of(db, KIND), partner_id)
+    row = find(rows_of(db, KIND), partner_id, _not_found)
     name, tier = row.draft["name"], row.draft["tier"]
     db.delete(row)
     db.flush()

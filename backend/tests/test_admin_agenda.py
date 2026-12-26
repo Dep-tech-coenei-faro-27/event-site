@@ -143,6 +143,8 @@ def test_an_activity_shows_at_once_with_whole_dates(auth_client, db_session):
         ("sexta", "00:00", "04:00", ("2027-04-03T00:00", "2027-04-03T04:00")),
         ("sabado", "23:00", "06:00", ("2027-04-03T23:00", "2027-04-04T06:00")),
         ("domingo", "17:00", None, ("2027-04-04T17:00", None)),
+        # early in the morning of the night of the day
+        ("sexta", "05:00", "08:00", ("2027-04-03T05:00", "2027-04-03T08:00")),
     ],
 )
 def test_the_dates_of_a_day(auth_client, db_session, day, start, end, expected):
@@ -163,6 +165,10 @@ def test_the_dates_of_a_day(auth_client, db_session, day, start, end, expected):
         ({"start": "11:00", "end": "10:00"}, "agenda_end_invalid"),
         ({"start": "11:00", "end": "11:00"}, "agenda_end_invalid"),
         ({"start": "22:00", "end": "06:01"}, "agenda_end_invalid"),
+        # the same time twice is not a whole day
+        ({"start": "06:00", "end": "06:00"}, "agenda_end_invalid"),
+        # after midnight already: it cannot go round to the following day
+        ({"start": "05:00", "end": "04:00"}, "agenda_end_invalid"),
         ({"day": "domingo", "start": "01:00", "end": None}, "agenda_day_invalid"),
         ({"title": "  "}, "agenda_title_invalid"),
         ({"title": "a" * 101}, "agenda_title_invalid"),
@@ -224,6 +230,15 @@ def test_a_moment_has_no_speaker(auth_client, db_session):
 
     [session] = shown(auth_client)
     assert (session["speaker"], session["announce"]) == (None, None)
+
+
+def test_the_text_for_no_speaker_goes_only_without_one(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    session_id = add(auth_client, announce="Surpresa", speaker="Ana").json()["id"]
+
+    assert shown(auth_client)[0]["announce"] is None
+    change(auth_client, session_id, announce="Surpresa")
+    assert shown(auth_client)[0]["announce"] == "Surpresa"
 
 
 def test_a_hidden_activity_stays_in_the_panel_only(auth_client, db_session):

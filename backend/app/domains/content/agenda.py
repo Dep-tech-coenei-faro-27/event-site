@@ -22,6 +22,7 @@ from app.domains.admin.audit import AuditAction, AuditDetailError, check_detail,
 from app.domains.content import images
 from app.domains.content.errors import ContentError
 from app.domains.content.items import (
+    change_image,
     clean_line,
     find,
     image_url,
@@ -93,7 +94,9 @@ def _moments(day: str, start: time, end: time | None) -> tuple[datetime, ...]:
     if end is None:
         return (begins,)
     ends = datetime.combine(begins.date(), end)
-    if ends <= begins:
+    # Only what starts before midnight goes past it: after it, the night is already on
+    # the next date and its end is later that morning.
+    if end < start and start >= NIGHT_ENDS:
         ends += timedelta(days=1)
     return (begins, ends)
 
@@ -111,7 +114,9 @@ def entry_value(entry: AgendaEntry) -> dict:
         )
     if len(moments) == 2:
         begins, ends = moments
-        if ends.date() != begins.date() and ends.time() > NIGHT_ENDS:
+        if ends <= begins or (
+            ends.date() != begins.date() and ends.time() > NIGHT_ENDS
+        ):
             raise _refuse(
                 "agenda_end_invalid",
                 "O fim tem de ser depois do início; só uma noite passa da "
@@ -208,9 +213,13 @@ def live_agenda(db: Session) -> list[AgendaPublic]:
         end = None if value["end"] is None else time.fromisoformat(value["end"])
         moments = _moments(value["day"], time.fromisoformat(value["start"]), end)
         times = [f"{moment:%Y-%m-%dT%H:%M}" for moment in moments]
+        shown = _shown(value)
+        # The card says it only while there is nobody to name.
+        if shown["speaker"]:
+            shown["announce"] = None
         sessions.append(
             AgendaPublic(
-                **_shown(value),
+                **shown,
                 id=row.key,
                 start=times[0],
                 end=times[1] if end is not None else None,
@@ -233,13 +242,6 @@ def read_one(db: Session, session_id: int) -> AgendaRead:
     if not found:
         raise _not_found()
     return _as_read(*found[0])
-
-
-def _find(rows: list[ContentItem], session_id: int) -> ContentItem:
-    row = find(rows, session_id)
-    if row is None:
-        raise _not_found()
-    return row
 
 
 def _new_key(rows: list[ContentItem], value: dict) -> str:
@@ -305,17 +307,11 @@ def update_session(
     sent or it is taken away. Nothing different changes nothing and leaves no entry."""
     new = entry_value(entry)
     lock_until_commit(db, "content")
-    row = _find(rows_of(db, KIND), session_id)
+    row = find(rows_of(db, KIND), session_id, _not_found)
     value = dict(row.draft)
     changed = [name for name, sent in new.items() if value.get(name) != sent]
     value.update(new)
-    if image is not None:
-        digest = images.store(db, image, actor.id)
-        if digest != value.get("image"):
-            value["image"] = digest
-            changed.append("image")
-    elif remove_image and value.get("image"):
-        value["image"] = None
+    if change_image(db, value, image, remove=remove_image, actor_id=actor.id):
         changed.append("image")
     if not changed:
         return row
@@ -335,7 +331,7 @@ def update_session(
 
 def remove_session(db: Session, *, actor: User, session_id: int) -> None:
     lock_until_commit(db, "content")
-    row = _find(rows_of(db, KIND), session_id)
+    row = find(rows_of(db, KIND), session_id, _not_found)
     value = row.draft
     db.delete(row)
     db.flush()

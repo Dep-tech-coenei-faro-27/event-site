@@ -24,7 +24,7 @@ export default function PartnerDialog({ partner, limits, busy, error, onSave, on
   const [name, setName] = useState(partner?.name ?? '');
   const [tier, setTier] = useState<Tier>(partner?.tier ?? 'partner');
   const [logo, setLogo] = useState<File | null>(null);
-  const { problem, setProblem, edited } = useFormProblem(onEdit);
+  const { problem, setProblem, change } = useFormProblem(onEdit);
   const nameField = useRef<HTMLInputElement>(null);
 
   const submit = () => {
@@ -35,11 +35,6 @@ export default function PartnerDialog({ partner, limits, busy, error, onSave, on
         : logo && imageProblem(logo, 'O logótipo', limits);
     if (refused) return setProblem(refused);
     onSave({ name: name.trim(), tier, logo });
-  };
-
-  const change = <T,>(set: (value: T) => void) => (value: T) => {
-    set(value);
-    edited();
   };
 
   return (

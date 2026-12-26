@@ -3,6 +3,7 @@ reading the rows of a kind and its groups (the tiers, the departments), saving (
 publishes) and putting a list in a new order."""
 
 import unicodedata
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import status
@@ -10,6 +11,7 @@ from sqlalchemy import ColumnElement, select
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.core.config import settings
+from app.domains.content import images
 from app.domains.content.errors import ContentError
 from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.users.models import User
@@ -71,8 +73,36 @@ def rows_of(db: Session, kind: str) -> list[ContentItem]:
     )
 
 
-def find(rows: list[ContentItem], item_id: int) -> ContentItem | None:
-    return next((r for r in rows if r.id == item_id), None)
+def find(
+    rows: list[ContentItem], item_id: int, missing: Callable[[], ContentError]
+) -> ContentItem:
+    """The row with that id, or the refusal ``missing`` makes."""
+    row = next((r for r in rows if r.id == item_id), None)
+    if row is None:
+        raise missing()
+    return row
+
+
+def change_image(
+    db: Session,
+    value: dict,
+    image: images.WebP | None,
+    *,
+    remove: bool = False,
+    actor_id: int,
+) -> bool:
+    """Put the new ``image`` in ``value`` or, with ``remove``, take away the one it
+    has; ``False`` if nothing changes."""
+    if image is not None:
+        digest = images.store(db, image, actor_id)
+    elif remove:
+        digest = None
+    else:
+        return False
+    if digest == value.get("image"):
+        return False
+    value["image"] = digest
+    return True
 
 
 def in_group(rows: list[ContentItem], field: str, group: str) -> list[ContentItem]:

@@ -1,6 +1,6 @@
 import { adminApi } from '../adminApi';
 import { PARTNER_TIERS as TIERS, type PartnerTier } from '../../data/partnerTiers';
-import { InvalidResponseError, date, isObject, number, parseList, text } from '../parse';
+import { InvalidResponseError, date, isObject, number, oneOf, parseList, text } from '../parse';
 import { parseImageLimits, type ImageLimits } from '../content';
 
 export { TIERS };
@@ -24,12 +24,10 @@ export interface PartnerList extends ImageLimits {
 
 const parsePartner = (raw: unknown): Partner => {
   if (!isObject(raw)) throw new InvalidResponseError('partner');
-  const tier = TIERS.find((item) => item.key === raw.tier)?.key;
-  if (!tier) throw new InvalidResponseError('tier');
   return {
     id: number(raw.id, 'id'),
     name: text(raw.name, 'name'),
-    tier,
+    tier: oneOf(TIERS, raw.tier, 'tier'),
     imageUrl: text(raw.image_url, 'image_url'),
     width: number(raw.width, 'width'),
     height: number(raw.height, 'height'),

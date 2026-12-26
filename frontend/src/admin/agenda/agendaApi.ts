@@ -1,7 +1,7 @@
 import { AGENDA_DAYS, type AgendaCategory, type AgendaDay } from '../../content/agenda';
 import { adminApi } from '../adminApi';
 import { parseImageLimits, type ImageLimits } from '../content';
-import { InvalidResponseError, boolean, date, isObject, number, optionalText, parseList, text } from '../parse';
+import { InvalidResponseError, boolean, date, isObject, number, oneOf, optionalText, parseList, text } from '../parse';
 
 export const TITLE_MAX_LENGTH = 100;
 export const KIND_MAX_LENGTH = 30;
@@ -49,12 +49,6 @@ export interface SessionDraft extends SessionFields {
   /** Tirar a imagem que lá está. */
   removeImage: boolean;
 }
-
-const oneOf = <K extends string>(options: readonly { key: K }[], value: unknown, what: string): K => {
-  const found = options.find((option) => option.key === value);
-  if (!found) throw new InvalidResponseError(what);
-  return found.key;
-};
 
 const parseSession = (raw: unknown): Session => {
   if (!isObject(raw)) throw new InvalidResponseError('session');
