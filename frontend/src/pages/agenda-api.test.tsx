@@ -55,6 +55,20 @@ describe("Agenda com o programa do painel", () => {
     expect(document.querySelectorAll(".ag-card")).toHaveLength(1);
   });
 
+  it("sem fotografia fica a silhueta; só diz «por anunciar» se não houver orador", async () => {
+    answer({
+      sessions: [
+        session({ id: "com-nome", image_url: null }),
+        session({ id: "sem-nome", image_url: null, speaker: null, company: null }),
+      ],
+    });
+    open();
+
+    await screen.findAllByRole("heading", { name: "Workshop de React" });
+    expect(card("com-nome").querySelector("img")).toHaveAttribute("alt", "");
+    expect(card("sem-nome").querySelector("img")).toHaveAttribute("alt", "Retrato do orador por anunciar");
+  });
+
   it("num momento a imagem é a da atividade; a paga leva o aviso; a quinta é azul", async () => {
     answer({
       sessions: [
