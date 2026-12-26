@@ -5,9 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
+from app.domains.content.agenda import live_agenda
 from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.content.partners import live_partners
-from app.domains.content.schemas import PartnerPublic, TeamPublic
+from app.domains.content.schemas import AgendaTimetable, PartnerPublic, TeamPublic
 from app.domains.content.team import read_team as read_team_content
 
 router = APIRouter(prefix="/content", tags=["content"])
@@ -31,6 +32,14 @@ def read_team(response: Response, db: Session = Depends(get_db)) -> dict:
         "departments": departments,
         "members": [member.model_dump() for member in members],
     }
+
+
+@router.get("/agenda", response_model=AgendaTimetable)
+def read_agenda(response: Response, db: Session = Depends(get_db)) -> dict:
+    """Public: the programme, without what the team hid. ``no-cache``: what is saved
+    in the panel shows at once."""
+    response.headers["Cache-Control"] = "no-cache"
+    return {"sessions": live_agenda(db)}
 
 
 @router.get("/media/{sha256}.webp", include_in_schema=False)

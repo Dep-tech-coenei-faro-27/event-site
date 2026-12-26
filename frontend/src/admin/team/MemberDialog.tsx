@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { TEAM_DEPARTMENTS, type TeamDepartmentId } from '../../data/teamDepartments';
 import { NAME_MAX_LENGTH, imageProblem, type ImageLimits } from '../content';
+import CheckField from '../ui/CheckField';
 import ContentDialog from '../ui/ContentDialog';
 import ImageField from '../ui/ImageField';
 import SelectMenu from '../ui/SelectMenu';
@@ -29,18 +30,13 @@ export default function MemberDialog({ member, limits, busy, error, onSave, onEd
   const [department, setDepartment] = useState<TeamDepartmentId>(member?.department ?? OPTIONS[0].key);
   const [photo, setPhoto] = useState<File | null>(null);
   const [removePhoto, setRemovePhoto] = useState(false);
-  const { problem, setProblem, edited } = useFormProblem(onEdit);
+  const { problem, setProblem, change } = useFormProblem(onEdit);
   const nameField = useRef<HTMLInputElement>(null);
 
   const submit = () => {
     const refused = !name.trim() ? 'Escreve o nome.' : photo && imageProblem(photo, 'A fotografia', limits);
     if (refused) return setProblem(refused);
     onSave({ name: name.trim(), role: role.trim(), department, photo, removePhoto });
-  };
-
-  const change = <T,>(set: (value: T) => void) => (value: T) => {
-    set(value);
-    edited();
   };
 
   return (
@@ -61,10 +57,7 @@ export default function MemberDialog({ member, limits, busy, error, onSave, onEd
         onChange={change(setPhoto)}
       />
       {member?.imageUrl && !photo && (
-        <label className="adm-check">
-          <input type="checkbox" checked={removePhoto} onChange={(event) => change(setRemovePhoto)(event.target.checked)} />
-          Tirar a fotografia atual
-        </label>
+        <CheckField label="Tirar a fotografia atual" checked={removePhoto} onChange={change(setRemovePhoto)} />
       )}
     </ContentDialog>
   );

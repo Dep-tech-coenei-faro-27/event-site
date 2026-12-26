@@ -2092,6 +2092,37 @@
   }
 }
 
+/* Agenda no telemóvel: a hora e o título à esquerda, as ações ao lado, em coluna. */
+@media (max-width: 640px) {
+  .adm .adm-cfp-people li.adm-agenda-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'when actions'
+      'what actions';
+    align-content: center;
+    gap: 2px 12px;
+  }
+
+  .adm .adm-agenda-row .adm-cfp-when {
+    grid-area: when;
+    align-self: end;
+  }
+
+  .adm .adm-agenda-row .adm-cfp-what {
+    grid-area: what;
+    align-self: start;
+  }
+
+  .adm .adm-agenda-row .adm-cfp-actions {
+    grid-area: actions;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0;
+    margin: 0;
+  }
+}
+
 .adm .adm-cfp-elsewhere {
   padding: 20px 24px;
   border: 1px dashed var(--adm-line-strong);

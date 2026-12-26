@@ -7,10 +7,11 @@ interface TextFieldProps {
   maxLength: number;
   onChange: (value: string) => void;
   inputRef?: Ref<HTMLInputElement>;
+  placeholder?: string;
 }
 
 /** Uma linha de texto com o rótulo por cima. */
-export default function TextField({ label, value, maxLength, onChange, inputRef }: TextFieldProps) {
+export default function TextField({ label, value, maxLength, onChange, inputRef, placeholder }: TextFieldProps) {
   const id = useId();
   return (
     <div className="grid gap-1.5">
@@ -22,6 +23,7 @@ export default function TextField({ label, value, maxLength, onChange, inputRef 
         ref={inputRef}
         value={value}
         maxLength={maxLength}
+        placeholder={placeholder}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
         className={INPUT}

@@ -92,3 +92,60 @@ class DepartmentOrder(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     departments: list[TeamDepartment] = Field(max_length=20)
+
+
+# The programme. The four days are fixed (the tabs of the page); the times are the
+# clock of Lisbon.
+AgendaDay = Literal["quinta", "sexta", "sabado", "domingo"]
+# ``encontro`` (meals, nights...), talks and workshops: they decide the card and the
+# filters of the page.
+AgendaCategory = Literal["encontro", "palestras", "workshops"]
+TITLE_MAX_LENGTH = 100
+KIND_MAX_LENGTH = 30
+DETAIL_MAX_LENGTH = 80
+
+
+class AgendaContent(BaseModel):
+    """What the site and the panel both show of an activity."""
+
+    day: AgendaDay
+    title: str
+    kind: str
+    category: AgendaCategory
+    location: str | None
+    speaker: str | None
+    company: str | None
+    announce: str | None
+    paid: bool
+    image_url: str | None
+
+
+class AgendaPublic(AgendaContent):
+    """``id`` never changes: the sessions people save are kept by it. ``start`` and
+    ``end`` are ``AAAA-MM-DDTHH:MM``."""
+
+    id: str
+    start: str
+    end: str | None
+
+
+class AgendaTimetable(BaseModel):
+    """By the time they start."""
+
+    sessions: list[AgendaPublic]
+
+
+class AgendaRead(AgendaContent):
+    """What the panel shows: the times as ``HH:MM`` of the chosen day."""
+
+    id: int
+    start: str
+    end: str | None
+    hidden: bool
+    updated_at: datetime
+
+
+class AgendaList(BaseModel):
+    items: list[AgendaRead]
+    max_bytes: int
+    max_side: int
