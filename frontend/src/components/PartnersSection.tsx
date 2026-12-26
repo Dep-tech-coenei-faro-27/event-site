@@ -1,7 +1,6 @@
-import { useEffect, useState } from 'react';
-import { BUILT_IN_PARTNERS, parsePartners, type Partner } from '../data/Partners';
+import { BUILT_IN_PARTNERS, parsePartners } from '../data/Partners';
 import { PARTNER_TIERS } from '../data/partnerTiers';
-import { http } from '../utils/http';
+import { useSiteContent } from '../utils/useSiteContent';
 
 /**
  * Patrocinadores e parceiros, por nível. A lista é a do painel; se a API falhar fica a cópia que vai no site.
@@ -9,22 +8,7 @@ import { http } from '../utils/http';
  * Os logótipos aparecem tal como foram enviados, num cartão branco; o nome é o texto alternativo.
  */
 export default function PartnersSection() {
-  const [partners, setPartners] = useState<readonly Partner[] | null>(null);
-
-  useEffect(() => {
-    let current = true;
-    http<unknown>('/content/parceiros').then(
-      (raw) => {
-        if (current) setPartners(parsePartners(raw) ?? BUILT_IN_PARTNERS);
-      },
-      () => {
-        if (current) setPartners(BUILT_IN_PARTNERS);
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, []);
+  const partners = useSiteContent('/content/parceiros', parsePartners, BUILT_IN_PARTNERS);
 
   // Sem empresas não há secção (nem título): é o que o painel diz a quem esvazia a lista.
   if (partners?.length === 0) return null;

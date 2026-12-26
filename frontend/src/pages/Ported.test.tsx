@@ -69,8 +69,10 @@ describe("Bilhetes", () => {
 });
 
 describe("Equipa", () => {
-  it("mostra todas as pessoas e departamentos dos dados da equipa", () => {
+  it("sem API, mostra todas as pessoas e departamentos dos dados da equipa", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("offline"))));
     const { container } = at(<Equipa />);
+    await screen.findByRole("group", { name: "Filtrar departamentos" });
     expect(container.querySelectorAll(".team-department")).toHaveLength(departments.length);
     const total = departments.reduce((sum, d) => sum + d.members.length, 0);
     expect(container.querySelectorAll(".team-member")).toHaveLength(total);

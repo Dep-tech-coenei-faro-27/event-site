@@ -5,9 +5,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
-from app.domains.content.models import MediaAsset
+from app.domains.content.models import ContentItem, MediaAsset
 from app.domains.content.partners import live_partners
-from app.domains.content.schemas import PartnerPublic
+from app.domains.content.schemas import PartnerPublic, TeamPublic
+from app.domains.content.team import read_team as read_team_content
 
 router = APIRouter(prefix="/content", tags=["content"])
 
@@ -18,6 +19,18 @@ def read_partners(response: Response, db: Session = Depends(get_db)) -> list:
     ``no-cache``: what is saved in the panel shows at once."""
     response.headers["Cache-Control"] = "no-cache"
     return live_partners(db)
+
+
+@router.get("/equipa", response_model=TeamPublic)
+def read_team(response: Response, db: Session = Depends(get_db)) -> dict:
+    """Public: the order of the departments and the people, as the team page shows
+    them. ``no-cache``: what is saved in the panel shows at once."""
+    response.headers["Cache-Control"] = "no-cache"
+    departments, members = read_team_content(db, ContentItem.live)
+    return {
+        "departments": departments,
+        "members": [member.model_dump() for member in members],
+    }
 
 
 @router.get("/media/{sha256}.webp", include_in_schema=False)

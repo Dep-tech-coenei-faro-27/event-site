@@ -2,6 +2,7 @@
 (no cropping, no converting): the quality is up to whoever sends them."""
 
 import hashlib
+import struct
 import warnings
 from dataclasses import dataclass
 from io import BytesIO
@@ -19,6 +20,12 @@ from app.domains.content.models import ContentItem, MediaAsset
 MAX_BYTES = 500 * 1024
 MAX_SIDE = 2000
 
+# The parts of a WebP that draw it. Everything else (EXIF, XMP, anything unknown) says
+# something about who took the picture, where and with what.
+_DRAWING_CHUNKS = frozenset({b"VP8X", b"VP8 ", b"VP8L", b"ALPH", b"ICCP"})
+_VP8X_METADATA_FLAGS = 0x08 | 0x04  # EXIF, XMP
+_ORIENTATION_TAG = 0x0112
+
 
 @dataclass(frozen=True)
 class WebP:
@@ -35,8 +42,29 @@ def _not_webp() -> ContentError:
     )
 
 
-def read_webp(stream: BinaryIO) -> WebP:
-    """The whole image, refused if too big, not a WebP, animated or broken."""
+def without_metadata(data: bytes) -> bytes:
+    """The same picture, without recompressing it, minus everything that does not draw
+    it. ``data`` must be a whole still WebP (``read_webp`` checks it first)."""
+    kept = bytearray()
+    end = min(len(data), 8 + struct.unpack_from("<I", data, 4)[0])
+    at = 12
+    while at + 8 <= end:
+        name, size = struct.unpack_from("<4sI", data, at)
+        chunk = bytearray(data[at : at + 8 + size + size % 2])
+        at += 8 + size + size % 2
+        if name not in _DRAWING_CHUNKS:
+            continue
+        if name == b"VP8X":
+            chunk[8] &= ~_VP8X_METADATA_FLAGS & 0xFF
+        kept += chunk
+    return b"RIFF" + struct.pack("<I", 4 + len(kept)) + b"WEBP" + bytes(kept)
+
+
+def read_webp(stream: BinaryIO, *, strip_metadata: bool = False) -> WebP:
+    """The whole image, refused if too big, not a WebP, animated or broken.
+
+    ``strip_metadata`` is for pictures of people: the metadata is taken out. A picture
+    that is only upright thanks to it is refused rather than shown sideways."""
     data = stream.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ContentError(
@@ -65,10 +93,19 @@ def read_webp(stream: BinaryIO) -> WebP:
                         status.HTTP_422_UNPROCESSABLE_CONTENT,
                     )
                 image.load()
+                if strip_metadata and image.getexif().get(_ORIENTATION_TAG, 1) != 1:
+                    raise ContentError(
+                        "image_rotated",
+                        "A fotografia está rodada pelos metadados. Exporta-a já "
+                        "direita e envia outra vez.",
+                        status.HTTP_422_UNPROCESSABLE_CONTENT,
+                    )
     except (Image.DecompressionBombError, Image.DecompressionBombWarning):
         raise too_big from None
     except (OSError, ValueError, SyntaxError):
         raise _not_webp() from None
+    if strip_metadata:
+        data = without_metadata(data)
     return WebP(data=data, width=width, height=height)
 
 

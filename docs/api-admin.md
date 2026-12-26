@@ -288,3 +288,27 @@ de lado, sem animação) e são guardados tal como são enviados, na base de dad
 
 As escritas pedem a palavra-passe outra vez e têm limite por minuto (`RATE_LIMIT_ADMIN_CONTENT_PER_MINUTE`).
 Público: `GET /api/content/parceiros` e `GET /api/content/media/{sha256}.webp`.
+
+## Equipa (`content.site`: Presidente, Tech e Marketing)
+
+O que se guarda aparece logo na página da equipa. Os departamentos são fixos (o texto de cada um está em
+`frontend/src/data/teamDepartments.ts`); no painel só se muda a ordem dos blocos na página. Duas pessoas podem
+ter o mesmo nome. O cargo é opcional (até 60 caracteres) e a fotografia também.
+
+As fotografias seguem as regras dos logótipos, e além disso **perdem os metadados** (EXIF e XMP, onde vão o
+local e o aparelho), sem recomprimir a imagem. Uma fotografia que só fique direita por causa dos metadados é
+recusada (`image_rotated`).
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/team` | A ordem dos departamentos e as pessoas, por essa ordem |
+| `POST /api/admin/content/team` | Multipart `name`, `department`, `role` e `photo` (opcionais) |
+| `PUT /api/admin/content/team/{id}` | Multipart `name`, `department`, `role` (vazio: sem cargo), `photo` ou `remove_photo` |
+| `PUT /api/admin/content/team/order` | `{"department": "tecnologia", "ids": [3, 1, 2]}`, com todas as pessoas do departamento |
+| `PUT /api/admin/content/team/departments` | `{"departments": [...]}`, com os seis departamentos, pela ordem da página |
+| `DELETE /api/admin/content/team/{id}` | Remove a pessoa e a fotografia que ficar sem uso |
+
+O registo de ações guarda o departamento e o que mudou, nunca o nome da pessoa. Público:
+`GET /api/content/equipa`. A migração `f3a9c1d7e5b2` importa a equipa que estava no site. Se a API falhar, a
+página mostra a cópia que vai no site (`frontend/src/data/Team.ts`), que **não** acompanha o que se muda no
+painel.

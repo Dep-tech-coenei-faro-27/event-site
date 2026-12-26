@@ -48,6 +48,10 @@ describe("Agenda: só o programa por dia", () => {
 });
 
 describe("Equipa", () => {
+  // Sem API a página mostra a equipa que vai no site.
+  const offline = () => vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new TypeError("offline"))));
+  const loaded = () => screen.findByRole("group", { name: "Filtrar departamentos" });
+
   it("não tem a introdução «Equipa completa» nem o fecho «Comunidade», nem o contacto de outro domínio", () => {
     const { container } = at(<Equipa />);
     expect(container.textContent).not.toMatch(/EQUIPA_COMPLETA|COMUNIDADE/);
@@ -55,15 +59,19 @@ describe("Equipa", () => {
     expect(container.querySelector('a[href^="mailto:"]')).toBeNull();
   });
 
-  it("usa a coluna do departamento e a grelha de três retratos da versão 02", () => {
+  it("usa a coluna do departamento e a grelha de três retratos da versão 02", async () => {
+    offline();
     at(<Equipa />);
+    await loaded();
     expect(equipaOverrides).toMatch(/grid-template-columns: 270px minmax\(0,1fr\)/);
     expect(equipaOverrides).toMatch(/grid-template-columns: repeat\(3,minmax\(0,1fr\)\)/);
     expect(screen.getByRole("group", { name: "Filtrar departamentos" }).querySelectorAll("a")).toHaveLength(0);
   });
 
-  it("filtra nos botões e no menu móvel, e Tudo repõe a equipa completa", () => {
+  it("filtra nos botões e no menu móvel, e Tudo repõe a equipa completa", async () => {
+    offline();
     at(<Equipa />, '/equipa');
+    await loaded();
     const trigger = screen.getByRole('button', { name: 'Departamento Tudo' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(document.querySelectorAll('.team-department')).toHaveLength(6);
