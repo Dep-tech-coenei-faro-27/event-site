@@ -60,15 +60,49 @@ describe('AgendaPage', () => {
 
     await find('Alterar: Abertura, Sexta-feira 10:00');
     expect(screen.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([
-      'Quinta-feira, 1 de abril (0)',
-      'Sexta-feira, 2 de abril (1)',
-      'Sábado, 3 de abril (1)',
-      'Domingo, 4 de abril (0)',
+      'Quinta-feira 1 de abril 0 atividades',
+      'Sexta-feira 2 de abril 1 atividade',
+      'Sábado 3 de abril 1 atividade',
+      'Domingo 4 de abril 0 atividades',
     ]);
     expect(screen.getByText('10:00 – 11:00')).toBeTruthy();
     expect(screen.getByText('Palestra · Auditório 1 · Ana')).toBeTruthy();
     expect(screen.getByText('Noite · Paga · Escondida')).toBeTruthy();
     expect(screen.getByText('21:30')).toBeTruthy();
+    expect((await axe(document.body, AXE)).violations).toEqual([]);
+  });
+
+  it('filtra por dia, e uma atividade nova vem com o dia que se está a ver', async () => {
+    let sent: FormData | undefined;
+    page([row(1, 'Abertura'), row(2, 'Rally', { day: 'sabado' })], {
+      'POST /admin/content/agenda': (init) => {
+        sent = init?.body as FormData;
+        return json(201, row(3, 'Novo', { day: String(sent.get('day')) }));
+      },
+    });
+    const headings = () => screen.getAllByRole('heading', { level: 3 }).map((h) => h.querySelector('strong')?.textContent);
+
+    fireEvent.click(await find('SÁBADO 3 Abr'));
+    expect(headings()).toEqual(['Sábado']);
+    expect(screen.queryByText('Abertura')).toBeNull();
+    expect((await find('SÁBADO 3 Abr')).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(await find('Adicionar atividade'));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('combobox', { name: 'Dia' }).textContent).toContain('Sábado');
+
+    // Guardada noutro dia: o filtro passa para ele, para não desaparecer da vista.
+    pick(dialog, 'Dia', 'Domingo, 4 de abril');
+    type(dialog, 'Título', 'Novo');
+    type(dialog, 'Início', '10:00');
+    type(dialog, 'Tipo', 'Teste');
+    save(dialog);
+    await closed();
+    expect(sent?.get('day')).toBe('domingo');
+    expect(headings()).toEqual(['Domingo']);
+
+    fireEvent.click(await find('TODOS 4 dias'));
+    expect(headings()).toEqual(['Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']);
     expect((await axe(document.body, AXE)).violations).toEqual([]);
   });
 

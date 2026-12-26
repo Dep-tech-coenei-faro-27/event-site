@@ -47,6 +47,8 @@ function fieldsProblem({ title, start, end, kind }: SessionFields): string | nul
 interface SessionDialogProps {
   /** `null`: uma atividade nova. */
   session: Session | null;
+  /** O dia que se está a ver: é o que uma atividade nova traz escolhido. */
+  day: Session['day'] | null;
   limits: ImageLimits;
   busy: boolean;
   /** O que o servidor recusou. */
@@ -57,8 +59,8 @@ interface SessionDialogProps {
 }
 
 /** Uma atividade, com o que o cartão da Agenda mostra. */
-export default function SessionDialog({ session, limits, busy, error, onSave, onEdit, onCancel }: SessionDialogProps) {
-  const [fields, setFields] = useState<SessionFields>(session ?? EMPTY);
+export default function SessionDialog({ session, day, limits, busy, error, onSave, onEdit, onCancel }: SessionDialogProps) {
+  const [fields, setFields] = useState<SessionFields>(session ?? { ...EMPTY, day: day ?? EMPTY.day });
   const [image, setImage] = useState<File | null>(null);
   const [removeImage, setRemoveImage] = useState(false);
   const { problem, setProblem, change } = useFormProblem(onEdit);

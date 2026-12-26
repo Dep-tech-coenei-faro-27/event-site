@@ -2148,6 +2148,145 @@
   }
 }
 
+/* ---------- Agenda: o filtro por dia e a faixa de cada dia ---------- */
+
+/* Os separadores da Agenda do site: o dia da semana por cima da data, em caixas retas. */
+.adm .adm-days {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.adm .adm-days button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 9px 14px;
+  border: 1px solid var(--adm-line-strong);
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.adm .adm-days small {
+  color: var(--adm-subtle);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.adm .adm-days strong {
+  font-size: 15px;
+}
+
+.adm .adm-days button[aria-pressed='true'] {
+  border-color: var(--adm-accent);
+  background: color-mix(in srgb, var(--adm-accent) 16%, transparent);
+}
+
+.adm .adm-days button[aria-pressed='true'] small {
+  color: var(--adm-accent-strong);
+}
+
+.adm .adm-agenda-day {
+  margin-top: 32px;
+}
+
+/* A faixa fica presa por baixo da barra de topo, para se saber sempre que dia se está a ver. */
+.adm .adm-agenda-day h3 {
+  position: sticky;
+  top: var(--adm-nav);
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 12px 16px;
+  border-left: 4px solid var(--adm-accent);
+  background: color-mix(in srgb, var(--adm-accent) 16%, var(--adm-panel));
+}
+
+.adm .adm-agenda-day h3 strong {
+  font-size: 19px;
+}
+
+.adm .adm-agenda-day h3 span {
+  color: var(--adm-gelo);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.adm .adm-agenda-day h3 .adm-agenda-count {
+  margin-left: auto;
+  color: var(--adm-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .adm .adm-days {
+    gap: 4px;
+  }
+
+  .adm .adm-days button {
+    align-items: center;
+    padding: 8px 2px;
+  }
+
+  .adm .adm-days small {
+    font-size: 9.5px;
+    letter-spacing: 0.02em;
+  }
+
+  .adm .adm-days strong {
+    font-size: 13px;
+  }
+
+  .adm .adm-agenda-day h3 {
+    padding: 10px 12px;
+  }
+
+  .adm .adm-agenda-day h3 strong {
+    font-size: 16px;
+  }
+}
+
+/* Nos ecrãs mais estreitos (320 px), para «DOMINGO» caber no separador e a faixa numa linha. */
+@media (max-width: 360px) {
+  .adm .adm-days {
+    gap: 3px;
+  }
+
+  .adm .adm-days button {
+    padding-inline: 0;
+  }
+
+  .adm .adm-days small {
+    font-size: 8.5px;
+    letter-spacing: 0;
+  }
+
+  .adm .adm-agenda-day h3 {
+    gap: 4px 6px;
+    padding-inline: 8px;
+  }
+
+  .adm .adm-agenda-day h3 strong {
+    font-size: 14px;
+  }
+
+  .adm .adm-agenda-day h3 span,
+  .adm .adm-agenda-day h3 .adm-agenda-count {
+    font-size: 11px;
+  }
+}
+
 /* Agenda no telemóvel: a hora e o título à esquerda, as ações ao lado, em coluna. */
 @media (max-width: 640px) {
   .adm .adm-cfp-people li.adm-agenda-row {
