@@ -60,6 +60,14 @@ def reader(auth_client, db_session, *departments, email="mesa@example.com"):
     return staff
 
 
+def ticket_holder(db_session, tiers, number, name, **payment) -> User:
+    """A new account with one payment, and by default its paid ticket."""
+    user = make_user(db_session, f"pessoa{number}@example.com", name=name)
+    reference = f"ENEI-00000009{number:02}"
+    add_payment(db_session, user, tiers, reference=reference, **payment)
+    return user
+
+
 def add_payment(
     db_session,
     user: User,

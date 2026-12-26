@@ -23,7 +23,7 @@ from app.core.email.models import EmailOutbox
 from app.core.email.outbox import enqueue_email
 from app.core.email.templates import SHIRT_SIZE_SUBJECT, build_shirt_size_email
 from app.db.session import SessionLocal
-from app.domains.payments.service import shirt_holders
+from app.domains.payments.service import shirt_changes_open, shirt_holders
 from app.domains.tickets.models import Ticket
 from app.domains.users.models import User
 
@@ -41,7 +41,10 @@ def queue_shirt_size_emails(db: Session) -> int:
     """Queue the email for every student without a size; returns how many are new.
 
     A repeated call queues nobody twice while the first email is still in the queue.
+    After the deadline nobody is asked: the size could no longer be given.
     """
+    if not shirt_changes_open(db):
+        return 0
     already = set(
         db.scalars(
             select(EmailOutbox.dedupe_key).where(EmailOutbox.dedupe_key.like("shirt:%"))
@@ -70,6 +73,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     with SessionLocal() as db:
         waiting = len(tickets_without_size(db))
+        if not shirt_changes_open(db):
+            print(
+                f"{waiting} students have a paid ticket and no shirt size. "
+                "Nothing queued: the deadline to give it has passed."
+            )
+            return 0
         if not args.send:
             print(
                 f"{waiting} students have a paid ticket and no shirt size. "

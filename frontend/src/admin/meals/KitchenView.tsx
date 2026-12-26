@@ -1,4 +1,5 @@
 import CopyButton from '../ui/CopyButton';
+import Totals from '../ui/Totals';
 import type { Meals } from './mealsApi';
 import { kitchenSummary, summaryText } from './restrictions';
 
@@ -33,16 +34,7 @@ export default function KitchenView({ meals }: { meals: Meals }) {
           </ul>
         </>
       )}
-      <dl>
-        <div>
-          <dt>Sem restrições</dt>
-          <dd>{none}</dd>
-        </div>
-        <div className="adm-meals-total">
-          <dt>Total</dt>
-          <dd>{total}</dd>
-        </div>
-      </dl>
+      <Totals label="Sem restrições" value={none} total={total} />
       <CopyButton text={summaryText(summary)} label="Copiar resumo" done="Resumo copiado." failed="Não foi possível copiar o resumo." />
     </div>
   );

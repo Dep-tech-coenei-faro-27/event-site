@@ -1,13 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { dietarySummary } from '../../utils/dietary';
-import { personPath } from '../routes';
 import { useRestoreScroll } from '../backLink';
 import { adminLoadErrorMessage } from '../loadError';
 import LoadStatus from '../ui/LoadStatus';
-import OriginLink from '../ui/OriginLink';
+import PersonList from '../ui/PersonList';
 import { counted } from '../ui/counted';
 import { H2, INPUT, LABEL, PANEL } from '../ui/styles';
-import { useAdmin } from '../useAdmin';
+import ViewToggle from '../ui/ViewToggle';
 import KitchenView from './KitchenView';
 import { getMeals, type Meals } from './mealsApi';
 import { FILTERS, filterPeople, matches, type MealsFilter } from './restrictions';
@@ -26,7 +25,6 @@ export default function RestrictionsPanel() {
   const [view, setView] = useState<View>('people');
   const [filter, setFilter] = useState<MealsFilter>(null);
   const [query, setQuery] = useState('');
-  const { can } = useAdmin();
 
   const load = useCallback(() => {
     getMeals().then(
@@ -67,13 +65,7 @@ export default function RestrictionsPanel() {
         <strong>{withMeals - people.length}</strong> sem nada a assinalar
       </p>
 
-      <div className="adm-list-views" role="group" aria-label="Vista">
-        {VIEWS.map(({ key, label }) => (
-          <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <ViewToggle views={VIEWS} value={view} onChange={setView} />
 
       {view === 'kitchen' ? (
         <KitchenView meals={meals} />
@@ -92,19 +84,11 @@ export default function RestrictionsPanel() {
             <span className={LABEL}>Procurar por nome</span>
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} autoComplete="off" className={INPUT} />
           </label>
-          <ul className="adm-list-people" aria-label="Pessoas com restrições">
-            {shown.map((person) => (
-              <li key={person.userId}>
-                <strong>{person.name}</strong>
-                <span>{dietarySummary(person.dietary)}</span>
-                {can('people.search') && (
-                  <OriginLink to={personPath(person.userId)} backLabel="← Voltar às refeições" className="adm-link">
-                    Ver ficha<span className="sr-only">: {person.name}</span>
-                  </OriginLink>
-                )}
-              </li>
-            ))}
-          </ul>
+          <PersonList
+            label="Pessoas com restrições"
+            backLabel="← Voltar às refeições"
+            people={shown.map((person) => ({ userId: person.userId, name: person.name, detail: dietarySummary(person.dietary) }))}
+          />
           {shown.length === 0 && <p className="empty">Ninguém com esse nome ou restrição.</p>}
         </>
       )}

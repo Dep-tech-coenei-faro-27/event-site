@@ -2415,7 +2415,7 @@
 
 .adm .adm-list-people,
 .adm .adm-meals-kitchen ul,
-.adm .adm-meals-kitchen dl {
+.adm .adm-list-summary {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -2462,7 +2462,7 @@
 }
 
 .adm .adm-meals-kitchen li,
-.adm .adm-meals-kitchen dl > div {
+.adm .adm-list-summary > div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -2474,33 +2474,29 @@
   border-bottom: 1px solid var(--adm-line);
 }
 
-.adm .adm-meals-kitchen dl {
+.adm .adm-list-summary {
   margin-top: 8px;
   color: var(--adm-muted);
 }
 
-.adm .adm-meals-kitchen dd {
+.adm .adm-list-summary dd {
   margin: 0;
   color: #fff;
   font-weight: 700;
 }
 
-.adm .adm-meals-kitchen .adm-meals-total {
+.adm .adm-list-summary .adm-list-total {
   border-top: 1px solid var(--adm-line-strong);
   color: #fff;
   font-weight: 700;
 }
 
 /* A encomenda das camisolas: uma barra por tamanho. */
-.adm .adm-shirts-order ul,
-.adm .adm-shirts-order dl {
+.adm .adm-shirts-order ul {
   margin: 0;
   padding: 0;
-  list-style: none;
-}
-
-.adm .adm-shirts-order ul {
   border-top: 1px solid var(--adm-line);
+  list-style: none;
 }
 
 .adm .adm-shirts-order li {
@@ -2525,31 +2521,6 @@
 
 .adm .adm-shirts-order li > strong:last-child {
   text-align: right;
-}
-
-.adm .adm-shirts-order dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 0;
-}
-
-.adm .adm-shirts-order dt {
-  color: var(--adm-muted);
-}
-
-.adm .adm-shirts-order dd {
-  margin: 0;
-  font-weight: 700;
-}
-
-.adm .adm-shirts-order .adm-shirts-total {
-  border-top: 1px solid var(--adm-line-strong);
-}
-
-.adm .adm-shirts-order .adm-shirts-total dt {
-  color: #fff;
-  font-weight: 700;
 }
 
 .adm .adm-list-copy {

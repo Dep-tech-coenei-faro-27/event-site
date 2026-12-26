@@ -1263,6 +1263,29 @@ def test_the_shirt_deadline_defaults_to_the_eve_of_the_event_and_needs_a_zone():
 # --- the email that asks the students who bought before for their size
 
 
+def test_no_shirt_email_goes_after_the_deadline(world, monkeypatch, capsys):
+    from app.domains.payments import ask_shirt_size
+
+    world.seed()
+    late = world.user("late", student=True)
+    pay(world, late, world.buy(late, tier="acesso").json()["reference"])
+    with world.session() as db:
+        db.scalar(select(Ticket)).shirt_size = None
+        db.commit()
+    monkeypatch.setattr(
+        settings, "SHIRT_SIZE_CHANGE_UNTIL", datetime.now(UTC) - timedelta(minutes=1)
+    )
+    monkeypatch.setattr(ask_shirt_size, "SessionLocal", world.session)
+
+    assert ask_shirt_size.main(["--send"]) == 0
+
+    assert "deadline to give it has passed" in capsys.readouterr().out
+    with world.session() as db:
+        assert ask_shirt_size.queue_shirt_size_emails(db) == 0
+        shirt_mails = EmailOutbox.dedupe_key.like("shirt:%")
+        assert db.scalars(select(EmailOutbox).where(shirt_mails)).all() == []
+
+
 def test_the_shirt_email_goes_only_to_students_without_a_size_and_once(world):
     from app.domains.payments.ask_shirt_size import (
         queue_shirt_size_emails,

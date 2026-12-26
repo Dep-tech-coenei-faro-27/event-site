@@ -82,6 +82,22 @@ describe('LogisticsPage: as camisolas', () => {
     expect(screen.getByRole('link', { name: 'Ver ficha: Ana Luz' }).getAttribute('href')).toBe('/admin/pessoas/3');
   });
 
+  it('recuar no histórico devolve a lista em que se estava; entrar pelo menu começa na encomenda', async () => {
+    const pressed = async (name: string) => (await find(name)).getAttribute('aria-pressed');
+    const menu = (name: string) => within(screen.getByRole('navigation', { name: 'Painel' })).getByRole('link', { name });
+    open();
+    fireEvent.click(await find('Por escolher'));
+    cleanup();
+
+    // O primeiro desenho de um endereço é um `POP`, como o gesto de recuar.
+    open();
+    expect(await pressed('Por escolher')).toBe('true');
+
+    fireEvent.click(menu('Início'));
+    fireEvent.click(menu('Participantes e logística'));
+    await waitFor(async () => expect(await pressed('Encomenda')).toBe('true'), SLOW);
+  });
+
   it('muda a data limite', async () => {
     const saved = '2027-03-01T23:59:59Z';
     const put = vi.fn<Handler>(() => json(200, setting({ value: saved, source: 'database', updated_at: '2026-12-26T12:00:00Z' })));

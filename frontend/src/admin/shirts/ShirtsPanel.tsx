@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigationType } from 'react-router-dom';
 import { useRestoreScroll } from '../backLink';
 import { adminLoadErrorMessage } from '../loadError';
-import { personPath } from '../routes';
 import CopyButton from '../ui/CopyButton';
 import { counted } from '../ui/counted';
 import LoadStatus from '../ui/LoadStatus';
-import OriginLink from '../ui/OriginLink';
+import PersonList from '../ui/PersonList';
 import { H2, PANEL } from '../ui/styles';
-import { useAdmin } from '../useAdmin';
+import Totals from '../ui/Totals';
+import ViewToggle from '../ui/ViewToggle';
 import { orderText, shirtTotals } from './order';
 import { getShirts, type Shirts } from './shirtsApi';
 
@@ -26,9 +26,10 @@ let lastView: View = 'order';
 /** Quantas camisolas pedir de cada tamanho e quem ainda não escolheu. */
 export default function ShirtsPanel() {
   const [state, setState] = useState<State>({ status: 'loading' });
-  const returning = (useLocation().state as { restore?: unknown } | null)?.restore === true;
+  // Pelo «Voltar» da ficha (`restore`) ou pelo gesto de recuar do browser (`POP`).
+  const restore = (useLocation().state as { restore?: unknown } | null)?.restore === true;
+  const returning = useNavigationType() === 'POP' || restore;
   const [view, setView] = useState<View>(returning ? lastView : 'order');
-  const { can } = useAdmin();
 
   const load = useCallback(() => {
     getShirts().then(
@@ -71,13 +72,7 @@ export default function ShirtsPanel() {
         escolher
       </p>
 
-      <div className="adm-list-views" role="group" aria-label="Vista">
-        {VIEWS.map(({ key, label }) => (
-          <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <ViewToggle views={VIEWS} value={view} onChange={setView} />
 
       {view === 'order' ? (
         <div className="adm-shirts-order">
@@ -91,34 +86,17 @@ export default function ShirtsPanel() {
               </li>
             ))}
           </ul>
-          <dl>
-            <div>
-              <dt>Por escolher</dt>
-              <dd>{missing}</dd>
-            </div>
-            <div className="adm-shirts-total">
-              <dt>Total</dt>
-              <dd>{total}</dd>
-            </div>
-          </dl>
+          <Totals label="Por escolher" value={missing} total={total} />
           <CopyButton text={orderText(shirts)} label="Copiar encomenda" done="Encomenda copiada." failed="Não foi possível copiar a encomenda." />
         </div>
       ) : shirts.missing.length === 0 ? (
         <p className="empty">Ninguém por escolher.</p>
       ) : (
-        <ul className="adm-list-people" aria-label="Pessoas por escolher o tamanho">
-          {shirts.missing.map((person) => (
-            <li key={person.userId}>
-              <strong>{person.name}</strong>
-              <span>{person.tier}</span>
-              {can('people.search') && (
-                <OriginLink to={personPath(person.userId)} backLabel="← Voltar às camisolas" className="adm-link">
-                  Ver ficha<span className="sr-only">: {person.name}</span>
-                </OriginLink>
-              )}
-            </li>
-          ))}
-        </ul>
+        <PersonList
+          label="Pessoas por escolher o tamanho"
+          backLabel="← Voltar às camisolas"
+          people={shirts.missing.map((person) => ({ userId: person.userId, name: person.name, detail: person.tier }))}
+        />
       )}
     </section>
   );

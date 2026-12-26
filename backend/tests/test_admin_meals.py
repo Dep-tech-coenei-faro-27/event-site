@@ -6,9 +6,8 @@ from app.domains.admin.permissions import Department, Permission, permissions_fo
 from app.domains.payments.models import TicketTier
 from app.domains.tickets.models import PaymentStatus
 from app.domains.users.models import DietaryPreference
-from tests.admin_helpers import make_user
 from tests.helpers import seed_ticket_tiers
-from tests.test_admin_people import add_payment, reader
+from tests.test_admin_people import reader, ticket_holder
 
 URL = "/api/admin/meals"
 NOTHING = {
@@ -30,15 +29,7 @@ def eater(
     ticket=PaymentStatus.PAID,
     **said,
 ):
-    user = make_user(db_session, f"pessoa{number}@example.com", name=name)
-    add_payment(
-        db_session,
-        user,
-        tiers,
-        reference=f"ENEI-00000009{number:02}",
-        tier=tier,
-        ticket=ticket,
-    )
+    user = ticket_holder(db_session, tiers, number, name, tier=tier, ticket=ticket)
     if said:
         db_session.add(DietaryPreference(user_id=user.id, **(NOTHING | said)))
         db_session.commit()

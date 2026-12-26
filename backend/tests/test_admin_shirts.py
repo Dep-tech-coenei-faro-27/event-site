@@ -9,50 +9,30 @@ from app.domains.admin.permissions import Department, Permission, permissions_fo
 from app.domains.payments.models import ShirtSize, TicketTier
 from app.domains.payments.service import shirt_change_until, shirt_changes_open
 from app.domains.tickets.models import PaymentStatus
-from tests.admin_helpers import ADMIN_HEADERS, make_user
+from tests.admin_helpers import ADMIN_HEADERS
 from tests.helpers import seed_ticket_tiers
-from tests.test_admin_people import add_payment, reader
+from tests.test_admin_people import reader, ticket_holder
 
 URL = "/api/admin/shirts"
 DATE_URL = "/api/admin/settings/shirt_size_change_until"
-
-
-def holder(
-    db_session,
-    tiers,
-    number,
-    name,
-    *,
-    tier=TicketTier.COMPLETO,
-    ticket=PaymentStatus.PAID,
-    shirt=None,
-):
-    user = make_user(db_session, f"pessoa{number}@example.com", name=name)
-    add_payment(
-        db_session,
-        user,
-        tiers,
-        reference=f"ENEI-00000008{number:02}",
-        tier=tier,
-        ticket=ticket,
-        shirt=shirt,
-    )
-    return user
 
 
 @pytest.fixture
 def table(db_session):
     """Two sizes given, two people who have not chosen and two who have no shirt."""
     tiers = seed_ticket_tiers(db_session)
+
+    def holder(number, name, **payment):
+        payment.setdefault("tier", TicketTier.COMPLETO)
+        return ticket_holder(db_session, tiers, number, name, **payment)
+
     return {
-        "rui": holder(db_session, tiers, 1, "rui Sá"),
-        "ana": holder(db_session, tiers, 2, "Ana Luz", tier=TicketTier.ACESSO),
-        "eva": holder(db_session, tiers, 3, "Eva Cruz", shirt=ShirtSize.M),
-        "gil": holder(db_session, tiers, 4, "Gil Mota", shirt=ShirtSize.M),
-        "no_shirt": holder(db_session, tiers, 5, "Ivo Reis", tier=TicketTier.GERAL),
-        "cancelled": holder(
-            db_session, tiers, 6, "Lia Paz", ticket=PaymentStatus.CANCELLED
-        ),
+        "rui": holder(1, "rui Sá"),
+        "ana": holder(2, "Ana Luz", tier=TicketTier.ACESSO),
+        "eva": holder(3, "Eva Cruz", shirt=ShirtSize.M),
+        "gil": holder(4, "Gil Mota", shirt=ShirtSize.M),
+        "no_shirt": holder(5, "Ivo Reis", tier=TicketTier.GERAL),
+        "cancelled": holder(6, "Lia Paz", ticket=PaymentStatus.CANCELLED),
     }
 
 
