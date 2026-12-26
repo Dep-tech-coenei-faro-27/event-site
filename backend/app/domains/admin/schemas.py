@@ -665,3 +665,16 @@ class PublicFileSaved(BaseModel):
 
 class PublicFileDeleted(BaseModel):
     name: str
+
+
+class MealsPerson(BaseModel):
+    """Someone with meals who said something about what they eat."""
+
+    user_id: int
+    name: str
+    dietary: DietaryChoices
+
+
+class MealsRead(BaseModel):
+    with_meals: int  # everyone with a paid ticket with meals
+    people: list[MealsPerson]  # by name

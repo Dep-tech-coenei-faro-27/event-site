@@ -18,6 +18,7 @@ import RefundHistoryCard from './RefundHistoryCard';
 import SyncCard from './SyncCard';
 import { isRefundable, isSyncable, paymentStatusLabel, paymentTicketLabel, personLabel, providerLabel, statusBadge } from './paymentsText';
 import { usePayment } from './usePayment';
+import { personPath } from '../routes';
 
 /** As referências do site: `ENEI-` e dez letras ou números. Qualquer outra coisa nem se pede ao servidor. */
 const parseReference = (raw: string | undefined): string | null => (raw && /^[A-Za-z0-9-]{1,15}$/.test(raw) ? raw : null);
@@ -159,7 +160,7 @@ export default function PaymentPage() {
           <Fact label="Pessoa">
             {payment.personLinked ? (
               <OriginLink
-                to={`/admin/pessoas/${payment.personId}`}
+                to={personPath(payment.personId)}
                 backLabel="← Voltar ao pagamento"
                 className="adm-link"
                 style={{ overflowWrap: 'anywhere' }}

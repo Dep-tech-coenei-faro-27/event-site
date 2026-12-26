@@ -24,6 +24,7 @@ from app.domains.admin.cancel_ticket import router as admin_cancel_ticket_router
 from app.domains.admin.cfp_committee import router as admin_cfp_committee_router
 from app.domains.admin.entry import session_router as admin_session_router
 from app.domains.admin.files import router as admin_files_router
+from app.domains.admin.meals import router as admin_meals_router
 from app.domains.admin.partial_refund import router as admin_partial_refund_router
 from app.domains.admin.partners import router as admin_partners_router
 from app.domains.admin.payments import router as admin_payments_router
@@ -137,6 +138,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_student_proofs_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_session_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_files_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_meals_router, prefix=settings.API_V1_PREFIX)
     app.include_router(public_files_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
 

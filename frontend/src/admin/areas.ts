@@ -67,7 +67,7 @@ export const AREAS: readonly AdminArea[] = [
   {
     id: 'meals',
     label: 'Refeições',
-    description: 'O prazo para indicar restrições alimentares.',
+    description: 'Restrições alimentares e o prazo para as indicar.',
     anyOf: ['meals.read'],
     path: '/admin/refeicoes',
   },

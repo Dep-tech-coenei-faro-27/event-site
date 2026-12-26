@@ -2,6 +2,7 @@
 export const ADMIN_HOME = '/admin';
 export const ADMIN_ENTRY = '/admin/entrar';
 export const ADMIN_NO_ACCESS = '/admin/sem-permissao';
+export const personPath = (id: number) => `/admin/pessoas/${id}`;
 
 /** Para onde vai quem tem de voltar a entrar: com `motivo=sessao` o ecrã explica porquê. */
 export const entryPath = (expired: boolean) => (expired ? `${ADMIN_ENTRY}?motivo=sessao` : ADMIN_ENTRY);

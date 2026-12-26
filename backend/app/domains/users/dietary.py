@@ -6,7 +6,7 @@ they serve to prepare the meals, and the person can delete them at any time.
 
 from datetime import UTC, datetime, timedelta, timezone
 
-from sqlalchemy import delete
+from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from app.domains.admin.site_settings import get_setting
@@ -48,6 +48,33 @@ def _meals_ticket(db: Session, user_id: int, *, lock: bool = False) -> Ticket | 
     if row is None or not TIER_SPECS[row[1].tier].has_meals:
         return None
     return row[0]
+
+
+def _meals_user_ids():
+    """A query for the ids of who has a paid ticket with meals."""
+    with_meals = [tier for tier, spec in TIER_SPECS.items() if spec.has_meals]
+    return (
+        paid_tickets_query()
+        .where(TicketTierPrice.tier.in_(with_meals))
+        .with_only_columns(Ticket.user_id)
+    )
+
+
+def meals_restrictions(db: Session) -> tuple[int, list[tuple[User, DietaryChoices]]]:
+    """For the panel: how many people have meals and, of those, who said something,
+    by name."""
+    has_meals = User.id.in_(_meals_user_ids())
+    total = db.scalar(select(func.count()).select_from(User).where(has_meals))
+    rows = db.execute(
+        select(User, DietaryPreference)
+        .join(DietaryPreference, DietaryPreference.user_id == User.id)
+        .where(has_meals)
+        .order_by(func.lower(User.name), User.id)
+    )
+    said = ((user, DietaryChoices.model_validate(saved)) for user, saved in rows)
+    return total, [
+        (user, choices) for user, choices in said if choices != DietaryChoices()
+    ]
 
 
 def ticket_dietary(db: Session, user_id: int) -> tuple[int, DietaryChoices] | None:
@@ -102,13 +129,7 @@ def purge_dietary(db: Session) -> int:
     """
     statement = delete(DietaryPreference)
     if datetime.now(UTC) < DIETARY_DELETE_FROM:
-        with_meals = [tier for tier, spec in TIER_SPECS.items() if spec.has_meals]
-        entitled = (
-            paid_tickets_query()
-            .where(TicketTierPrice.tier.in_(with_meals))
-            .with_only_columns(Ticket.user_id)
-        )
-        statement = statement.where(DietaryPreference.user_id.not_in(entitled))
+        statement = statement.where(DietaryPreference.user_id.not_in(_meals_user_ids()))
     result = db.execute(statement)
     db.commit()
     return result.rowcount
