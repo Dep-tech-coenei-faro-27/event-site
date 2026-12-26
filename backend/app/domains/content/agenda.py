@@ -70,6 +70,7 @@ class AgendaEntry:
     speaker: str | None = None
     company: str | None = None
     announce: str | None = None
+    icon: str | None = None
     paid: bool = False
     hidden: bool = False
 
@@ -160,6 +161,10 @@ def entry_value(entry: AgendaEntry) -> dict:
         # Of the speaker: nothing to say without one.
         "company": company if speaker else None,
         "announce": announce,
+        # A moment has no speaker card, so no silhouette to choose.
+        "icon": None
+        if entry.category == "encontro" and entry.icon == "portrait"
+        else entry.icon,
         "paid": entry.paid,
         "hidden": entry.hidden,
     }
@@ -184,7 +189,9 @@ def _read(
 def _shown(value: dict) -> dict:
     """The fields that go out as they are kept."""
     fields = ("day", "title", "kind", "category", "location", "speaker", "company")
-    return {name: value[name] for name in (*fields, "announce", "paid")}
+    shown = {name: value[name] for name in (*fields, "announce", "paid")}
+    # Not in a row added while the migration that brought it was being deployed.
+    return {**shown, "icon": value.get("icon")}
 
 
 def _as_read(row: ContentItem, value: dict, url: str | None) -> AgendaRead:

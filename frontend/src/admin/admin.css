@@ -2045,6 +2045,62 @@
   accent-color: #1ab2ff;
 }
 
+/* A escolha do ícone da Agenda: quadrados com o desenho à vista. */
+.adm .adm-icons {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.adm .adm-icons > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(68px, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.adm .adm-icons label {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  padding: 10px 4px 8px;
+  border: 1px solid var(--adm-line-strong);
+  color: var(--adm-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.adm .adm-icons input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.adm .adm-icons svg,
+.adm .adm-icons img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+}
+
+.adm .adm-icons label:hover {
+  border-color: var(--adm-accent);
+}
+
+.adm .adm-icons label:has(input:checked) {
+  border-color: var(--adm-accent);
+  background: rgba(26, 178, 255, 0.14);
+  color: var(--adm-text);
+}
+
+.adm .adm-icons label:has(input:focus-visible) {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: 2px;
+}
+
 /* No telemóvel: o nome ao lado do logótipo e as ações numa só fila por baixo. */
 @media (max-width: 640px) {
   .adm .adm-cfp-people li.adm-media-row {
