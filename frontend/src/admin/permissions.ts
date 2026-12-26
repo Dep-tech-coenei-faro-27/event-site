@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   'participants.read',
   'shirts.read',
   'shirts.ask',
+  'shirts.manage',
   'meals.read',
   'meals.manage',
   'lodging.read',

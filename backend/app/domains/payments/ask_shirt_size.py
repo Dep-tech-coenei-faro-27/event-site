@@ -23,26 +23,18 @@ from app.core.email.models import EmailOutbox
 from app.core.email.outbox import enqueue_email
 from app.core.email.templates import SHIRT_SIZE_SUBJECT, build_shirt_size_email
 from app.db.session import SessionLocal
-from app.domains.payments.models import TicketTierPrice
-from app.domains.payments.service import paid_tickets_query
+from app.domains.payments.service import shirt_holders
 from app.domains.tickets.models import Ticket
 from app.domains.users.models import User
 
 
 def tickets_without_size(db: Session) -> list[tuple[Ticket, User]]:
-    """Paid tickets of a student modality that have no shirt size, with their holder."""
-    return list(
-        db.execute(
-            paid_tickets_query()
-            .with_only_columns(Ticket, User)
-            .join(User, User.id == Ticket.user_id)
-            .where(
-                TicketTierPrice.is_student.is_(True),
-                Ticket.shirt_size.is_(None),
-            )
-            .order_by(Ticket.id)
-        ).all()
-    )
+    """Paid tickets with a shirt and no size yet, with their holder."""
+    return [
+        (ticket, user)
+        for ticket, user, _ in shirt_holders(db)
+        if ticket.shirt_size is None
+    ]
 
 
 def queue_shirt_size_emails(db: Session) -> int:

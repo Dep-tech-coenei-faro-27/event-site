@@ -1,24 +1,11 @@
-import { useState } from 'react';
-import StatusMessage from '../ui/StatusMessage';
-import { BTN_PRIMARY } from '../ui/styles';
+import CopyButton from '../ui/CopyButton';
 import type { Meals } from './mealsApi';
 import { kitchenSummary, summaryText } from './restrictions';
 
 /** O resumo sem nomes, para enviar a quem prepara as refeições. */
 export default function KitchenView({ meals }: { meals: Meals }) {
-  const [copied, setCopied] = useState<boolean | null>(null);
   const summary = kitchenSummary(meals);
   const { regimes, notes, none, total } = summary;
-
-  const copy = () => {
-    // Sem a API da área de transferência (ligação sem HTTPS) também se diz que falhou.
-    Promise.resolve()
-      .then(() => navigator.clipboard.writeText(summaryText(summary)))
-      .then(
-        () => setCopied(true),
-        () => setCopied(false),
-      );
-  };
 
   return (
     <div className="adm-meals-kitchen">
@@ -56,13 +43,7 @@ export default function KitchenView({ meals }: { meals: Meals }) {
           <dd>{total}</dd>
         </div>
       </dl>
-      <div className="adm-meals-copy">
-        <button type="button" className={BTN_PRIMARY} onClick={copy}>
-          Copiar resumo
-        </button>
-        <StatusMessage kind="success" message={copied ? 'Resumo copiado.' : null} />
-        <StatusMessage kind="error" message={copied === false ? 'Não foi possível copiar o resumo.' : null} />
-      </div>
+      <CopyButton text={summaryText(summary)} label="Copiar resumo" done="Resumo copiado." failed="Não foi possível copiar o resumo." />
     </div>
   );
 }

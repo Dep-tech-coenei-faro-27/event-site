@@ -5,6 +5,7 @@ import { useRestoreScroll } from '../backLink';
 import { adminLoadErrorMessage } from '../loadError';
 import LoadStatus from '../ui/LoadStatus';
 import OriginLink from '../ui/OriginLink';
+import { counted } from '../ui/counted';
 import { H2, INPUT, LABEL, PANEL } from '../ui/styles';
 import { useAdmin } from '../useAdmin';
 import KitchenView from './KitchenView';
@@ -18,12 +19,6 @@ const VIEWS: readonly { key: View; label: string }[] = [
   { key: 'people', label: 'Pessoas' },
   { key: 'kitchen', label: 'Para a cozinha' },
 ];
-
-const counted = (n: number, one: string, many: string) => (
-  <>
-    <strong>{n}</strong> {n === 1 ? one : many}
-  </>
-);
 
 /** Quem tem restrições alimentares, e o resumo sem nomes para quem prepara as refeições. */
 export default function RestrictionsPanel() {
@@ -67,12 +62,12 @@ export default function RestrictionsPanel() {
       <h2 id="meals-list" className={H2}>
         Restrições alimentares
       </h2>
-      <p className="adm-meals-totals">
+      <p className="adm-list-totals">
         {counted(withMeals, 'pessoa com refeições', 'pessoas com refeições')} · {counted(people.length, 'indicou restrições', 'indicaram restrições')} ·{' '}
         <strong>{withMeals - people.length}</strong> sem nada a assinalar
       </p>
 
-      <div className="adm-meals-views" role="group" aria-label="Vista">
+      <div className="adm-list-views" role="group" aria-label="Vista">
         {VIEWS.map(({ key, label }) => (
           <button key={key} type="button" aria-pressed={view === key} onClick={() => setView(key)}>
             {label}
@@ -97,7 +92,7 @@ export default function RestrictionsPanel() {
             <span className={LABEL}>Procurar por nome</span>
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={100} autoComplete="off" className={INPUT} />
           </label>
-          <ul className="adm-meals-people" aria-label="Pessoas com restrições">
+          <ul className="adm-list-people" aria-label="Pessoas com restrições">
             {shown.map((person) => (
               <li key={person.userId}>
                 <strong>{person.name}</strong>

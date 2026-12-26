@@ -60,9 +60,9 @@ export const AREAS: readonly AdminArea[] = [
   {
     id: 'logistics',
     label: 'Participantes e logística',
-    description: 'Participantes, t-shirts e alojamento.',
-    anyOf: ['participants.read', 'shirts.read', 'lodging.read', 'lists.export'],
-    path: null,
+    description: 'As camisolas: quantas pedir e quem falta escolher.',
+    anyOf: ['shirts.read'],
+    path: '/admin/logistica',
   },
   {
     id: 'meals',

@@ -218,11 +218,11 @@ class Settings(BaseSettings):
     # has a price).
     SALES_OPEN_AT: datetime | None = None
     # Until when a student may change the size of the shirt on the account page: an ISO
-    # 8601 date with a timezone. By default the start of the event, so the change is
-    # always open until it is set to the day the shirts are ordered. Empty or unset:
-    # the default. It never stops the choice at checkout, which is always required.
+    # 8601 date with a timezone, included. By default the eve of the event, so the
+    # change is open until the panel (or this variable) sets the day the shirts are
+    # ordered. Empty or unset: the default. It never stops the choice at checkout.
     SHIRT_SIZE_CHANGE_UNTIL: datetime = datetime(
-        2027, 4, 1, tzinfo=timezone(timedelta(hours=1))
+        2027, 3, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=1))
     )
     # Stripe MB WAY (PaymentIntents API). A sandbox key starts with sk_test_, a real
     # one with sk_live_; a restricted key (rk_) works too.
