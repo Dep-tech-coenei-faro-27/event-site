@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useBack, useRestoreScroll } from '../backLink';
+import { dietarySummary } from '../../utils/dietary';
 import { usePageMeta } from '../../utils/usePageMeta';
 import { AdminError } from '../adminApi';
 import { formatDateTime } from '../format';
@@ -220,6 +221,7 @@ export default function PersonPage() {
                   <Fact label="Pago em">{orDash(ticket.paidAt)}</Fact>
                   <Fact label="Check-in">{ticket.checkedInAt ? orDash(ticket.checkedInAt) : 'Ainda não entrou'}</Fact>
                   <Fact label="T-shirt">{ticket.shirtSize ?? '—'}</Fact>
+                  {ticket.dietary && <Fact label="Alimentação">{dietarySummary(ticket.dietary) || 'Nada indicado'}</Fact>}
                 </dl>
               </li>
             ))}

@@ -53,6 +53,7 @@ TABLE: dict[str, set[Department]] = {
     "shirts.read": {L, X},
     "shirts.ask": {L},
     "meals.read": {L, X},
+    "meals.manage": {L},
     "lodging.read": {L, X},
     "lists.export": {L, X},
     "checkin.scan": {L, X},

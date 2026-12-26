@@ -150,6 +150,7 @@ def db_session(test_engine):
         conn.execute(text("DELETE FROM transactions"))
         conn.execute(text("DELETE FROM tickets"))
         conn.execute(text("DELETE FROM ticket_tiers"))
+        conn.execute(text("DELETE FROM dietary_preferences"))
         conn.execute(text("DELETE FROM reset_password_tokens"))
         conn.execute(text("DELETE FROM revoked_tokens"))
         conn.execute(text("DELETE FROM users"))

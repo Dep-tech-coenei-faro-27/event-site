@@ -410,10 +410,12 @@ No servidor, com o cron do sistema (`sudo apt-get install -y cron && sudo system
 
 ```
 
-0 4 * * * cd /home/debian/enei/event-site && docker compose --env-file backend/.env --env-file tunnel.env exec -T
-backend /app/.venv/bin/python -m app.domains.users.cleanup >> /home/debian/enei/cleanup.log 2>&1
+0 4 * * * cd /home/debian/enei/event-site && docker compose --env-file backend/.env --env-file tunnel.env exec -T backend /app/.venv/bin/python -m app.domains.users.cleanup >> /home/debian/enei/cleanup.log 2>&1
 
 ```
+
+O mesmo comando apaga as restrições alimentares de quem deixou de ter bilhete com refeições e, a partir de 18/04/2027 (duas
+semanas depois do evento, como diz a política de privacidade), todas. Sem o cron não são apagadas.
 
 Para confirmar que funciona: `crontab -l`, `systemctl is-active cron`, e corre o comando uma vez à mão. Deve imprimir
 `Deleted N unverified accounts older than 7 days and ...`. No dia seguinte, o `cleanup.log` tem uma linha dessas com a

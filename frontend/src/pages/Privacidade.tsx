@@ -15,9 +15,14 @@ const sections: LegalSection[] = [
     {
         title: 'Dados tratados',
         content: (
-            <p>
-                Podem ser tratados dados de identificação e contacto, informação académica, dados associados à conta, à modalidade escolhida, ao pagamento e ao bilhete. Os dados técnicos estritamente necessários ao funcionamento e segurança do site também podem ser registados.
-            </p>
+            <>
+                <p>
+                    Podem ser tratados dados de identificação e contacto, informação académica, dados associados à conta, à modalidade escolhida, ao pagamento e ao bilhete. Os dados técnicos estritamente necessários ao funcionamento e segurança do site também podem ser registados.
+                </p>
+                <p>
+                    Se o bilhete incluir refeições, podes indicar restrições alimentares e alergias. Podem ser dados de saúde: só os usamos com o teu consentimento, para as refeições. Podes apagá-los quando quiseres na área pessoal, e apagamo-los até duas semanas depois do encontro.
+                </p>
+            </>
         ),
     },
     {

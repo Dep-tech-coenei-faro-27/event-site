@@ -1,13 +1,23 @@
 import re
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.core.security import validate_password
 from app.core.validators import AsciiEmail, validate_name
 from app.domains.payments.models import ShirtSize
 from app.domains.users.enums import Role
-from app.domains.users.models import StudentVerificationStatus
+from app.domains.users.models import (
+    DIETARY_OTHER_MAX_LENGTH,
+    StudentVerificationStatus,
+)
 
 
 def normalize_contact_phone(value: str) -> str | None:
@@ -122,3 +132,59 @@ class UserUpdate(BaseModel):
         if value is None:
             return None
         return normalize_contact_phone(value)
+
+
+class DietaryChoices(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    vegetarian: bool = False
+    vegan: bool = False
+    gluten_free: bool = False
+    lactose_free: bool = False
+    other: str | None = None
+
+
+class DietaryUpdate(DietaryChoices):
+    """What the person gives, with the consent that the law asks for health data."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    consent: bool
+
+    @field_validator("other")
+    @classmethod
+    def tidy_other(cls, value: str | None) -> str | None:
+        # Uma linha só, sem caracteres de controlo; vazio quer dizer «nada».
+        text = " ".join((value or "").split())
+        if not text:
+            return None
+        if not text.isprintable():
+            raise ValueError("other must be plain text")
+        if len(text) > DIETARY_OTHER_MAX_LENGTH:
+            raise ValueError(
+                f"other must have at most {DIETARY_OTHER_MAX_LENGTH} characters"
+            )
+        return text
+
+    @field_validator("consent")
+    @classmethod
+    def consent_is_given(cls, value: bool) -> bool:
+        if not value:
+            raise ValueError("consent is required to keep these data")
+        return value
+
+    @model_validator(mode="after")
+    def says_something(self):
+        chosen = (self.vegetarian, self.vegan, self.gluten_free, self.lactose_free)
+        if not any(chosen) and self.other is None:
+            raise ValueError("choose at least one restriction, or delete them instead")
+        return self
+
+
+class DietaryRead(BaseModel):
+    """What the account page needs for the food section."""
+
+    applies: bool  # the person has a paid ticket with meals
+    can_change: bool
+    change_until: datetime | None = None
+    preferences: DietaryChoices | None = None

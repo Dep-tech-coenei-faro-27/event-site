@@ -77,6 +77,7 @@ from app.domains.students.models import (
     StudentProofEvent,
 )
 from app.domains.tickets.models import PaymentStatus, Ticket
+from app.domains.users.dietary import ticket_dietary
 from app.domains.users.models import StudentVerificationStatus, User
 
 router = AdminRouter(
@@ -433,6 +434,11 @@ def get_person(
     for event in events:
         moments.append((event.created_at, f"proof_{event.kind}"))
 
+    meals = (
+        ticket_dietary(db, user.id)
+        if Permission.MEALS_READ in staff.permissions
+        else None
+    )
     may_resend = Permission.PEOPLE_RESEND_EMAIL in staff.permissions
     return PersonDetail(
         resend_verification_after=(
@@ -464,6 +470,7 @@ def get_person(
                 checked_in_at=ticket.checked_in_at,
                 shirt_size=str(ticket.shirt_size) if ticket.shirt_size else None,
                 created_at=ticket.created_at,
+                dietary=meals[1] if meals and meals[0] == ticket.id else None,
             )
             for ticket in tickets
         ],

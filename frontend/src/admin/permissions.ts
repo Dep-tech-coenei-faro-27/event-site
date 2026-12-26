@@ -30,6 +30,7 @@ export const PERMISSIONS = [
   'shirts.read',
   'shirts.ask',
   'meals.read',
+  'meals.manage',
   'lodging.read',
   'lists.export',
   'checkin.scan',
