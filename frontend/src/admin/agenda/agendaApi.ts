@@ -1,4 +1,4 @@
-import { AGENDA_DAYS, type AgendaCategory, type AgendaDay } from '../../content/agenda';
+import { AGENDA_DAYS, AGENDA_ICONS, type AgendaCategory, type AgendaDay, type AgendaIcon } from '../../content/agenda';
 import { adminApi } from '../adminApi';
 import { parseImageLimits, type ImageLimits } from '../content';
 import { InvalidResponseError, boolean, date, isObject, number, oneOf, optionalText, parseList, text } from '../parse';
@@ -15,6 +15,20 @@ export const CATEGORY_OPTIONS: readonly { key: AgendaCategory; label: string }[]
   { key: 'workshops', label: 'Workshop' },
 ];
 
+export const ICON_OPTIONS: readonly { key: AgendaIcon; label: string }[] = [
+  { key: 'portrait', label: 'Silhueta' },
+  { key: 'meal', label: 'Talheres' },
+  { key: 'toast', label: 'Copos' },
+  { key: 'music', label: 'Música' },
+  { key: 'route', label: 'Percurso' },
+  { key: 'trophy', label: 'Troféu' },
+  { key: 'welcome', label: 'Entrada' },
+  { key: 'shower', label: 'Chuveiro' },
+  { key: 'discussion', label: 'Conversa' },
+  { key: 'talk', label: 'Microfone' },
+  { key: 'activity', label: 'Ecrã' },
+];
+
 /** O que se escreve no formulário: um texto vazio é «sem valor». */
 export interface SessionFields {
   day: AgendaDay['key'];
@@ -28,6 +42,8 @@ export interface SessionFields {
   speaker: string;
   company: string;
   announce: string;
+  /** Vazio: o ícone de origem do cartão. */
+  icon: AgendaIcon | '';
   paid: boolean;
   hidden: boolean;
 }
@@ -64,6 +80,7 @@ const parseSession = (raw: unknown): Session => {
     speaker: optionalText(raw.speaker, 'speaker') ?? '',
     company: optionalText(raw.company, 'company') ?? '',
     announce: optionalText(raw.announce, 'announce') ?? '',
+    icon: AGENDA_ICONS.find((key) => key === raw.icon) ?? '',
     paid: boolean(raw.paid, 'paid'),
     hidden: boolean(raw.hidden, 'hidden'),
     imageUrl: optionalText(raw.image_url, 'image_url'),

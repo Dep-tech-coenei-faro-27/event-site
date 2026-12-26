@@ -100,6 +100,21 @@ AgendaDay = Literal["quinta", "sexta", "sabado", "domingo"]
 # ``encontro`` (meals, nights...), talks and workshops: they decide the card and the
 # filters of the page.
 AgendaCategory = Literal["encontro", "palestras", "workshops"]
+# What an activity without an image shows (``AGENDA_ICONS`` in the frontend):
+# ``portrait`` is the silhouette of the speaker cards.
+AgendaIcon = Literal[
+    "portrait",
+    "meal",
+    "toast",
+    "music",
+    "route",
+    "trophy",
+    "welcome",
+    "shower",
+    "discussion",
+    "talk",
+    "activity",
+]
 TITLE_MAX_LENGTH = 100
 KIND_MAX_LENGTH = 30
 DETAIL_MAX_LENGTH = 80
@@ -117,6 +132,7 @@ class AgendaContent(BaseModel):
     company: str | None
     announce: str | None
     paid: bool
+    icon: AgendaIcon | None
     image_url: str | None
 
 

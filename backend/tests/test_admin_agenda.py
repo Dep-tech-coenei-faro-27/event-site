@@ -24,6 +24,7 @@ MIGRATION = (
     Path(__file__).resolve().parents[1]
     / "alembic/versions/a8c4e1f7b3d9_import_the_programme_of_the_event.py"
 )
+ICONS_MIGRATION = MIGRATION.with_name("b7d2e9f4a1c6_give_each_activity_its_icon.py")
 EDITORS = (
     Department.PRESIDENTE,
     Department.TECH,
@@ -129,6 +130,7 @@ def test_an_activity_shows_at_once_with_whole_dates(auth_client, db_session):
             "company": "Empresa X",
             "announce": None,
             "paid": False,
+            "icon": None,
             "image_url": None,
         }
     ]
@@ -337,10 +339,15 @@ def test_the_log_says_what_and_never_who_speaks(auth_client, db_session):
     ]
 
 
-def test_the_migration_imports_the_programme_and_can_be_undone(auth_client, db_session):
-    spec = importlib.util.spec_from_file_location("agenda_migration", MIGRATION)
+def load(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
+    return migration
+
+
+def test_the_migration_imports_the_programme_and_can_be_undone(auth_client, db_session):
+    migration = load(MIGRATION)
     connection = db_session.connection()
 
     with Operations.context(MigrationContext.configure(connection)):
@@ -369,3 +376,65 @@ def test_the_migration_imports_the_programme_and_can_be_undone(auth_client, db_s
 
     assert count(ContentItem, ContentItem.kind == "agenda") == 0
     assert count(MediaAsset) == 0
+
+
+def test_the_icon_chosen_for_no_image(auth_client, db_session):
+    staff_in(auth_client, db_session)
+    session_id = add(auth_client, icon="talk").json()["id"]
+
+    assert shown(auth_client)[0]["icon"] == "talk"
+    change(auth_client, session_id, icon="portrait")
+    assert shown(auth_client)[0]["icon"] == "portrait"
+    # a moment has no speaker card, so no silhouette
+    change(auth_client, session_id, category="encontro", icon="portrait")
+    assert shown(auth_client)[0]["icon"] is None
+    assert actions(db_session)[-1][2]["changed"] == ["category", "icon"]
+    assert (
+        add(auth_client, icon="nada").status_code
+        == status.HTTP_422_UNPROCESSABLE_CONTENT
+    )
+
+
+def test_an_activity_without_the_icon_field_still_shows(auth_client, db_session):
+    """Added by the previous version while this one was being deployed."""
+    staff_in(auth_client, db_session)
+    add(auth_client)
+    row = db_session.scalar(select(ContentItem).where(ContentItem.kind == "agenda"))
+    old = {name: value for name, value in row.live.items() if name != "icon"}
+    row.draft = row.live = old
+    db_session.commit()
+
+    assert shown(auth_client)[0]["icon"] is None
+
+
+def test_the_migration_gives_the_icons_the_page_was_showing(auth_client, db_session):
+    programme, icons = load(MIGRATION), load(ICONS_MIGRATION)
+    connection = db_session.connection()
+
+    with Operations.context(MigrationContext.configure(connection)):
+        programme.upgrade()
+        icons.upgrade()
+
+    moments = {
+        s["id"]: s["icon"] for s in shown(auth_client) if s["category"] == "encontro"
+    }
+    assert moments["qui-1600-sessao-de-boas-vindas"] == "welcome"
+    assert moments["sex-1200-almoco"] == "meal"
+    assert moments["sex-0000-discoteca"] == "music"
+    assert moments["sab-2130-peddy-paper"] == "route"
+    assert moments["sab-2130-rally-tascas"] == "toast"
+    assert moments["dom-1300-tomas-banho"] == "shower"
+    assert moments["dom-0900-atividades"] == "activity"
+    assert None not in moments.values()
+    assert all(
+        s["icon"] is None for s in shown(auth_client) if s["category"] != "encontro"
+    )
+
+    with Operations.context(MigrationContext.configure(connection)):
+        icons.downgrade()
+
+    db_session.expire_all()
+    rows = db_session.scalars(
+        select(ContentItem).where(ContentItem.kind == "agenda")
+    ).all()
+    assert rows and not any("icon" in row.draft or "icon" in row.live for row in rows)

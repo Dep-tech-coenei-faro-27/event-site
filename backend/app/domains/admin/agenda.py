@@ -18,6 +18,7 @@ from app.domains.content import agenda, images
 from app.domains.content.schemas import (
     AgendaCategory,
     AgendaDay,
+    AgendaIcon,
     AgendaList,
     AgendaRead,
 )
@@ -38,6 +39,7 @@ def _entry(
     speaker: str | None = Form(None),
     company: str | None = Form(None),
     announce: str | None = Form(None),
+    icon: AgendaIcon | None = Form(None),
     paid: bool = Form(False),
     hidden: bool = Form(False),
 ) -> agenda.AgendaEntry:
@@ -53,6 +55,7 @@ def _entry(
         speaker=speaker,
         company=company,
         announce=announce,
+        icon=icon,
         paid=paid,
         hidden=hidden,
     )

@@ -159,10 +159,13 @@ function paidActivityAction(item: AgendaItem): ReactNode {
 function SessionCard({ item, saved, action, onSave }: CardProps) {
   const kind = cardOf(item);
   const end = endOf(item);
+  const icon = item.icon ?? (kind === "speaker" ? "portrait" : "activity");
+  // A fotografia ganha sempre ao ícone escolhido.
+  const portrait = !item.image && (Boolean(item.speaker?.photo) || icon === "portrait");
   return (
     <li id={item.id} className={`ag-card ag-card--${item.category}${item.tone ? ` ag-card--${item.tone}` : ""}`} data-session={item.id} data-category={item.category}>
-      <div className={`ag-card__media${item.image ? ` ag-card__media--activity${item.image.fit === 'cover' ? ' ag-card__media--photo' : ''}` : kind === "speaker" ? "" : " ag-card__media--moment"}`} aria-hidden={kind === "speaker" || item.image ? undefined : true}>
-        {item.image ? <img src={item.image.src} alt={item.image.alt} width={168} height={168} loading="lazy" /> : kind === "speaker" ? <Portrait item={item} /> : <AgendaVisual item={item} />}
+      <div className={`ag-card__media${item.image ? ` ag-card__media--activity${item.image.fit === 'cover' ? ' ag-card__media--photo' : ''}` : portrait ? "" : " ag-card__media--moment"}`} aria-hidden={portrait || item.image ? undefined : true}>
+        {item.image ? <img src={item.image.src} alt={item.image.alt} width={168} height={168} loading="lazy" /> : item.speaker?.photo || icon === "portrait" ? <Portrait item={item} /> : <AgendaVisual icon={icon} />}
       </div>
       <div className="ag-card__body">
         <div className="ag-card__meta">

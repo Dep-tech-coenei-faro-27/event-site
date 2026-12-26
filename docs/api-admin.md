@@ -320,6 +320,9 @@ atividade tem o dia e as horas (`HH:MM`, hora de Lisboa); antes das 06:00 conta 
 seguinte (a discoteca de sexta é à 00:00 de sábado). O fim é opcional; quando existe é depois do início, e só uma
 noite passa da meia-noite, até às 06:00. As atividades podem sobrepor-se. A página ordena-as pela hora de início.
 
+Sem imagem, o cartão mostra o `icon` escolhido; sem ele, a silhueta nas palestras e workshops e um ecrã nos
+momentos. A migração `b7d2e9f4a1c6` deu a cada atividade o desenho que a página já mostrava.
+
 Só as palestras e os workshops têm orador. A imagem é o retrato do orador quando o há, ou a imagem da atividade;
 segue as regras das fotografias da equipa (só WebP, sem metadados). O identificador público de cada atividade
 (`sex-1000-palestra`) nunca muda, mesmo que mude a hora ou o título: é por ele que o navegador de cada pessoa
@@ -328,7 +331,7 @@ guarda as sessões.
 | Método e caminho | O que faz |
 | --- | --- |
 | `GET /api/admin/content/agenda` | As atividades, pela hora, também as escondidas |
-| `POST /api/admin/content/agenda` | Multipart `day`, `start`, `title`, `kind`, `category`; opcionais `end`, `location`, `speaker`, `company`, `announce`, `paid`, `hidden`, `image` |
+| `POST /api/admin/content/agenda` | Multipart `day`, `start`, `title`, `kind`, `category`; opcionais `end`, `location`, `speaker`, `company`, `announce`, `icon`, `paid`, `hidden`, `image` |
 | `PUT /api/admin/content/agenda/{id}` | O mesmo (o que não vier fica vazio), e `image` ou `remove_image` |
 | `DELETE /api/admin/content/agenda/{id}` | Remove a atividade e a imagem que ficar sem uso |
 

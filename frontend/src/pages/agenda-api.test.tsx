@@ -69,6 +69,24 @@ describe("Agenda com o programa do painel", () => {
     expect(card("sem-nome").querySelector("img")).toHaveAttribute("alt", "Retrato do orador por anunciar");
   });
 
+  it("sem imagem mostra o ícone escolhido; a fotografia ganha-lhe sempre", async () => {
+    answer({
+      sessions: [
+        session({ id: "escolhido", image_url: null, speaker: null, company: null, icon: "talk" }),
+        session({ id: "momento", category: "encontro", kind: "Social", image_url: null, speaker: null, company: null, icon: "trophy" }),
+        session({ id: "com-foto", icon: "talk" }),
+        session({ id: "de-origem", category: "encontro", title: "Banho", image_url: null, speaker: null, company: null, icon: null }),
+      ],
+    });
+    open();
+
+    await screen.findAllByRole("heading", { name: "Workshop de React" });
+    const drawing = (id: string) => card(id).querySelector("[data-symbol]")?.getAttribute("data-symbol");
+    expect([drawing("escolhido"), drawing("momento"), drawing("com-foto"), drawing("de-origem")]).toEqual(["talk", "trophy", undefined, "activity"]);
+    expect(card("com-foto").querySelector("img")).toHaveAttribute("src", "/api/content/media/abc.webp");
+    expect(card("escolhido").querySelector("img")).toBeNull();
+  });
+
   it("num momento a imagem é a da atividade; a paga leva o aviso; a quinta é azul", async () => {
     answer({
       sessions: [
