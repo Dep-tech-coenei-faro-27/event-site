@@ -410,8 +410,7 @@ No servidor, com o cron do sistema (`sudo apt-get install -y cron && sudo system
 
 ```
 
-0 4 * * * cd /home/debian/enei/event-site && docker compose --env-file backend/.env --env-file tunnel.env exec -T
-backend /app/.venv/bin/python -m app.domains.users.cleanup >> /home/debian/enei/cleanup.log 2>&1
+0 4 * * * cd /home/debian/enei/event-site && docker compose --env-file backend/.env --env-file tunnel.env exec -T backend /app/.venv/bin/python -m app.domains.users.cleanup >> /home/debian/enei/cleanup.log 2>&1
 
 ```
 
