@@ -99,7 +99,8 @@ describe('AgendaPage', () => {
     save(dialog);
     await closed();
     expect(sent?.get('day')).toBe('domingo');
-    expect(headings()).toEqual(['Domingo']);
+    // O router muda o endereço numa transição, que pode chegar depois de o diálogo fechar.
+    await waitFor(() => expect(headings()).toEqual(['Domingo']), SLOW);
 
     fireEvent.click(await find('TODOS 4 dias'));
     expect(headings()).toEqual(['Quinta-feira', 'Sexta-feira', 'Sábado', 'Domingo']);
