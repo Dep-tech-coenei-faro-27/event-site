@@ -68,7 +68,8 @@ describe("alimentação na área pessoal", () => {
     expect(await screen.findByText("Vegano · Frutos secos")).toBeInTheDocument();
     expect(mocks.saveDietary).toHaveBeenCalledWith(choices({ vegan: true, other: "Frutos secos" }));
     expect(screen.getByRole("status")).toHaveTextContent("Guardado.");
-    expect(screen.getByRole("button", { name: "Alterar" })).toHaveFocus();
+    // O foco muda num efeito, que pode correr já depois de o texto novo aparecer.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Alterar" })).toHaveFocus());
   });
 
   it("sem consentimento não guarda", async () => {
