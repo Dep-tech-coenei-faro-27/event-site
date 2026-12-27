@@ -188,7 +188,7 @@ export default function PersonPage() {
 
       {can('people.resend_email') && (
         <EmailsCard
-          key={person.id}
+          key={`emails-${person.id}`}
           personId={person.id}
           email={account.email}
           canVerify={account.isActive && !account.emailVerified}
@@ -288,7 +288,7 @@ export default function PersonPage() {
         )}
       </section>
 
-      {can('billing.read') && <BillingCard key={person.id} personId={person.id} />}
+      {can('billing.read') && <BillingCard key={`billing-${person.id}`} personId={person.id} />}
 
       <section aria-labelledby="timeline-title" className="card">
         <h2 id="timeline-title" className={H2}>

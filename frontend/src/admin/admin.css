@@ -540,13 +540,15 @@
   letter-spacing: 0;
 }
 
+/* Nenhum botão do painel fica maior do que a caixa onde está: um nome comprido passa para a linha de baixo. */
 .adm .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  max-width: 100%;
   min-height: 40px;
-  padding: 0 20px;
+  padding: 6px 20px;
   border: 1px solid rgba(215, 227, 244, 0.24);
   border-radius: 2px;
   background: rgba(215, 227, 244, 0.04);
@@ -559,6 +561,12 @@
   transition:
     background 0.15s,
     border-color 0.15s;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+/* Numa tabela é a coluna que alarga para o botão. */
+.adm td .btn {
   white-space: nowrap;
 }
 
@@ -584,7 +592,7 @@
 
 .adm .btn.sm {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 6px 14px;
   font-size: 10.5px;
   letter-spacing: 0.06em;
 }
@@ -1205,26 +1213,55 @@
   list-style: none;
 }
 
-/* Cartões da mesma altura: o botão (ou «Em breve») fica sempre no canto inferior esquerdo. */
+/* Cartões da mesma altura. Com página, o cartão todo abre-a e tem uma seta em baixo; sem ela, «Em breve». */
 .adm .adm-areas .card {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  padding: 14px;
 }
 
-.adm .adm-areas .card > :last-child {
-  align-self: flex-start;
-  margin-top: auto;
+.adm .adm-areas .adm-area-linked {
+  padding-bottom: 32px;
 }
 
 .adm .adm-areas .card h2 {
-  margin-bottom: 6px;
-  font-size: 20px;
+  margin-bottom: 4px;
+  font-size: 17px;
 }
 
+/* A margem de baixo empurra o «Em breve» para o fundo do cartão. */
 .adm .adm-area-text {
-  margin: 0 0 16px;
+  margin: 0 0 auto;
   color: var(--adm-muted);
   font-size: 13px;
+}
+
+.adm .adm-areas .badge {
+  margin-top: 8px;
+}
+
+.adm .adm-area-open {
+  position: absolute;
+  inset: 0;
+}
+
+.adm .adm-area-open > [aria-hidden] {
+  position: absolute;
+  right: 14px;
+  bottom: 6px;
+  color: var(--adm-accent-strong);
+  font-size: 18px;
+}
+
+.adm .adm-area-linked:hover {
+  border-color: var(--adm-accent);
+}
+
+.adm .adm-area-open:focus-visible {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: -2px;
 }
 
 /* Subtítulo pequeno dentro de um cartão (resultados da pesquisa) */

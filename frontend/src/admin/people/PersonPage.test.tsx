@@ -175,6 +175,13 @@ describe('Pessoas: a ficha', () => {
 });
 
 describe('Pessoas: dados de faturação', () => {
+  it('com os emails e a faturação à vista, não há secções com a mesma chave', async () => {
+    const errors = vi.spyOn(console, 'error');
+    await openPerson([...READ, 'billing.read', 'people.resend_email']);
+    expect(errors.mock.calls.filter((args) => String(args[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('só se pedem ao clicar, avisam que ficam no registo, e podem esconder-se', async () => {
     const { calls } = await openPerson([...READ, 'billing.read'], { 'GET /admin/people/9/billing': () => json(200, BILLING) });
     expect(screen.getByText(/fica no registo de ações/)).toBeTruthy();
