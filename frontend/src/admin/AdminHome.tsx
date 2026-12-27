@@ -23,12 +23,14 @@ export default function AdminHome() {
 
       <ul className="adm-areas">
         {areas.map((area) => (
-          <li key={area.id} className="card">
+          <li key={area.id} className={area.path ? 'card adm-area-linked' : 'card'}>
             <h2>{area.label}</h2>
             <p className="adm-area-text">{area.description}</p>
             {area.path ? (
-              <Link to={area.path} className="btn sm">
-                Abrir {area.label}
+              // O `::after` da ligação cobre o cartão: carrega-se em qualquer sítio.
+              <Link to={area.path} className="adm-area-open">
+                <span aria-hidden="true">→</span>
+                <span className="sr-only">Abrir {area.label}</span>
               </Link>
             ) : (
               <span className="badge">Em breve</span>

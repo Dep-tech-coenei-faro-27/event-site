@@ -1213,26 +1213,63 @@
   list-style: none;
 }
 
-/* Cartões da mesma altura: o botão (ou «Em breve») fica sempre no canto inferior esquerdo. */
+/* Cartões da mesma altura. Com página, o cartão todo abre-a e a seta fica ao lado do título; sem ela, «Em breve»
+   fica em baixo. */
 .adm .adm-areas .card {
+  position: relative;
   display: flex;
   flex-direction: column;
-}
-
-.adm .adm-areas .card > :last-child {
-  align-self: flex-start;
-  margin-top: auto;
+  align-items: flex-start;
+  padding: 16px;
 }
 
 .adm .adm-areas .card h2 {
-  margin-bottom: 6px;
-  font-size: 20px;
+  margin-bottom: 4px;
+  padding-right: 28px;
+  font-size: 17px;
 }
 
 .adm .adm-area-text {
-  margin: 0 0 16px;
+  margin: 0;
   color: var(--adm-muted);
   font-size: 13px;
+}
+
+.adm .adm-areas .badge {
+  margin-top: auto;
+}
+
+.adm .adm-areas .adm-area-text + .badge {
+  position: relative;
+  top: 10px;
+  margin-bottom: 10px;
+}
+
+.adm .adm-area-open::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+}
+
+.adm .adm-area-open > [aria-hidden] {
+  position: absolute;
+  top: 13px;
+  right: 16px;
+  color: var(--adm-accent-strong);
+  font-size: 18px;
+}
+
+.adm .adm-area-linked:hover {
+  border-color: var(--adm-accent);
+}
+
+.adm .adm-area-open:focus-visible {
+  outline: none;
+}
+
+.adm .adm-area-open:focus-visible::after {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: -2px;
 }
 
 /* Subtítulo pequeno dentro de um cartão (resultados da pesquisa) */
