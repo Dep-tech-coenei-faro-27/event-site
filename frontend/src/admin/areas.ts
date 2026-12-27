@@ -3,7 +3,8 @@ import type { Permission } from './permissions';
 /**
  * As áreas do painel. A pessoa vê uma área se tiver QUALQUER uma das permissões da lista; o menu
  * só mostra as que já têm página (`path`), o início mostra todas e diz «Em breve» nas que faltam.
- * Quando um passo cria uma página, põe-se aqui o `path` e passa a aparecer no menu.
+ * Quando um passo cria uma página, põe-se aqui o `path` e passa a aparecer no menu. Numa área com
+ * página, cada permissão da lista tem de a abrir: é a que o `RequirePermission` da rota pede.
  */
 export interface AdminArea {
   id: string;
@@ -26,14 +27,14 @@ export const AREAS: readonly AdminArea[] = [
     id: 'people',
     label: 'Pessoas e bilhetes',
     description: 'Procurar pessoas e ver ou corrigir bilhetes.',
-    anyOf: ['people.search', 'tickets.read'],
+    anyOf: ['people.search'],
     path: '/admin/pessoas',
   },
   {
     id: 'payments',
     label: 'Pagamentos',
     description: 'Pagamentos, reembolsos e a conferência com o Stripe.',
-    anyOf: ['payments.read', 'billing.read'],
+    anyOf: ['payments.read'],
     path: '/admin/pagamentos',
   },
   {
