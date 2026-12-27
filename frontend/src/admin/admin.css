@@ -2336,16 +2336,16 @@
 
 /* ---------- Refeições: quem tem restrições e o resumo para a cozinha ---------- */
 
-.adm .adm-meals-totals {
+.adm .adm-list-totals {
   margin: -8px 0 16px;
   color: var(--adm-muted);
 }
 
-.adm .adm-meals-totals strong {
+.adm .adm-list-totals strong {
   color: #fff;
 }
 
-.adm .adm-meals-views {
+.adm .adm-list-views {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-width: 420px;
@@ -2353,7 +2353,7 @@
   border: 1px solid var(--adm-line-strong);
 }
 
-.adm .adm-meals-views button {
+.adm .adm-list-views button {
   min-height: 44px;
   border: 0;
   background: transparent;
@@ -2362,7 +2362,7 @@
   cursor: pointer;
 }
 
-.adm .adm-meals-views button[aria-pressed='true'] {
+.adm .adm-list-views button[aria-pressed='true'] {
   background: var(--adm-accent);
   color: var(--adm-on-accent);
 }
@@ -2413,19 +2413,19 @@
   margin: 14px 0;
 }
 
-.adm .adm-meals-people,
+.adm .adm-list-people,
 .adm .adm-meals-kitchen ul,
-.adm .adm-meals-kitchen dl {
+.adm .adm-list-summary {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.adm .adm-meals-people {
+.adm .adm-list-people {
   border-top: 1px solid var(--adm-line);
 }
 
-.adm .adm-meals-people li {
+.adm .adm-list-people li {
   display: grid;
   grid-template-columns: minmax(0, 190px) minmax(0, 1fr) auto;
   align-items: center;
@@ -2436,7 +2436,7 @@
   overflow-wrap: anywhere;
 }
 
-.adm .adm-meals-people a {
+.adm .adm-list-people a {
   display: flex;
   grid-column: 3;
   align-items: center;
@@ -2462,7 +2462,7 @@
 }
 
 .adm .adm-meals-kitchen li,
-.adm .adm-meals-kitchen dl > div {
+.adm .adm-list-summary > div {
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -2474,24 +2474,56 @@
   border-bottom: 1px solid var(--adm-line);
 }
 
-.adm .adm-meals-kitchen dl {
+.adm .adm-list-summary {
   margin-top: 8px;
   color: var(--adm-muted);
 }
 
-.adm .adm-meals-kitchen dd {
+.adm .adm-list-summary dd {
   margin: 0;
   color: #fff;
   font-weight: 700;
 }
 
-.adm .adm-meals-kitchen .adm-meals-total {
+.adm .adm-list-summary .adm-list-total {
   border-top: 1px solid var(--adm-line-strong);
   color: #fff;
   font-weight: 700;
 }
 
-.adm .adm-meals-copy {
+/* A encomenda das camisolas: uma barra por tamanho. */
+.adm .adm-shirts-order ul {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--adm-line);
+  list-style: none;
+}
+
+.adm .adm-shirts-order li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 40px;
+  align-items: center;
+  column-gap: 14px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--adm-line);
+}
+
+.adm .adm-shirts-order li > span {
+  height: 10px;
+  background: var(--adm-line);
+}
+
+.adm .adm-shirts-order li > span > span {
+  display: block;
+  height: 100%;
+  background: var(--adm-accent);
+}
+
+.adm .adm-shirts-order li > strong:last-child {
+  text-align: right;
+}
+
+.adm .adm-list-copy {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2509,19 +2541,19 @@
   }
 
   /* O nome e «Ver ficha» na primeira linha; as restrições por baixo, a toda a largura. */
-  .adm .adm-meals-people li {
+  .adm .adm-list-people li {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .adm .adm-meals-people li > strong {
+  .adm .adm-list-people li > strong {
     grid-area: 1 / 1;
   }
 
-  .adm .adm-meals-people li > span {
+  .adm .adm-list-people li > span {
     grid-area: 2 / 1 / auto / -1;
   }
 
-  .adm .adm-meals-people a {
+  .adm .adm-list-people a {
     grid-area: 1 / 2;
   }
 }

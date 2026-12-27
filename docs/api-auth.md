@@ -147,7 +147,7 @@ Precisa de sessão. Dá ou muda o tamanho da camisola do bilhete **ativo e pago*
 | `401` | sem sessão válida |
 | `403` | email por verificar |
 | `404` | sem bilhete pago com camisola (sem bilhete, pagamento ainda à espera, bilhete cancelado ou modalidade que não é de estudante) |
-| `409` | passou a data `SHIRT_SIZE_CHANGE_UNTIL` |
+| `409` | passou a data limite (a do painel ou, sem ela, `SHIRT_SIZE_CHANGE_UNTIL`) |
 | `422` | tamanho inválido ou em falta |
 
 ### `GET`, `PUT` e `DELETE /api/users/me/dietary`

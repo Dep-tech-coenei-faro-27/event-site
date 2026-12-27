@@ -32,6 +32,7 @@ from app.domains.admin.people import router as admin_people_router
 from app.domains.admin.public_files import router as public_files_router
 from app.domains.admin.reconcile import router as admin_reconcile_router
 from app.domains.admin.router import router as admin_router
+from app.domains.admin.shirts import router as admin_shirts_router
 from app.domains.admin.student_proofs import router as admin_student_proofs_router
 from app.domains.admin.sync_payment import router as admin_sync_payment_router
 from app.domains.admin.team import router as admin_team_router
@@ -139,6 +140,7 @@ def create_app() -> FastAPI:
     app.include_router(admin_session_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_files_router, prefix=settings.API_V1_PREFIX)
     app.include_router(admin_meals_router, prefix=settings.API_V1_PREFIX)
+    app.include_router(admin_shirts_router, prefix=settings.API_V1_PREFIX)
     app.include_router(public_files_router, prefix=settings.API_V1_PREFIX)
     app.include_router(payments_router, prefix=settings.API_V1_PREFIX)
 
