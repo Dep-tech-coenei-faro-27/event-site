@@ -27,7 +27,7 @@ export default function AdminHome() {
             <h2>{area.label}</h2>
             <p className="adm-area-text">{area.description}</p>
             {area.path ? (
-              // O `::after` da ligação cobre o cartão: carrega-se em qualquer sítio.
+              // A ligação cobre o cartão todo: carrega-se em qualquer sítio.
               <Link to={area.path} className="adm-area-open">
                 <span aria-hidden="true">→</span>
                 <span className="sr-only">Abrir {area.label}</span>
