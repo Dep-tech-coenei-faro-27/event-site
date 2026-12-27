@@ -174,6 +174,34 @@ describe('Pessoas: a ficha', () => {
   });
 });
 
+describe('Pessoas: bilhete ativo e cancelados', () => {
+  const [paid] = PERSON.tickets;
+  const old = { ...paid, id: 2, tier: 'acesso', status: 'cancelled', paid_at: null, shirt_size: 'XL' };
+  const bilhete = () => screen.getByRole('heading', { name: 'Bilhete' }).closest('section') as HTMLElement;
+
+  it('mostra os dados do ativo; o cancelado fica recolhido, sem dados que confundam', async () => {
+    await openPerson(READ, ficha({ tickets: [paid, old] }));
+    const section = within(bilhete());
+    expect(section.getAllByText('Modalidade')).toHaveLength(1);
+    expect(section.getByText('M')).toBeTruthy();
+    expect(section.queryByText('XL')).toBeNull();
+    const summary = section.getByText('Cancelados (1)');
+    expect((summary.closest('details') as HTMLDetailsElement).open).toBe(false);
+    expect(section.getByRole('listitem').textContent).toContain('não chegou a ser pago');
+  });
+
+  it('só com cancelados, diz que não há bilhete ativo', async () => {
+    await openPerson(READ, ficha({ tickets: [old] }));
+    expect(within(bilhete()).getByText('Sem bilhete ativo.')).toBeTruthy();
+    expect(within(bilhete()).getByText('Cancelados (1)')).toBeTruthy();
+  });
+
+  it('sem cancelados, não há nada para abrir', async () => {
+    await openPerson(READ);
+    expect(bilhete().querySelector('details')).toBeNull();
+  });
+});
+
 describe('Pessoas: dados de faturação', () => {
   it('com os emails e a faturação à vista, não há secções com a mesma chave', async () => {
     const errors = vi.spyOn(console, 'error');

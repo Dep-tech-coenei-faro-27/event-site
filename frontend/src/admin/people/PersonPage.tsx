@@ -100,6 +100,9 @@ export default function PersonPage() {
 
   const { person } = state;
   const { account } = person;
+  // Cada conta só tem um bilhete por cancelar (a base garante-o): é o ativo.
+  const current = person.tickets.find((ticket) => ticket.status !== 'cancelled');
+  const cancelled = person.tickets.filter((ticket) => ticket.status === 'cancelled');
   const name = shownName(person);
   const canFix = can('people.fix_name') && !person.contactHidden && account.name !== null;
 
@@ -208,24 +211,38 @@ export default function PersonPage() {
             Esta pessoa ainda não tem bilhete.
           </p>
         ) : (
-          <ul className="adm-list" style={{ marginTop: 12 }}>
-            {person.tickets.map((ticket) => (
-              <li key={ticket.id}>
-                <dl className="adm-facts">
-                  <Fact label="Modalidade">{tierLabel(ticket.tier)}</Fact>
-                  <Fact label="Estado">
-                    <span className={ticket.status === 'paid' ? 'badge b-ok' : ticket.status === 'cancelled' ? 'badge b-bad' : BADGE_WARN}>
-                      {ticketStatusLabel(ticket.status)}
-                    </span>
-                  </Fact>
-                  <Fact label="Pago em">{orDash(ticket.paidAt)}</Fact>
-                  <Fact label="Check-in">{ticket.checkedInAt ? orDash(ticket.checkedInAt) : 'Ainda não entrou'}</Fact>
-                  <Fact label="T-shirt">{ticket.shirtSize ?? '—'}</Fact>
-                  {ticket.dietary && <Fact label="Alimentação">{dietarySummary(ticket.dietary) || 'Nada indicado'}</Fact>}
-                </dl>
-              </li>
-            ))}
-          </ul>
+          <>
+            {current ? (
+              <dl className="adm-facts" style={{ marginTop: 12 }}>
+                <Fact label="Modalidade">{tierLabel(current.tier)}</Fact>
+                <Fact label="Estado">
+                  <span className={current.status === 'paid' ? 'badge b-ok' : BADGE_WARN}>{ticketStatusLabel(current.status)}</span>
+                </Fact>
+                <Fact label="Pago em">{orDash(current.paidAt)}</Fact>
+                <Fact label="Check-in">{current.checkedInAt ? orDash(current.checkedInAt) : 'Ainda não entrou'}</Fact>
+                <Fact label="T-shirt">{current.shirtSize ?? '—'}</Fact>
+                {current.dietary && <Fact label="Alimentação">{dietarySummary(current.dietary) || 'Nada indicado'}</Fact>}
+              </dl>
+            ) : (
+              <p className="empty" style={{ marginTop: 12 }}>
+                Sem bilhete ativo.
+              </p>
+            )}
+            {/* Os cancelados não contam para nada: ficam recolhidos, para não se confundirem com o ativo. */}
+            {cancelled.length > 0 && (
+              <details key={person.id} className="adm-old-tickets">
+                <summary className="adm-toggle">Cancelados ({cancelled.length})</summary>
+                <ul>
+                  {cancelled.map((ticket) => (
+                    <li key={ticket.id}>
+                      {tierLabel(ticket.tier)} · {ticket.paidAt ? `pago em ${orDash(ticket.paidAt)}` : 'não chegou a ser pago'}
+                      {ticket.checkedInAt && ` · entrou em ${orDash(ticket.checkedInAt)}`}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </section>
 
