@@ -23,33 +23,28 @@ from app.core.email.models import EmailOutbox
 from app.core.email.outbox import enqueue_email
 from app.core.email.templates import SHIRT_SIZE_SUBJECT, build_shirt_size_email
 from app.db.session import SessionLocal
-from app.domains.payments.models import TicketTierPrice
-from app.domains.payments.service import paid_tickets_query
+from app.domains.payments.service import shirt_changes_open, shirt_holders
 from app.domains.tickets.models import Ticket
 from app.domains.users.models import User
 
 
 def tickets_without_size(db: Session) -> list[tuple[Ticket, User]]:
-    """Paid tickets of a student modality that have no shirt size, with their holder."""
-    return list(
-        db.execute(
-            paid_tickets_query()
-            .with_only_columns(Ticket, User)
-            .join(User, User.id == Ticket.user_id)
-            .where(
-                TicketTierPrice.is_student.is_(True),
-                Ticket.shirt_size.is_(None),
-            )
-            .order_by(Ticket.id)
-        ).all()
-    )
+    """Paid tickets with a shirt and no size yet, with their holder."""
+    return [
+        (ticket, user)
+        for ticket, user, _ in shirt_holders(db)
+        if ticket.shirt_size is None
+    ]
 
 
 def queue_shirt_size_emails(db: Session) -> int:
     """Queue the email for every student without a size; returns how many are new.
 
     A repeated call queues nobody twice while the first email is still in the queue.
+    After the deadline nobody is asked: the size could no longer be given.
     """
+    if not shirt_changes_open(db):
+        return 0
     already = set(
         db.scalars(
             select(EmailOutbox.dedupe_key).where(EmailOutbox.dedupe_key.like("shirt:%"))
@@ -78,6 +73,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     with SessionLocal() as db:
         waiting = len(tickets_without_size(db))
+        if not shirt_changes_open(db):
+            print(
+                f"{waiting} students have a paid ticket and no shirt size. "
+                "Nothing queued: the deadline to give it has passed."
+            )
+            return 0
         if not args.send:
             print(
                 f"{waiting} students have a paid ticket and no shirt size. "

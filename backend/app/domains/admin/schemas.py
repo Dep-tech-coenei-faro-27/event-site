@@ -12,7 +12,7 @@ from pydantic import (
 
 from app.core.validators import validate_name
 from app.domains.admin.permissions import Department, Permission
-from app.domains.payments.models import TicketTier
+from app.domains.payments.models import ShirtSize, TicketTier
 from app.domains.users.models import StudentVerificationStatus
 from app.domains.users.schemas import DietaryChoices, UserRead
 
@@ -665,6 +665,24 @@ class PublicFileSaved(BaseModel):
 
 class PublicFileDeleted(BaseModel):
     name: str
+
+
+class ShirtSizeCount(BaseModel):
+    size: ShirtSize
+    count: int
+
+
+class ShirtMissing(BaseModel):
+    """Someone whose ticket comes with a shirt and who has not said the size."""
+
+    user_id: int
+    name: str
+    tier: str  # the name of the modality, as the person bought it
+
+
+class ShirtsRead(BaseModel):
+    sizes: list[ShirtSizeCount]  # every size, in order, also with none
+    missing: list[ShirtMissing]  # by name
 
 
 class MealsPerson(BaseModel):

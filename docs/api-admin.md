@@ -98,6 +98,12 @@ Para voltar à data por omissão, o mesmo endereço com `method: 'DELETE'` (sem 
 
 Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz que estão por confirmar e o botão de submeter fica desligado.
 
+### Camisolas (`shirts.read`)
+
+`GET /api/admin/shirts` responde com `{"sizes", "missing"}`: `sizes` diz quantas camisolas há de cada tamanho (todos, mesmo a zero); `missing` tem quem tem bilhete com camisola e ainda não disse o tamanho (`user_id`, `name`, `tier`), por nome. Contam os bilhetes pagos de estudante. A aba `/admin/logistica` mostra os dois e copia a encomenda em texto, sem nomes.
+
+A data até quando se muda o tamanho é a definição `shirt_size_change_until` (inclusive). Ler pede `shirts.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `shirts.manage` (Logística, Presidente, Tech). Sem valor no painel vale `SHIRT_SIZE_CHANGE_UNTIL`.
+
 ### Refeições: data limite das restrições alimentares
 
 | Chave | O que é | Por omissão |

@@ -6,6 +6,7 @@ import AccessPage from './access/AccessPage';
 import AuditPage from './audit/AuditPage';
 import AgendaPage from './agenda/AgendaPage';
 import MealsPage from './meals/MealsPage';
+import LogisticsPage from './shirts/LogisticsPage';
 import CfpPage from './cfp/CfpPage';
 import AdminEntry from './AdminEntry';
 import AdminGate from './AdminGate';
@@ -142,6 +143,14 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="content.cfp">
                 <CfpPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="logistica"
+            element={
+              <RequirePermission permission="shirts.read">
+                <LogisticsPage />
               </RequirePermission>
             }
           />

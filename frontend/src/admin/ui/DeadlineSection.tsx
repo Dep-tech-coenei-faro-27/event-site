@@ -3,46 +3,48 @@ import { formatDateTime } from '../format';
 import { adminLoadErrorMessage } from '../loadError';
 import { InvalidResponseError } from '../parse';
 import { getSetting, parseDateSetting, resetSettingValue, saveDateValue, type DateSetting } from '../settingsApi';
-import DateDialog from '../ui/DateDialog';
-import DateRow from '../ui/DateRow';
-import ResetDateDialog from '../ui/ResetDateDialog';
+import DateDialog from './DateDialog';
+import DateRow from './DateRow';
+import ResetDateDialog from './ResetDateDialog';
 import { useDateEditor } from '../useDateEditor';
-import LoadStatus from '../ui/LoadStatus';
-import StatusMessage from '../ui/StatusMessage';
-import { H2, PANEL } from '../ui/styles';
-
-const KEY = 'dietary_closes_at';
-const LABEL = 'Data limite das restrições alimentares';
+import LoadStatus from './LoadStatus';
+import StatusMessage from './StatusMessage';
+import { H2, PANEL } from './styles';
 
 type State = { status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; setting: DateSetting };
 
 /** O prazo existe sempre (há um por omissão). */
-function parse(raw: Parameters<typeof parseDateSetting>[0]): DateSetting {
-  const setting = parseDateSetting(raw, KEY);
-  if (!setting.value || !setting.fallback) throw new InvalidResponseError(KEY);
+function parse(raw: Parameters<typeof parseDateSetting>[0], key: string): DateSetting {
+  const setting = parseDateSetting(raw, key);
+  if (!setting.value || !setting.fallback) throw new InvalidResponseError(key);
   return setting;
 }
 
-/** Até quando quem tem refeições no bilhete pode indicar restrições. */
-export default function MealsDates() {
+interface DeadlineSectionProps {
+  settingKey: string;
+  label: string;
+}
+
+/** A secção «Datas» de uma página: um prazo que se muda no painel. */
+export default function DeadlineSection({ settingKey, label }: DeadlineSectionProps) {
   const [state, setState] = useState<State>({ status: 'loading' });
-  const editor = useDateEditor<typeof KEY>();
+  const editor = useDateEditor<string>();
   const { open, busy } = editor;
 
   const load = useCallback(() => {
-    getSetting(KEY)
-      .then(parse)
+    getSetting(settingKey)
+      .then((raw) => parse(raw, settingKey))
       .then(
         (setting) => setState({ status: 'ready', setting }),
         (error: unknown) => setState({ status: 'error', error }),
       );
-  }, []);
+  }, [settingKey]);
 
   useEffect(load, [load]);
 
   const change = (request: () => ReturnType<typeof getSetting>, done: string) =>
     editor.run(async () => {
-      setState({ status: 'ready', setting: parse(await request()) });
+      setState({ status: 'ready', setting: parse(await request(), settingKey) });
     }, done);
 
   const setting = state.status === 'ready' ? state.setting : null;
@@ -67,19 +69,19 @@ export default function MealsDates() {
           <div className="contents">
             <StatusMessage kind="success" message={editor.success} />
           </div>
-          <section aria-labelledby="meals-dates" className={PANEL}>
-            <h2 id="meals-dates" className={H2}>
+          <section aria-labelledby="deadline-dates" className={PANEL}>
+            <h2 id="deadline-dates" className={H2}>
               Datas
             </h2>
             <p className="adm-cfp-hint">Sempre na hora de Lisboa.</p>
             <ul className="adm-cfp-dates">
               <DateRow
                 setting={setting}
-                label={LABEL}
+                label={label}
                 note="Inclui o minuto indicado"
-                onEdit={() => editor.show(KEY, 'edit')}
-                onReset={() => editor.show(KEY, 'reset')}
-                editRef={(button) => editor.rowButton(KEY, button)}
+                onEdit={() => editor.show(settingKey, 'edit')}
+                onReset={() => editor.show(settingKey, 'reset')}
+                editRef={(button) => editor.rowButton(settingKey, button)}
               />
             </ul>
           </section>
@@ -88,28 +90,28 @@ export default function MealsDates() {
 
       {setting && open?.mode === 'edit' && (
         <DateDialog
-          title={LABEL}
+          title={label}
           setting={setting}
           inclusive
           busy={busy}
           error={editor.error}
           onEdit={editor.clearError}
           onCancel={editor.cancel}
-          onSave={(value) => void change(() => saveDateValue(KEY, value), 'Data guardada.')}
+          onSave={(value) => void change(() => saveDateValue(settingKey, value), 'Data guardada.')}
         />
       )}
 
       {setting && open?.mode === 'reset' && (
         <ResetDateDialog
-          label={LABEL}
+          label={label}
           current={formatDateTime(setting.value!)}
           fallback={formatDateTime(setting.fallback!)}
           busy={busy}
           error={editor.error}
           onCancel={editor.cancel}
           onConfirm={() => {
-            editor.focusRowAfter(KEY);
-            void change(() => resetSettingValue(KEY), 'Data reposta.');
+            editor.focusRowAfter(settingKey);
+            void change(() => resetSettingValue(settingKey), 'Data reposta.');
           }}
         />
       )}

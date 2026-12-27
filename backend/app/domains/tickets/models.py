@@ -75,7 +75,7 @@ class Ticket(Base):
         server_default=PaymentStatus.PENDING.value,
     )
     # The shirt size (student modalities only). Asked at checkout; the person can
-    # change it on the account page until SHIRT_SIZE_CHANGE_UNTIL.
+    # change it on the account page until the deadline (``shirt_change_until``).
     shirt_size: Mapped[ShirtSize | None] = mapped_column(
         shirt_size_type("ck_tickets_shirt_size"), nullable=True
     )

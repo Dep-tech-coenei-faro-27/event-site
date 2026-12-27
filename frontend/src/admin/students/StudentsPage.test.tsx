@@ -230,12 +230,12 @@ describe('Estudantes: aprovar', () => {
   it('sem instituição sugerida, o botão só se acende depois de escolher', async () => {
     await openPage();
     fireEvent.click(screen.getByRole('button', { name: 'Aprovar o comprovativo de Bruno Reis' }));
+    // O diálogo volta a desenhar-se quando a lista chega: só depois disso se guardam os elementos.
+    await screen.findByRole('option', { name: 'Universidade do Algarve' }, SLOW);
     const box = await dialog('Aprovar o comprovativo');
     const confirm = within(box).getByRole('button', { name: 'Aprovar' }) as HTMLButtonElement;
     expect(confirm.disabled).toBe(true);
-    const select = await within(box).findByLabelText('Instituição do selo');
-    await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1));
-    fireEvent.change(select, { target: { value: 'ISCTE' } });
+    fireEvent.change(within(box).getByLabelText('Instituição do selo'), { target: { value: 'ISCTE' } });
     expect(confirm.disabled).toBe(false);
   });
 

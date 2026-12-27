@@ -75,7 +75,7 @@ def update_shirt_size(
 ) -> TicketSummaryRead:
     """Set the shirt size of the person's ticket (student modalities only).
 
-    404 without a ticket that has a shirt; 409 after ``SHIRT_SIZE_CHANGE_UNTIL``.
+    404 without a ticket that has a shirt; 409 after ``shirt_size_change_until``.
     """
     try:
         set_shirt_size(db, current_user, payload.shirt_size)

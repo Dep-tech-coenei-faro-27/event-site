@@ -136,6 +136,17 @@ SETTINGS: dict[str, SettingSpec] = {
             minimum=datetime(2026, 1, 1, tzinfo=UTC),
             maximum=datetime(2027, 4, 4, 22, 59, 59, tzinfo=UTC),
         ),
+        # Sem valor no painel vale a variável de ambiente (ou o início do evento).
+        SettingSpec(
+            "shirt_size_change_until",
+            "datetime",
+            read=Permission.SHIRTS_READ,
+            write=Permission.SHIRTS_MANAGE,
+            label="Camisolas: data limite para mudar o tamanho",
+            env="SHIRT_SIZE_CHANGE_UNTIL",
+            minimum=datetime(2026, 1, 1, tzinfo=UTC),
+            maximum=datetime(2027, 4, 4, 22, 59, 59, tzinfo=UTC),
+        ),
     )
 }
 
