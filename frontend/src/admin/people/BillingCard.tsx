@@ -3,7 +3,27 @@ import { adminLoadErrorMessage } from '../loadError';
 import { InvalidResponseError } from '../parse';
 import StatusMessage from '../ui/StatusMessage';
 import { BTN_SECONDARY, H2, HINT } from '../ui/styles';
+import OldItems from './OldItems';
 import { fetchBilling, type BillingItem } from './peopleApi';
+
+function BillingList({ items }: { items: BillingItem[] }) {
+  return (
+    <ul className="adm-list" style={{ marginTop: 12 }}>
+      {items.map((item) => (
+        <li key={item.reference}>
+          <dl className="adm-facts">
+            <dt>Pagamento</dt>
+            <dd>{item.reference}</dd>
+            <dt>NIF</dt>
+            <dd>{item.nif ?? '—'}</dd>
+            <dt>Morada</dt>
+            <dd>{[item.street, [item.postalCode, item.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—'}</dd>
+          </dl>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 type State = { status: 'closed' } | { status: 'loading' } | { status: 'error'; message: string } | { status: 'open'; items: BillingItem[] };
 
@@ -11,7 +31,7 @@ type State = { status: 'closed' } | { status: 'loading' } | { status: 'error'; m
  * O NIF e a morada de faturação não vêm com a ficha: abrem-se aqui, num pedido à parte, e cada
  * abertura fica no registo de ações (gravada antes de o servidor responder). Só quem tem `billing.read`.
  */
-export default function BillingCard({ personId }: { personId: number }) {
+export default function BillingCard({ personId, oldReferences }: { personId: number; oldReferences: string[] }) {
   const [state, setState] = useState<State>({ status: 'closed' });
   // Outra pessoa (ou a mesma outra vez) cancela o pedido que ainda corre.
   const controller = useRef<AbortController | null>(null);
@@ -41,6 +61,10 @@ export default function BillingCard({ personId }: { personId: number }) {
     );
   };
 
+  const items = state.status === 'open' ? state.items : [];
+  const live = items.filter((item) => !oldReferences.includes(item.reference));
+  const old = items.filter((item) => oldReferences.includes(item.reference));
+
   return (
     <section aria-labelledby="billing-title" className="card">
       <h2 id="billing-title" className={H2}>
@@ -68,20 +92,18 @@ export default function BillingCard({ personId }: { personId: number }) {
               Esta pessoa não tem pagamentos.
             </p>
           ) : (
-            <ul className="adm-list" style={{ marginTop: 12 }}>
-              {state.items.map((item) => (
-                <li key={item.reference}>
-                  <dl className="adm-facts">
-                    <dt>Pagamento</dt>
-                    <dd>{item.reference}</dd>
-                    <dt>NIF</dt>
-                    <dd>{item.nif ?? '—'}</dd>
-                    <dt>Morada</dt>
-                    <dd>{[item.street, [item.postalCode, item.city].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—'}</dd>
-                  </dl>
-                </li>
-              ))}
-            </ul>
+            <>
+              {live.length > 0 ? (
+                <BillingList items={live} />
+              ) : (
+                <p className="empty" style={{ marginTop: 12 }}>
+                  Sem pagamentos ativos.
+                </p>
+              )}
+              <OldItems label="Anteriores" count={old.length}>
+                <BillingList items={old} />
+              </OldItems>
+            </>
           )}
           <p style={{ margin: '14px 0 0' }}>
             <button type="button" onClick={() => setState({ status: 'closed' })} className={BTN_SECONDARY}>

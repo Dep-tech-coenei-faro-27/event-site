@@ -15,10 +15,12 @@ import { useAdmin } from '../useAdmin';
 import BillingCard from './BillingCard';
 import EmailsCard from './EmailsCard';
 import FixNameDialog from './FixNameDialog';
+import OldItems from './OldItems';
 import { fixName, type PersonDetail } from './peopleApi';
 import { renameInView } from './peopleView';
 import {
   formatEuros,
+  isOldPayment,
   orDash,
   paymentStatusLabel,
   proofLabel,
@@ -38,6 +40,10 @@ const Fact = ({ label, children }: { label: string; children: React.ReactNode })
     <dd>{children}</dd>
   </>
 );
+
+/** A modalidade de um pagamento e, quando são vários, quantos. */
+const paymentTier = ({ tierName, quantity }: { tierName: string | null; quantity: number }): string =>
+  `${tierName ?? '—'}${quantity > 1 ? ` × ${quantity}` : ''}`;
 
 function shownName(person: PersonDetail): string {
   return person.contactHidden || !person.account.name ? `Conta n.º ${person.id}` : person.account.name;
@@ -103,6 +109,8 @@ export default function PersonPage() {
   // Cada conta só tem um bilhete por cancelar (a base garante-o): é o ativo.
   const current = person.tickets.find((ticket) => ticket.status !== 'cancelled');
   const cancelled = person.tickets.filter((ticket) => ticket.status === 'cancelled');
+  const livePayments = person.payments.filter((payment) => !isOldPayment(payment.status));
+  const oldPayments = person.payments.filter((payment) => isOldPayment(payment.status));
   const name = shownName(person);
   const canFix = can('people.fix_name') && !person.contactHidden && account.name !== null;
 
@@ -195,7 +203,7 @@ export default function PersonPage() {
           personId={person.id}
           email={account.email}
           canVerify={account.isActive && !account.emailVerified}
-          canTicket={person.tickets.some((ticket) => ticket.status === 'paid')}
+          canTicket={current?.status === 'paid'}
           verificationAfter={person.resendVerificationAfter}
           ticketAfter={person.resendTicketAfter}
           onChanged={reload}
@@ -228,20 +236,16 @@ export default function PersonPage() {
                 Sem bilhete ativo.
               </p>
             )}
-            {/* Os cancelados não contam para nada: ficam recolhidos, para não se confundirem com o ativo. */}
-            {cancelled.length > 0 && (
-              <details key={person.id} className="adm-old-tickets">
-                <summary className="adm-toggle">Cancelados ({cancelled.length})</summary>
-                <ul>
-                  {cancelled.map((ticket) => (
-                    <li key={ticket.id}>
-                      {tierLabel(ticket.tier)} · {ticket.paidAt ? `pago em ${orDash(ticket.paidAt)}` : 'não chegou a ser pago'}
-                      {ticket.checkedInAt && ` · entrou em ${orDash(ticket.checkedInAt)}`}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            <OldItems label="Cancelados" count={cancelled.length}>
+              <ul className="adm-old-lines">
+                {cancelled.map((ticket) => (
+                  <li key={ticket.id}>
+                    {tierLabel(ticket.tier)} · {ticket.paidAt ? `pago em ${orDash(ticket.paidAt)}` : 'não chegou a ser pago'}
+                    {ticket.checkedInAt && ` · entrou em ${orDash(ticket.checkedInAt)}`}
+                  </li>
+                ))}
+              </ul>
+            </OldItems>
           </>
         )}
       </section>
@@ -281,31 +285,52 @@ export default function PersonPage() {
             Nenhum pagamento.
           </p>
         ) : (
-          <ul className="adm-list" style={{ marginTop: 12 }}>
-            {person.payments.map((payment) => (
-              <li key={payment.reference}>
-                <dl className="adm-facts">
-                  <Fact label="Referência">
+          <>
+            {livePayments.length > 0 ? (
+              <ul className="adm-list" style={{ marginTop: 12 }}>
+                {livePayments.map((payment) => (
+                  <li key={payment.reference}>
+                    <dl className="adm-facts">
+                      <Fact label="Referência">
+                        <OriginLink to={paymentPath(payment.reference)} backLabel="← Voltar à pessoa" className="adm-link">
+                          {payment.reference}
+                        </OriginLink>
+                      </Fact>
+                      <Fact label="Modalidade">{paymentTier(payment)}</Fact>
+                      <Fact label="Valor">{formatEuros(payment.amountCents)}</Fact>
+                      <Fact label="Estado">
+                        <span className={payment.status === 'confirmed' ? 'badge b-ok' : BADGE}>{paymentStatusLabel(payment.status)}</span>
+                      </Fact>
+                      {payment.discountCode && <Fact label="Código de desconto">{payment.discountCode}</Fact>}
+                      <Fact label="Criado em">{formatDateTime(payment.createdAt)}</Fact>
+                      <Fact label="Confirmado em">{orDash(payment.confirmedAt)}</Fact>
+                    </dl>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="empty" style={{ marginTop: 12 }}>
+                Sem pagamentos ativos.
+              </p>
+            )}
+            <OldItems label="Anteriores" count={oldPayments.length}>
+              <ul className="adm-old-lines">
+                {oldPayments.map((payment) => (
+                  <li key={payment.reference}>
                     <OriginLink to={paymentPath(payment.reference)} backLabel="← Voltar à pessoa" className="adm-link">
                       {payment.reference}
                     </OriginLink>
-                  </Fact>
-                  <Fact label="Modalidade">{payment.tierName ?? '—'}{payment.quantity > 1 ? ` × ${payment.quantity}` : ''}</Fact>
-                  <Fact label="Valor">{formatEuros(payment.amountCents)}</Fact>
-                  <Fact label="Estado">
-                    <span className={payment.status === 'confirmed' ? 'badge b-ok' : BADGE}>{paymentStatusLabel(payment.status)}</span>
-                  </Fact>
-                  {payment.discountCode && <Fact label="Código de desconto">{payment.discountCode}</Fact>}
-                  <Fact label="Criado em">{formatDateTime(payment.createdAt)}</Fact>
-                  <Fact label="Confirmado em">{orDash(payment.confirmedAt)}</Fact>
-                </dl>
-              </li>
-            ))}
-          </ul>
+                    {' · '}
+                    {paymentStatusLabel(payment.status)} · {paymentTier(payment)} · {formatEuros(payment.amountCents)} · {formatDateTime(payment.createdAt)}
+                  </li>
+                ))}
+              </ul>
+            </OldItems>
+          </>
         )}
       </section>
 
-      {can('billing.read') && <BillingCard key={`billing-${person.id}`} personId={person.id} />}
+      {can('billing.read') && <BillingCard key={`billing-${person.id}`} personId={person.id} oldReferences={oldPayments.map((payment) => payment.reference)} />}
 
       <section aria-labelledby="timeline-title" className="card">
         <h2 id="timeline-title" className={H2}>

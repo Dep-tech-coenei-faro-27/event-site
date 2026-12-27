@@ -50,6 +50,8 @@ const PAYMENT: Record<string, string> = {
   refunded: 'Reembolsado',
 };
 export const paymentStatusLabel = (status: string): string => PAYMENT[status] ?? status;
+/** Falhou, expirou ou foi devolvido: já não vale. Por pagar, confirmado e a reembolsar ainda pedem atenção. */
+export const isOldPayment = (status: string): boolean => status === 'failed' || status === 'expired' || status === 'refunded';
 
 const TIMELINE: Record<string, string> = {
   account_created: 'Criou a conta',
