@@ -1231,20 +1231,15 @@
   font-size: 17px;
 }
 
+/* A margem de baixo empurra o «Em breve» para o fundo do cartão. */
 .adm .adm-area-text {
-  margin: 0;
+  margin: 0 0 auto;
   color: var(--adm-muted);
   font-size: 13px;
 }
 
 .adm .adm-areas .badge {
-  margin-top: auto;
-}
-
-.adm .adm-areas .adm-area-text + .badge {
-  position: relative;
-  top: 8px;
-  margin-bottom: 8px;
+  margin-top: 8px;
 }
 
 .adm .adm-area-open {
