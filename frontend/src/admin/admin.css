@@ -540,13 +540,15 @@
   letter-spacing: 0;
 }
 
+/* Nenhum botão do painel fica maior do que a caixa onde está: um nome comprido passa para a linha de baixo. */
 .adm .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  max-width: 100%;
   min-height: 40px;
-  padding: 0 20px;
+  padding: 6px 20px;
   border: 1px solid rgba(215, 227, 244, 0.24);
   border-radius: 2px;
   background: rgba(215, 227, 244, 0.04);
@@ -559,6 +561,12 @@
   transition:
     background 0.15s,
     border-color 0.15s;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+/* Numa tabela é a coluna que alarga para o botão. */
+.adm td .btn {
   white-space: nowrap;
 }
 
@@ -584,7 +592,7 @@
 
 .adm .btn.sm {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 6px 14px;
   font-size: 10.5px;
   letter-spacing: 0.06em;
 }
