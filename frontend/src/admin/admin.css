@@ -1279,7 +1279,8 @@
 }
 
 /* Comprovativos: as verificações da leitura automática e os botões de cada pedido. */
-.adm .adm-checks-toggle {
+/* O «▸ …» que abre mais um bocado: as verificações de um comprovativo e o que já não vale numa ficha. */
+.adm .adm-toggle {
   margin-top: 8px;
   padding: 0;
   border: 0;
@@ -1291,8 +1292,31 @@
   cursor: pointer;
 }
 
-.adm .adm-checks-toggle:hover {
+.adm .adm-toggle:hover {
   text-decoration: underline;
+}
+
+.adm .adm-old {
+  margin-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-old summary {
+  padding: 12px 0;
+  margin-top: 0;
+}
+
+.adm .adm-old-lines {
+  margin: 0;
+  padding: 0;
+  color: var(--adm-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.adm .adm-old-lines li + li {
+  margin-top: 8px;
 }
 
 /* A caixa abre por cima da tabela, sem a esticar. */

@@ -60,7 +60,7 @@ export default function ChecksPopover({ checks }: { checks: ProofChecks }) {
       <button
         ref={button}
         type="button"
-        className="adm-checks-toggle"
+        className="adm-toggle"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
         onClick={toggle}
