@@ -12,7 +12,7 @@ Todas as rotas de administração vivem sob `/api/admin`. Exigem **uma sessão d
 | com departamento, mas sem a permissão que a rota pede | `403` `You do not have permission for this action.` |
 | com a permissão | a rota responde |
 
-Os departamentos são `presidente`, `tech`, `tesoureiro`, `comercial`, `marketing`, `logistica` e `mesa`. As **permissões estão no código** (`app/domains/admin/permissions.py`, tabela em `painel-admin-permissoes.md` do repositório de contexto): Presidente e Tech têm todas; os outros têm as do seu departamento; quem tem vários departamentos fica com a união. Os departamentos e as permissões leem-se **da base de dados em cada pedido**, não do token: dar ou tirar um acesso vale logo no pedido seguinte, sem a pessoa voltar a entrar.
+Os departamentos são `presidente`, `tech`, `tesoureiro`, `comercial`, `marketing`, `logistica` e `mesa`. As permissões **por omissão estão no código** (`app/domains/admin/permissions.py`, tabela em `painel-admin-permissoes.md` do repositório de contexto): Presidente e Tech têm todas; os outros têm as do seu departamento; quem tem vários departamentos fica com a união. Parte delas muda-se no painel (ver «Permissões por departamento»). Os departamentos e as permissões leem-se **da base de dados em cada pedido**, não do token: dar ou tirar um acesso, ou mudar uma permissão, vale logo no pedido seguinte, sem a pessoa voltar a entrar.
 
 ## Sessão de administrador, palavra-passe outra vez e cabeçalhos das escritas
 
@@ -53,6 +53,23 @@ Cada dar ou tirar fica no registo de ações e **gera emails** (`access_changed`
 Duas pessoas que se tiram o acesso uma à outra ao mesmo tempo não deixam o painel vazio: as alterações a acessos totais fazem-se com a tabela trancada (`FOR UPDATE`) e quem pede volta a ser verificado depois de esperar.
 
 **Pela VPS**, `python -m app.domains.admin.access_cli grant|revoke|list` (obriga a `--operator NOME`); ver `deploy.md`.
+
+## Permissões por departamento (permissão `access.manage`, só Presidente e Tech)
+
+O ecrã mostra **linhas** (um assunto cada) com uma ou duas **caixas**; uma caixa inclui as anteriores («Alterar» inclui «Ver»), por isso o que um departamento tem numa linha é um número, o **nível**. Que permissões dá cada caixa está em `EDITABLE` (`permissions.py`). **Não se mudam no painel** (`FIXED` e o que não está em linha nenhuma): acessos, registo de ações, estado do sistema, mudar preços, abrir e fechar a venda, aprovar emails à lista, pagamentos, reembolsos, cancelar bilhetes, NIF e morada, exportações de faturação e refeições. O Presidente e o Tech têm sempre tudo.
+
+- `GET /api/admin/permissions`: `{"levels": {"<departamento>": {"<linha>": nível}}}` para os cinco departamentos, com as linhas fixas incluídas.
+- `PUT /api/admin/permissions` `{"changes": [{"department", "item", "was", "level"}]}`: grava **tudo ou nada** e devolve o estado novo. **Pede a palavra-passe outra vez.** `was` é o nível que se via ao marcar: se entretanto mudou, `409 permissions_changed`.
+
+| Código | Estado | Quando |
+| --- | --- | --- |
+| `permission_fixed` | `422` | linha fixa, ou Presidente ou Tech |
+| `permission_unknown` | `422` | linha ou caixa que não existe |
+| `permission_repeated` | `422` | a mesma linha duas vezes no pedido |
+| `permissions_changed` | `409` | alguém gravou entretanto |
+| `permission_lost` | `403` | quem faz o pedido perdeu o acesso enquanto esperava |
+
+A tabela `department_permissions` guarda **só o que difere do código**: vazia, é o comportamento por omissão, e voltar ao valor por omissão apaga a linha. Uma linha na base de dados para um assunto fixo ou desconhecido é ignorada. Cada departamento alterado fica no registo de ações (`access.permissions`, com o antes e o depois de cada linha). **Não há emails** por estas alterações. Para voltar tudo ao código em caso de emergência: apagar as linhas da tabela.
 
 ## Respostas não guardadas em cache
 

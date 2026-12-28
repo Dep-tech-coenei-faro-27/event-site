@@ -134,6 +134,7 @@ def db_session(test_engine):
         conn.execute(text("DELETE FROM admin_audit_log"))
         conn.execute(text("DELETE FROM staff_access"))
         conn.execute(text("DELETE FROM site_settings"))
+        conn.execute(text("DELETE FROM department_permissions"))
         conn.execute(text("DELETE FROM admin_reauth"))
         conn.execute(text("DELETE FROM reconcile_runs"))
         conn.execute(text("DELETE FROM payment_refunds"))

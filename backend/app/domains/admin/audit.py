@@ -74,6 +74,7 @@ class AuditAction(StrEnum):
 
     ACCESS_GRANT = "access.grant"
     ACCESS_REVOKE = "access.revoke"
+    ACCESS_PERMISSIONS = "access.permissions"
     SETTINGS_UPDATE = "settings.update"
     CFP_COMMITTEE_ADD = "cfp.committee_add"
     CFP_COMMITTEE_UPDATE = "cfp.committee_update"

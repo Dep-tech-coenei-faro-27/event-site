@@ -87,7 +87,7 @@ def _lock_full_access_rows(db: Session) -> list[StaffAccess]:
     )
 
 
-def _lock_and_check_actor(db: Session, actor: User | str) -> list[StaffAccess]:
+def lock_and_check_actor(db: Session, actor: User | str) -> list[StaffAccess]:
     """Lock the full-access rows, then make sure the actor still holds one.
 
     Every change of access starts here, so they happen one at a time. The request got
@@ -122,7 +122,7 @@ def grant(
         raise AccessError(
             "own_access", "Nobody changes their own access.", status_code=403
         )
-    _lock_and_check_actor(db, actor)
+    lock_and_check_actor(db, actor)
     target = db.get(User, user_id)
     if target is None:
         raise AccessError("user_not_found", "No such account.", status_code=404)
@@ -189,7 +189,7 @@ def revoke(
             status_code=422,
         ) from None
 
-    holders = _lock_and_check_actor(db, actor)
+    holders = lock_and_check_actor(db, actor)
     row = db.get(StaffAccess, access_id, with_for_update=True, populate_existing=True)
     if row is None:
         raise AccessError("access_not_found", "No such access.", status_code=404)

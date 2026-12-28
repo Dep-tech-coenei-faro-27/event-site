@@ -63,6 +63,30 @@ class AccessRevokeRequest(BaseModel):
     reason: str = Field(min_length=1, max_length=200)
 
 
+class PermissionChange(BaseModel):
+    """One line of one department: the boxes ticked when the person looked (``was``) and
+    the ones they want (``level``), counted from the first box."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    department: Department = Field(strict=False)
+    item: str = Field(min_length=1, max_length=32)
+    was: int = Field(ge=0, le=9)
+    level: int = Field(ge=0, le=9)
+
+
+class PermissionChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changes: list[PermissionChange] = Field(min_length=1, max_length=200)
+
+
+class PermissionLevelsRead(BaseModel):
+    """Department -> line -> number of boxes ticked."""
+
+    levels: dict[Department, dict[str, int]]
+
+
 class CandidateSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

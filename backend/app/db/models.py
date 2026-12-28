@@ -3,6 +3,7 @@ from app.core.rate_limit import RateLimitCounter  # noqa: F401
 from app.domains.admin.models import (  # noqa: F401
     AdminAuditLog,
     AdminReauth,
+    DepartmentPermission,
     SiteSetting,
     StaffAccess,
 )

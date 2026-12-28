@@ -318,3 +318,20 @@ describe('describeEntry: a equipa', () => {
     expect(describeEntry(entry({ ...base, action: 'content.team_order' })).what).toBe('Mudou a ordem dos departamentos da equipa');
   });
 });
+
+describe('describeEntry: permissões', () => {
+  const base = { action: 'access.permissions', targetType: 'department', targetId: 'comercial', targetName: null };
+
+  it('diz o departamento e cada linha que mudou, pelo nome', () => {
+    const text = describeEntry(entry({ ...base, detail: { department: 'comercial', changes: { people: [0, 1], codes: [2, 0] } } }));
+    expect(text.what).toBe('Mudou as permissões do departamento Comercial');
+    expect(text.note).toBe('Pessoas e contactos: sem acesso → ver · Códigos de desconto: ver e alterar → sem acesso');
+    expect(ACTION_LABELS['access.permissions']).toBe('Permissões alteradas');
+  });
+
+  it('uma linha desconhecida ou mal formada nunca parte o registo', () => {
+    const text = describeEntry(entry({ ...base, detail: { changes: { outra: [0, 1], agenda: 'x' } } }));
+    expect([text.what, text.note]).toEqual(['Mudou permissões', 'outra: 0 → 1']);
+    expect(describeEntry(entry({ ...base, detail: {} })).note).toBeNull();
+  });
+});

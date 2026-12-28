@@ -7,18 +7,25 @@ import { departmentLabel } from '../departments';
 import { adminLoadErrorMessage } from '../loadError';
 import ConfirmDialog from '../ui/ConfirmDialog';
 import StatusMessage from '../ui/StatusMessage';
+import ViewToggle from '../ui/ViewToggle';
 import { H2 } from '../ui/styles';
 import PageHero from '../PageHero';
 import { useAdmin } from '../useAdmin';
 import AccessTable from './AccessTable';
 import GrantSection from './GrantSection';
+import PermissionsPanel from './PermissionsPanel';
 import { useAccessList } from './useAccessList';
 
 // Erros em que o que se vê no ecrã já não é verdade: fecha-se o diálogo e recarrega-se a lista.
 const STALE = new Set(['access_not_found', 'already_revoked']);
 const MAX_REASON = 200;
+const VIEWS = [
+  { key: 'people', label: 'Pessoas' },
+  { key: 'permissions', label: 'Permissões' },
+] as const;
+type View = (typeof VIEWS)[number]['key'];
 
-/** Acessos: quem tem que departamento, dar e tirar. Só quem tem `access.manage` chega aqui. */
+/** Acessos: quem tem que departamento, e o que cada um pode fazer. Só quem tem `access.manage` chega aqui. */
 export default function AccessPage() {
   usePageMeta('Acessos · Painel ENEI 2027', 'Quem tem acesso ao painel de administração e a que departamento.');
   const { profile } = useAdmin();
@@ -29,6 +36,10 @@ export default function AccessPage() {
   const [busy, setBusy] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const listTitle = useRef<HTMLHeadingElement>(null);
+  const [view, setView] = useState<View>('people');
+  // As permissões só se pedem quando se abrem; depois ficam montadas, para trocar de vista não
+  // apagar o que se marcou e ainda não se gravou.
+  const [permissionsOpened, setPermissionsOpened] = useState(false);
 
   // Quando a linha onde se carregou desaparece, o foco não pode cair no vazio. Só se sabe depois de
   // a lista nova estar desenhada, por isso a verificação corre aqui e não logo a seguir ao pedido.
@@ -57,6 +68,13 @@ export default function AccessPage() {
   const complain = (message: string) => {
     setSuccess(null);
     setProblem(message);
+  };
+
+  const show = (next: View) => {
+    setView(next);
+    setSuccess(null);
+    setProblem(null);
+    if (next === 'permissions') setPermissionsOpened(true);
   };
 
   const reloadAndFocus = async () => {
@@ -98,33 +116,43 @@ export default function AccessPage() {
         <StatusMessage kind="error" message={problem} />
       </div>
 
-      <section aria-labelledby="access-title" className="card">
-        <h2 id="access-title" ref={listTitle} tabIndex={-1} className={H2}>
-          Quem tem acesso
-        </h2>
+      <ViewToggle views={VIEWS} value={view} onChange={show} />
 
-        {state.status === 'loading' && <LoadStatus state="loading" />}
-        {state.status === 'error' && (
-          <LoadStatus
-            state="error"
-            title="Não foi possível carregar os acessos."
-            message={adminLoadErrorMessage(state.error)}
-            onRetry={() => void retry()}
-          />
-        )}
-        {state.status === 'ready' && (
-          <AccessTable
-            rows={state.rows}
-            ownId={profile.id}
-            onRevoke={(row) => {
-              setRevokeError(null);
-              setRevoking(row);
-            }}
-          />
-        )}
-      </section>
+      {permissionsOpened && (
+        <div className={view === 'permissions' ? 'contents' : undefined} hidden={view !== 'permissions'}>
+          <PermissionsPanel onSuccess={say} onProblem={complain} />
+        </div>
+      )}
 
-      <GrantSection ownId={profile.id} listVersion={state.status === 'ready' ? state.rows : null} onChanged={reloadAndFocus} onSuccess={say} onProblem={complain} />
+      <div className={view === 'people' ? 'contents' : undefined} hidden={view !== 'people'}>
+        <section aria-labelledby="access-title" className="card">
+          <h2 id="access-title" ref={listTitle} tabIndex={-1} className={H2}>
+            Quem tem acesso
+          </h2>
+
+          {state.status === 'loading' && <LoadStatus state="loading" />}
+          {state.status === 'error' && (
+            <LoadStatus
+              state="error"
+              title="Não foi possível carregar os acessos."
+              message={adminLoadErrorMessage(state.error)}
+              onRetry={() => void retry()}
+            />
+          )}
+          {state.status === 'ready' && (
+            <AccessTable
+              rows={state.rows}
+              ownId={profile.id}
+              onRevoke={(row) => {
+                setRevokeError(null);
+                setRevoking(row);
+              }}
+            />
+          )}
+        </section>
+
+        <GrantSection ownId={profile.id} listVersion={state.status === 'ready' ? state.rows : null} onChanged={reloadAndFocus} onSuccess={say} onProblem={complain} />
+      </div>
 
       {revoking && (
         <ConfirmDialog
