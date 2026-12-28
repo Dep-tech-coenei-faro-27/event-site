@@ -1,6 +1,7 @@
 import type { CfpKey } from '../cfp/cfpApi';
 import { CFP_DATES } from '../cfp/cfpText';
 import { groupLabel } from '../cfp/committeeApi';
+import { levelText, permissionLine } from '../access/permissionCatalog';
 import { departmentLabel } from '../departments';
 import { AGENDA_DAYS } from '../../content/agenda';
 import { teamDepartmentLabel } from '../../data/teamDepartments';
@@ -17,6 +18,7 @@ import { tierLabel } from '../partners/partnersApi';
 export const ACTION_LABELS: Record<string, string> = {
   'access.grant': 'Acesso dado',
   'access.revoke': 'Acesso retirado',
+  'access.permissions': 'Permissões alteradas',
   'settings.update': 'Definição alterada',
   'cfp.committee_add': 'Pessoa adicionada à comissão',
   'cfp.committee_update': 'Pessoa da comissão alterada',
@@ -166,6 +168,18 @@ function changedNote(changed: unknown, labels: Record<string, string>): string |
   return fields.length > 0 ? `Mudou: ${fields.join(', ')}` : null;
 }
 
+/** «Agenda: sem acesso → alterar · …»; `null` se a entrada não os traz. */
+function permissionsNote(changes: unknown): string | null {
+  if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return null;
+  const parts = Object.entries(changes).flatMap(([item, pair]) => {
+    if (!Array.isArray(pair) || typeof pair[0] !== 'number' || typeof pair[1] !== 'number') return [];
+    const line = permissionLine(item);
+    // Uma linha que este frontend já não conhece vê-se pelo id e pelo número de caixas.
+    return [line ? `${line.name}: ${levelText(line, pair[0])} → ${levelText(line, pair[1])}` : `${item}: ${pair[0]} → ${pair[1]}`];
+  });
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 /** Cada ação numa frase em português. Nunca JSON cru; uma ação nova aparece pelo nome técnico. */
 export function describeEntry(entry: AuditEntry): EntryText {
   const { detail } = entry;
@@ -189,6 +203,12 @@ export function describeEntry(entry: AuditEntry): EntryText {
         note: reason ? `Motivo: ${reason}` : null,
       };
     }
+    case 'access.permissions':
+      return {
+        ...base,
+        what: department ? `Mudou as permissões do departamento ${departmentLabel(department)}` : 'Mudou permissões',
+        note: permissionsNote(detail.changes),
+      };
     case 'settings.update':
       return {
         ...base,

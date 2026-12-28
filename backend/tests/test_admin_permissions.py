@@ -8,11 +8,16 @@ departments besides President and Tech, who always have everything.
 import pytest
 
 from app.domains.admin.permissions import (
+    EDITABLE,
+    EDITABLE_DEPARTMENTS,
+    FIXED,
     FULL_ACCESS,
     PERMISSIONS,
     Department,
     Permission,
+    department_permissions,
     has_full_access,
+    level_of,
     permissions_for,
 )
 
@@ -157,3 +162,87 @@ def test_has_full_access():
     assert has_full_access({Department.MESA, Department.PRESIDENTE})
     assert not has_full_access({Department.TESOUREIRO, Department.MESA})
     assert not has_full_access(set())
+
+
+# --- what the panel may change -------------------------------------------------------
+
+# Independent copy, like ``TABLE``: making one of these editable (or the opposite)
+# changes this file, on purpose, in a reviewed PR.
+CHANGEABLE = {
+    "people.search",
+    "people.contact",
+    "people.fix_name",
+    "people.resend_email",
+    "students.review",
+    "tickets.read",
+    "tickets.courtesy",
+    "stats.read",
+    "seats.read",
+    "pricing.read",
+    "codes.read",
+    "codes.write",
+    "shirts.read",
+    "shirts.manage",
+    "shirts.ask",
+    "participants.read",
+    "lodging.read",
+    "lists.export",
+    "checkin.scan",
+    "attendance.read",
+    "badges.manage",
+    "certificates.manage",
+    "content.agenda",
+    "content.site",
+    "content.partners",
+    "content.files",
+    "content.cfp",
+    "support.manage",
+    "campaigns.write",
+}
+
+
+def _on_lines(lines) -> list[str]:
+    return [p.value for boxes in lines.values() for box in boxes for p in box]
+
+
+def test_the_panel_changes_exactly_the_permissions_of_the_copy():
+    assert sorted(_on_lines(EDITABLE)) == sorted(CHANGEABLE)
+
+
+def test_no_permission_is_on_two_lines():
+    listed = _on_lines(EDITABLE) + _on_lines(FIXED)
+
+    assert len(listed) == len(set(listed))
+    assert not set(EDITABLE) & set(FIXED)
+
+
+@pytest.mark.parametrize("department", EDITABLE_DEPARTMENTS)
+def test_every_default_can_be_drawn_with_the_boxes(department):
+    """A default that covered only part of a box would show as unticked and be lost
+    on the first save of that line."""
+    for item, boxes in (EDITABLE | FIXED).items():
+        on_line = frozenset().union(*boxes)
+        level = level_of(PERMISSIONS[department], boxes)
+
+        assert PERMISSIONS[department] & on_line == frozenset().union(*boxes[:level]), (
+            item
+        )
+
+
+def test_nothing_stored_changes_what_is_not_on_an_editable_line():
+    everything_stored = {item: 9 for item in [*EDITABLE, *FIXED, "access.manage"]}
+    nothing_stored = {item: 0 for item in [*EDITABLE, *FIXED]}
+    for department in EDITABLE_DEPARTMENTS:
+        for levels in (everything_stored, nothing_stored):
+            granted = department_permissions(department, levels)
+
+            assert {p.value for p in granted} - CHANGEABLE == {
+                p.value for p in PERMISSIONS[department]
+            } - CHANGEABLE, department
+
+
+def test_president_and_tech_ignore_anything_stored():
+    nothing = {item: 0 for item in EDITABLE}
+
+    for department in FULL_ACCESS:
+        assert department_permissions(department, nothing) == frozenset(Permission)

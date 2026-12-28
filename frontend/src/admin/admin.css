@@ -540,13 +540,15 @@
   letter-spacing: 0;
 }
 
+/* Nenhum botão do painel fica maior do que a caixa onde está: um nome comprido passa para a linha de baixo. */
 .adm .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  max-width: 100%;
   min-height: 40px;
-  padding: 0 20px;
+  padding: 6px 20px;
   border: 1px solid rgba(215, 227, 244, 0.24);
   border-radius: 2px;
   background: rgba(215, 227, 244, 0.04);
@@ -559,6 +561,12 @@
   transition:
     background 0.15s,
     border-color 0.15s;
+  text-align: center;
+  overflow-wrap: break-word;
+}
+
+/* Numa tabela é a coluna que alarga para o botão. */
+.adm td .btn {
   white-space: nowrap;
 }
 
@@ -584,7 +592,7 @@
 
 .adm .btn.sm {
   min-height: 30px;
-  padding: 0 14px;
+  padding: 6px 14px;
   font-size: 10.5px;
   letter-spacing: 0.06em;
 }
@@ -1205,26 +1213,55 @@
   list-style: none;
 }
 
-/* Cartões da mesma altura: o botão (ou «Em breve») fica sempre no canto inferior esquerdo. */
+/* Cartões da mesma altura. Com página, o cartão todo abre-a e tem uma seta em baixo; sem ela, «Em breve». */
 .adm .adm-areas .card {
+  position: relative;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  padding: 14px;
 }
 
-.adm .adm-areas .card > :last-child {
-  align-self: flex-start;
-  margin-top: auto;
+.adm .adm-areas .adm-area-linked {
+  padding-bottom: 32px;
 }
 
 .adm .adm-areas .card h2 {
-  margin-bottom: 6px;
-  font-size: 20px;
+  margin-bottom: 4px;
+  font-size: 17px;
 }
 
+/* A margem de baixo empurra o «Em breve» para o fundo do cartão. */
 .adm .adm-area-text {
-  margin: 0 0 16px;
+  margin: 0 0 auto;
   color: var(--adm-muted);
   font-size: 13px;
+}
+
+.adm .adm-areas .badge {
+  margin-top: 8px;
+}
+
+.adm .adm-area-open {
+  position: absolute;
+  inset: 0;
+}
+
+.adm .adm-area-open > [aria-hidden] {
+  position: absolute;
+  right: 14px;
+  bottom: 6px;
+  color: var(--adm-accent-strong);
+  font-size: 18px;
+}
+
+.adm .adm-area-linked:hover {
+  border-color: var(--adm-accent);
+}
+
+.adm .adm-area-open:focus-visible {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: -2px;
 }
 
 /* Subtítulo pequeno dentro de um cartão (resultados da pesquisa) */
@@ -1242,7 +1279,8 @@
 }
 
 /* Comprovativos: as verificações da leitura automática e os botões de cada pedido. */
-.adm .adm-checks-toggle {
+/* O «▸ …» que abre mais um bocado: as verificações de um comprovativo e o que já não vale numa ficha. */
+.adm .adm-toggle {
   margin-top: 8px;
   padding: 0;
   border: 0;
@@ -1254,8 +1292,31 @@
   cursor: pointer;
 }
 
-.adm .adm-checks-toggle:hover {
+.adm .adm-toggle:hover {
   text-decoration: underline;
+}
+
+.adm .adm-old {
+  margin-top: 12px;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-old summary {
+  padding: 12px 0;
+  margin-top: 0;
+}
+
+.adm .adm-old-lines {
+  margin: 0;
+  padding: 0;
+  color: var(--adm-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  list-style: none;
+}
+
+.adm .adm-old-lines li + li {
+  margin-top: 8px;
 }
 
 /* A caixa abre por cima da tabela, sem a esticar. */
@@ -2353,6 +2414,11 @@
   border: 1px solid var(--adm-line-strong);
 }
 
+/* Fora de um cartão (Acessos) quem separa é a página: com a margem ficava o dobro do resto. */
+.adm .adm-content > .adm-list-views {
+  margin-bottom: 0;
+}
+
 .adm .adm-list-views button {
   min-height: 44px;
   border: 0;
@@ -2555,5 +2621,178 @@
 
   .adm .adm-list-people a {
     grid-area: 1 / 2;
+  }
+}
+
+/* Acessos, vista «Permissões»: categorias que abrem, uma linha por assunto. */
+.adm .adm-perm-note {
+  margin: 4px 0 12px;
+  color: var(--adm-muted);
+  font-size: 13px;
+}
+
+.adm .adm-perm-pick {
+  max-width: 320px;
+  margin-bottom: 16px;
+}
+
+.adm .adm-perm-cat {
+  border-top: 1px solid var(--adm-line-strong);
+}
+
+.adm .adm-perm-cat:last-of-type {
+  border-bottom: 1px solid var(--adm-line-strong);
+}
+
+.adm .adm-perm-cat summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+
+.adm .adm-perm-cat summary::-webkit-details-marker {
+  display: none;
+}
+
+.adm .adm-perm-cat summary::before {
+  content: '';
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 0 2px;
+  border-right: 2px solid var(--adm-accent);
+  border-bottom: 2px solid var(--adm-accent);
+  transform: rotate(-45deg);
+}
+
+.adm .adm-perm-cat[open] summary::before {
+  transform: rotate(45deg);
+}
+
+.adm .adm-perm-cat summary:focus-visible {
+  outline: 2px solid var(--adm-accent-strong);
+  outline-offset: -2px;
+}
+
+.adm .adm-perm-cat summary small,
+.adm .adm-perm-cat summary em {
+  white-space: nowrap;
+}
+
+.adm .adm-perm-cat summary small {
+  margin-left: auto;
+  color: var(--adm-subtle);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.adm .adm-perm-cat summary em {
+  color: var(--adm-accent-strong);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 400;
+}
+
+.adm .adm-perm-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 6px 0 6px 23px;
+  border: 0;
+  border-top: 1px solid var(--adm-line);
+}
+
+.adm .adm-perm-name {
+  flex: 0 1 320px;
+  align-content: center;
+  min-height: 44px;
+}
+
+.adm .adm-perm-name small {
+  margin-left: 8px;
+  color: var(--adm-subtle);
+  font-size: 11px;
+}
+
+.adm .adm-perm-boxes {
+  display: grid;
+  grid-template-columns: 108px 108px;
+}
+
+.adm .adm-perm-boxes .adm-check {
+  min-height: 44px;
+}
+
+.adm .adm-perm-line.is-changed .adm-perm-name {
+  color: var(--adm-accent-strong);
+}
+
+.adm .adm-perm-line:disabled .adm-check {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.adm .adm-perm-bar {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--adm-line-strong);
+  background: var(--adm-panel);
+}
+
+.adm .adm-perm-bar b {
+  margin-right: auto;
+}
+
+.adm .adm-perm-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.adm .adm-perm-list em {
+  display: block;
+  color: var(--adm-warn);
+  font-style: normal;
+}
+
+/* No telemóvel as caixas vão sempre por baixo do nome. */
+@media (max-width: 640px) {
+  .adm .adm-perm-line {
+    padding-top: 12px;
+    padding-bottom: 2px;
+  }
+
+  .adm .adm-perm-name {
+    flex: 1 1 100%;
+    min-height: 0;
+  }
+}
+
+@media (max-width: 420px) {
+  .adm .adm-perm-bar {
+    flex-wrap: wrap;
+  }
+
+  .adm .adm-perm-bar b {
+    flex-basis: 100%;
+  }
+
+  .adm .adm-perm-bar .btn {
+    flex: 1;
   }
 }
