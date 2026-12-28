@@ -1,45 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
 import { listAccess, type AccessRow } from '../accessApi';
+import { useServerData } from '../useServerData';
 
 export type AccessListState =
   | { status: 'loading' }
   | { status: 'error'; error: unknown }
   | { status: 'ready'; rows: AccessRow[] };
 
-/**
- * Quem tem acesso agora (só os ativos). Só conta a resposta do último pedido, para uma resposta
- * antiga nunca se sobrepor a uma nova. `reload` mantém a lista à vista enquanto volta a pedir.
- */
+const readActive = () => listAccess(false);
+
+/** Quem tem acesso agora (só os ativos). */
 export function useAccessList() {
-  const [rows, setRows] = useState<AccessRow[] | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const latest = useRef(0);
-
-  const reload = useCallback((): Promise<void> => {
-    const mine = ++latest.current;
-    return listAccess(false).then(
-      (list) => {
-        if (mine !== latest.current) return;
-        setRows(list);
-        setError(null);
-      },
-      (failure: unknown) => {
-        if (mine === latest.current) setError(failure);
-      },
-    );
-  }, []);
-
-  useEffect(() => {
-    void reload();
-    return () => {
-      latest.current += 1;
-    };
-  }, [reload]);
-
-  const retry = useCallback(() => {
-    setError(null);
-    return reload();
-  }, [reload]);
+  const { data: rows, error, reload, retry } = useServerData(readActive);
 
   let state: AccessListState = { status: 'loading' };
   if (error) state = { status: 'error', error };

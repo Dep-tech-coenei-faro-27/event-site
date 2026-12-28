@@ -80,6 +80,13 @@ ACTION_WORDS: dict[AuditAction, tuple[str, ...]] = {
         "departamento",
         "motivo",
     ),
+    AuditAction.ACCESS_PERMISSIONS: (
+        "mudou",
+        "alterou",
+        "permissoes",
+        "departamento",
+        "acesso",
+    ),
     AuditAction.SETTINGS_UPDATE: (
         "mudou",
         "alterada",

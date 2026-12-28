@@ -10,6 +10,7 @@ from sqlalchemy import (
     Index,
     Integer,
     LargeBinary,
+    SmallInteger,
     String,
     func,
     text,
@@ -127,6 +128,41 @@ class StaffAccess(Base):
         DateTime(timezone=True), nullable=True
     )
     revoke_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class DepartmentPermission(Base):
+    """What President or Tech changed, from the panel, of what a department may do.
+
+    One row per department and line of ``permissions.EDITABLE`` **that differs from the
+    default in code**; ``level`` is how many boxes of the line are ticked. Going back to
+    the default deletes the row, so a later change of the default applies again. A row
+    for a line that is not editable (or no longer exists) is ignored when read.
+    """
+
+    __tablename__ = "department_permissions"
+    __table_args__ = (
+        CheckConstraint("level >= 0", name="ck_department_permissions_level"),
+    )
+
+    department: Mapped[Department] = mapped_column(
+        SAEnum(
+            Department,
+            name="ck_department_permissions_department",
+            native_enum=False,
+            create_constraint=True,
+            values_callable=lambda enum: [member.value for member in enum],
+            length=20,
+        ),
+        primary_key=True,
+    )
+    item: Mapped[str] = mapped_column(String(32), primary_key=True)
+    level: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    updated_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class SiteSetting(Base):
