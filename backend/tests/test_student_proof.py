@@ -1,4 +1,5 @@
 import logging
+import sys
 import threading
 from datetime import UTC, datetime
 
@@ -348,6 +349,9 @@ def test_the_private_folder_cannot_be_inside_media():
         )
 
 
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no POSIX file permissions"
+)
 def test_the_stored_file_is_only_readable_by_the_server(
     auth_client, db_session, ana, signer, proof_settings
 ):

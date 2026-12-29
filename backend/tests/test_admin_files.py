@@ -609,8 +609,10 @@ def test_head_answers_the_size_without_the_body(auth_client, client, db_session)
         "a_b.pdf",
     ],
 )
-def test_what_is_not_there_or_not_an_address_is_404(client, path):
-    assert client.get(f"/api/files/{path}").status_code == status.HTTP_404_NOT_FOUND
+def test_what_is_not_there_or_not_an_address_is_404(auth_client, path):
+    response = auth_client.get(f"/api/files/{path}")
+
+    assert response.status_code == status.HTTP_404_NOT_FOUND
 
 
 def test_a_bad_name_says_why(auth_client, db_session):
