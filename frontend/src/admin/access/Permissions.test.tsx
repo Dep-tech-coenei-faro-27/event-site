@@ -5,7 +5,7 @@ import { axe } from 'vitest-axe';
 import { countCalls, json, type Handler } from '../../test/adminApiStub';
 import { SLOW, openAdmin } from '../../test/adminRender';
 import { PERMISSION_LINES } from './permissionCatalog';
-import { EDITABLE_DEPARTMENTS, parsePermissionLevels } from './permissionsApi';
+import { EDITABLE_DEPARTMENTS, parsePermissions } from './permissionsApi';
 
 afterEach(() => {
   cleanup();
@@ -16,8 +16,9 @@ afterEach(() => {
 const AXE = { rules: { 'color-contrast': { enabled: false }, 'target-size': { enabled: false } } };
 
 /** Tudo a zero, menos o que cada teste diz. */
-function levels(over: Partial<Record<string, Record<string, number>>> = {}) {
+function levels(over: Partial<Record<string, Record<string, number>>> = {}, soon: string[] = []) {
   return {
+    soon,
     levels: Object.fromEntries(
       EDITABLE_DEPARTMENTS.map((d) => [d, { ...Object.fromEntries(PERMISSION_LINES.map(({ id }) => [id, 0])), ...over[d] }]),
     ),
@@ -87,6 +88,13 @@ describe('Permissões: ver', () => {
     expect(within(line('Emails à lista')).getAllByRole('checkbox', { hidden: true })).toHaveLength(1);
   });
 
+  it('«em breve» é o que o servidor disser, e a linha continua a poder marcar-se', async () => {
+    await openPermissions({ 'GET /admin/permissions': () => json(200, levels(START, ['checkin'])) });
+    expect(within(line('Check-in')).getByText('em breve')).toBeTruthy();
+    expect((line('Check-in') as HTMLFieldSetElement).disabled).toBe(false);
+    expect(within(line('Certificados')).queryByText('em breve')).toBeNull();
+  });
+
   it('uma falha ao carregar deixa tentar outra vez', async () => {
     let tries = 0;
     const view = openAdmin('/admin/acessos', {
@@ -103,9 +111,10 @@ describe('Permissões: ver', () => {
   it('uma linha que falte na resposta é um erro, nunca «sem acesso»', () => {
     const short = levels();
     delete (short.levels.mesa as Record<string, number>).agenda;
-    expect(() => parsePermissionLevels(short)).toThrow();
-    expect(() => parsePermissionLevels({ levels: {} })).toThrow();
-    expect(() => parsePermissionLevels([])).toThrow();
+    expect(() => parsePermissions(short)).toThrow();
+    expect(() => parsePermissions({ levels: {}, soon: [] })).toThrow();
+    expect(() => parsePermissions([])).toThrow();
+    expect(() => parsePermissions({ levels: levels().levels })).toThrow();
   });
 });
 

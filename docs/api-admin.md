@@ -58,7 +58,7 @@ Duas pessoas que se tiram o acesso uma à outra ao mesmo tempo não deixam o pai
 
 O ecrã mostra **linhas** (um assunto cada) com uma ou duas **caixas**; uma caixa inclui as anteriores («Alterar» inclui «Ver»), por isso o que um departamento tem numa linha é um número, o **nível**. Que permissões dá cada caixa está em `EDITABLE` (`permissions.py`). **Não se mudam no painel** (`FIXED` e o que não está em linha nenhuma): acessos, registo de ações, estado do sistema, mudar preços, abrir e fechar a venda, aprovar emails à lista, pagamentos, reembolsos, cancelar bilhetes, NIF e morada, exportações de faturação e refeições. O Presidente e o Tech têm sempre tudo.
 
-- `GET /api/admin/permissions`: `{"levels": {"<departamento>": {"<linha>": nível}}}` para os cinco departamentos, com as linhas fixas incluídas.
+- `GET /api/admin/permissions`: `{"levels": {"<departamento>": {"<linha>": nível}}}` para os cinco departamentos, com as linhas fixas incluídas, e `"soon": ["<linha>", …]`: as linhas que o painel ainda não usa (o «em breve» do ecrã). Calcula-se das rotas e das definições que existem, por isso uma rota ou definição nova com a permissão tira a etiqueta sozinha.
 - `PUT /api/admin/permissions` `{"changes": [{"department", "item", "was", "level"}]}`: grava **tudo ou nada** e devolve o estado novo. **Pede a palavra-passe outra vez.** `was` é o nível que se via ao marcar: se entretanto mudou, `409 permissions_changed`.
 
 | Código | Estado | Quando |

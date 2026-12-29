@@ -1,6 +1,6 @@
 import { adminApi } from '../adminApi';
 import { DEPARTMENTS, FULL_ACCESS_DEPARTMENTS, type Department } from '../departments';
-import { InvalidResponseError, isObject, number } from '../parse';
+import { InvalidResponseError, isObject, number, parseList, text } from '../parse';
 import { PERMISSION_LINES } from './permissionCatalog';
 
 /** Os departamentos que se podem mudar: o Presidente e o Tech têm sempre tudo. */
@@ -17,7 +17,13 @@ export interface PermissionChange {
   level: number;
 }
 
-export function parsePermissionLevels(raw: unknown): PermissionLevels {
+export interface DepartmentPermissions {
+  levels: PermissionLevels;
+  /** As linhas que ainda não abrem nada («em breve»): o servidor vê-o pelas rotas e definições que tem. */
+  soon: string[];
+}
+
+export function parsePermissions(raw: unknown): DepartmentPermissions {
   if (!isObject(raw) || !isObject(raw.levels)) throw new InvalidResponseError('permissions');
   const levels: PermissionLevels = {};
   for (const department of EDITABLE_DEPARTMENTS) {
@@ -26,11 +32,10 @@ export function parsePermissionLevels(raw: unknown): PermissionLevels {
     // Uma linha que falte é um erro: nunca se mostra como «sem acesso» o que não se sabe.
     levels[department] = Object.fromEntries(PERMISSION_LINES.map(({ id }) => [id, number(given[id], id)]));
   }
-  return levels;
+  return { levels, soon: parseList(raw.soon, (id) => text(id, 'soon'), 'permissions') };
 }
 
-export const getPermissions = (signal?: AbortSignal) =>
-  adminApi.get<unknown>('/permissions', { signal }).then(parsePermissionLevels);
+export const getPermissions = () => adminApi.get<unknown>('/permissions').then(parsePermissions);
 
 export const savePermissions = (changes: PermissionChange[]) =>
-  adminApi.put<unknown>('/permissions', { changes }).then(parsePermissionLevels);
+  adminApi.put<unknown>('/permissions', { changes }).then(parsePermissions);

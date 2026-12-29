@@ -82,9 +82,11 @@ class PermissionChangeRequest(BaseModel):
 
 
 class PermissionLevelsRead(BaseModel):
-    """Department -> line -> number of boxes ticked."""
+    """Department -> line -> number of boxes ticked. ``soon`` is the lines that open
+    nothing yet (``lines_not_in_use``)."""
 
     levels: dict[Department, dict[str, int]]
+    soon: list[str]
 
 
 class CandidateSearchRequest(BaseModel):
