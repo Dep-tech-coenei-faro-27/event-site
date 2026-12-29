@@ -55,6 +55,23 @@ describe('início do painel', () => {
 });
 
 describe('casca do painel', () => {
+  it('o menu desliza até à área onde se está (no telemóvel não cabe todo)', async () => {
+    // Sem desenho no jsdom: a ligação atual fica a 500 px do início da barra, que tem 300 de largo.
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return { left: this.getAttribute('aria-current') === 'page' ? 500 : 0 } as DOMRect;
+    });
+    const width = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    const item = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(100);
+
+    openAdmin('/admin/registo', { 'GET /admin/me': meWith(['audit.read'], ['tech']) });
+    const nav = await screen.findByRole('navigation', { name: 'Painel' }, SLOW);
+    await waitFor(() => expect(nav.scrollLeft).toBe(400), SLOW);
+
+    rect.mockRestore();
+    width.mockRestore();
+    item.mockRestore();
+  });
+
   it('o menu tem o início, o nome, o departamento e as ligações «Voltar ao site» e «Sair»', async () => {
     openAdmin('/admin', { 'GET /admin/me': meWith(['audit.read'], ['tech']) });
     const nav = await screen.findByRole('navigation', { name: 'Painel' }, SLOW);

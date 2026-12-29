@@ -125,6 +125,28 @@ SETTINGS: dict[str, SettingSpec] = {
         _cfp_date("cfp_notification_at", "resposta aos autores", nullable=True),
         _cfp_date("cfp_camera_ready_at", "versão final (camera-ready)", nullable=True),
         _cfp_date("cfp_registration_at", "inscrição dos autores", nullable=True),
+        # Depois do evento já não há refeições: o limite é o último dia.
+        SettingSpec(
+            "dietary_closes_at",
+            "datetime",
+            read=Permission.MEALS_READ,
+            write=Permission.MEALS_MANAGE,
+            label="Refeições: data limite das restrições alimentares",
+            default=datetime(2027, 3, 18, 23, 59, 59, tzinfo=UTC),
+            minimum=datetime(2026, 1, 1, tzinfo=UTC),
+            maximum=datetime(2027, 4, 4, 22, 59, 59, tzinfo=UTC),
+        ),
+        # Sem valor no painel vale a variável de ambiente (ou o início do evento).
+        SettingSpec(
+            "shirt_size_change_until",
+            "datetime",
+            read=Permission.SHIRTS_READ,
+            write=Permission.SHIRTS_MANAGE,
+            label="Camisolas: data limite para mudar o tamanho",
+            env="SHIRT_SIZE_CHANGE_UNTIL",
+            minimum=datetime(2026, 1, 1, tzinfo=UTC),
+            maximum=datetime(2027, 4, 4, 22, 59, 59, tzinfo=UTC),
+        ),
     )
 }
 

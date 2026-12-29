@@ -1,7 +1,10 @@
 import type { CfpKey } from '../cfp/cfpApi';
 import { CFP_DATES } from '../cfp/cfpText';
 import { groupLabel } from '../cfp/committeeApi';
+import { levelText, permissionLine } from '../access/permissionCatalog';
 import { departmentLabel } from '../departments';
+import { AGENDA_DAYS } from '../../content/agenda';
+import { teamDepartmentLabel } from '../../data/teamDepartments';
 import { formatDateTime } from '../format';
 import { CANCEL_REASONS } from '../payments/cancelTicketApi';
 import { formatSize } from '../files/filesApi';
@@ -9,15 +12,29 @@ import { formatEuros } from '../people/peopleText';
 import { formatDay, partialRefundReasonLabel, paymentStatusLabel, refundReasonLabel } from '../payments/paymentsText';
 import { rejectReasonLabel } from '../students/proofText';
 import type { AuditEntry } from './auditApi';
+import { tierLabel } from '../partners/partnersApi';
 
 /** As ações que este frontend conhece, com o nome que aparece no filtro. */
 export const ACTION_LABELS: Record<string, string> = {
   'access.grant': 'Acesso dado',
   'access.revoke': 'Acesso retirado',
+  'access.permissions': 'Permissões alteradas',
   'settings.update': 'Definição alterada',
   'cfp.committee_add': 'Pessoa adicionada à comissão',
   'cfp.committee_update': 'Pessoa da comissão alterada',
   'cfp.committee_remove': 'Pessoa retirada da comissão',
+  'content.partner_add': 'Empresa adicionada',
+  'content.partner_update': 'Empresa alterada',
+  'content.partner_remove': 'Empresa removida',
+  'content.partner_reorder': 'Ordem das empresas alterada',
+  'content.member_add': 'Pessoa adicionada à equipa',
+  'content.member_update': 'Pessoa da equipa alterada',
+  'content.member_remove': 'Pessoa removida da equipa',
+  'content.member_reorder': 'Ordem das pessoas alterada',
+  'content.team_order': 'Ordem dos departamentos alterada',
+  'content.agenda_add': 'Atividade adicionada à agenda',
+  'content.agenda_update': 'Atividade da agenda alterada',
+  'content.agenda_remove': 'Atividade removida da agenda',
   'students.proof_approve': 'Comprovativo aprovado',
   'students.proof_reject': 'Comprovativo recusado',
   'people.fix_name': 'Nome corrigido',
@@ -71,7 +88,11 @@ const cfpDateName = (key: string): string | null =>
 
 function describeSetting(key: string, detail: AuditEntry['detail']): string {
   const date = cfpDateName(key);
-  const name = date ? `a data «${date}» do Call for Papers` : `a definição «${key}»`;
+  const name = date
+    ? `a data «${date}» do Call for Papers`
+    : key === 'dietary_closes_at'
+      ? 'a data limite das restrições alimentares'
+      : `a definição «${key}»`;
   const show = (value: unknown) => (date && value === null ? 'por anunciar' : formatValue(value));
   return detail.reset === true
     ? `Repôs ${name} ao valor por omissão (era ${show(detail.old)})`
@@ -119,6 +140,46 @@ function targetPerson(entry: AuditEntry): string {
   return entry.targetId ? `«conta n.º ${entry.targetId}»` : '«conta desconhecida»';
 }
 
+const PARTNER_FIELDS: Record<string, string> = { name: 'o nome', tier: 'o nível', image: 'o logótipo' };
+const PERSON_FIELDS: Record<string, string> = { name: 'o nome', role: 'o cargo', department: 'o departamento', image: 'a fotografia' };
+
+const ACTIVITY_FIELDS: Record<string, string> = {
+  day: 'o dia',
+  start: 'o início',
+  end: 'o fim',
+  title: 'o título',
+  kind: 'o tipo',
+  category: 'o cartão',
+  icon: 'o ícone',
+  location: 'o local',
+  speaker: 'o orador',
+  company: 'a organização',
+  announce: 'o texto do orador',
+  paid: 'o pagamento',
+  hidden: 'a visibilidade',
+  image: 'a imagem',
+};
+
+/** «Mudou: …», com os campos pelo nome; `null` se a entrada não os traz. */
+function changedNote(changed: unknown, labels: Record<string, string>): string | null {
+  const fields = Array.isArray(changed)
+    ? changed.filter((f): f is string => typeof f === 'string').map((f) => labels[f] ?? f)
+    : [];
+  return fields.length > 0 ? `Mudou: ${fields.join(', ')}` : null;
+}
+
+/** «Agenda: sem acesso → alterar · …»; `null` se a entrada não os traz. */
+function permissionsNote(changes: unknown): string | null {
+  if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) return null;
+  const parts = Object.entries(changes).flatMap(([item, pair]) => {
+    if (!Array.isArray(pair) || typeof pair[0] !== 'number' || typeof pair[1] !== 'number') return [];
+    const line = permissionLine(item);
+    // Uma linha que este frontend já não conhece vê-se pelo id e pelo número de caixas.
+    return [line ? `${line.name}: ${levelText(line, pair[0])} → ${levelText(line, pair[1])}` : `${item}: ${pair[0]} → ${pair[1]}`];
+  });
+  return parts.length > 0 ? parts.join(' · ') : null;
+}
+
 /** Cada ação numa frase em português. Nunca JSON cru; uma ação nova aparece pelo nome técnico. */
 export function describeEntry(entry: AuditEntry): EntryText {
   const { detail } = entry;
@@ -142,6 +203,12 @@ export function describeEntry(entry: AuditEntry): EntryText {
         note: reason ? `Motivo: ${reason}` : null,
       };
     }
+    case 'access.permissions':
+      return {
+        ...base,
+        what: department ? `Mudou as permissões do departamento ${departmentLabel(department)}` : 'Mudou permissões',
+        note: permissionsNote(detail.changes),
+      };
     case 'settings.update':
       return {
         ...base,
@@ -162,6 +229,57 @@ export function describeEntry(entry: AuditEntry): EntryText {
     }
     case 'cfp.committee_remove':
       return { ...base, what: describeMember(entry, 'Retirou', 'da'), note: null };
+    case 'content.partner_add':
+    case 'content.partner_update':
+    case 'content.partner_remove': {
+      const name = str(detail.name) ?? `n.º ${entry.targetId ?? '?'}`;
+      const level = str(detail.tier);
+      const verb =
+        entry.action === 'content.partner_add' ? 'Adicionou' : entry.action === 'content.partner_update' ? 'Alterou' : 'Removeu';
+      return {
+        ...base,
+        what: `${verb} a empresa ${name}${level ? ` (${tierLabel(level)})` : ''}`,
+        note: changedNote(detail.changed, PARTNER_FIELDS),
+      };
+    }
+    case 'content.partner_reorder': {
+      const level = str(detail.tier) ?? entry.targetId ?? '?';
+      return { ...base, what: `Mudou a ordem das empresas de ${tierLabel(level)}`, note: null };
+    }
+    case 'content.agenda_add':
+    case 'content.agenda_update':
+    case 'content.agenda_remove': {
+      const title = str(detail.title);
+      const day = AGENDA_DAYS.find((d) => d.key === detail.day)?.label.split(',')[0];
+      const when = [day, str(detail.start)].filter(Boolean).join(', ');
+      const verb =
+        entry.action === 'content.agenda_add' ? 'Adicionou' : entry.action === 'content.agenda_update' ? 'Alterou' : 'Removeu';
+      return {
+        ...base,
+        what: `${verb} ${title ? `«${title}»` : 'uma atividade'} na agenda${when ? ` (${when})` : ''}`,
+        note: changedNote(detail.changed, ACTIVITY_FIELDS),
+      };
+    }
+    case 'content.member_add':
+    case 'content.member_update':
+    case 'content.member_remove': {
+      // O registo nunca leva o nome de uma pessoa: só o departamento.
+      const verb =
+        entry.action === 'content.member_add' ? 'Adicionou' : entry.action === 'content.member_update' ? 'Alterou' : 'Removeu';
+      return {
+        ...base,
+        what: `${verb} uma pessoa da equipa${department ? ` (${teamDepartmentLabel(department)})` : ''}`,
+        note: changedNote(detail.changed, PERSON_FIELDS),
+      };
+    }
+    case 'content.member_reorder':
+      return {
+        ...base,
+        what: `Mudou a ordem das pessoas de ${teamDepartmentLabel(department ?? entry.targetId ?? '?')}`,
+        note: null,
+      };
+    case 'content.team_order':
+      return { ...base, what: 'Mudou a ordem dos departamentos da equipa', note: null };
     case 'students.proof_approve': {
       const institution = str(detail.institution);
       return {

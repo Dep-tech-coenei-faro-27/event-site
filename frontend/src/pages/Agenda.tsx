@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import AgendaVisual from '../components/AgendaVisual';
 import portraitPlaceholder from "../assets/portrait-placeholder.svg";
 import "../agenda-base.css";
 import "../agenda.css";
+import { refreshMotion } from "../utils/useMotion";
 import { useBodyPage } from "../utils/useBodyPage";
 import { usePageMeta } from "../utils/usePageMeta";
+import { useSelectOnlyCombobox } from "../utils/useSelectOnlyCombobox";
+import { useSiteContent } from "../utils/useSiteContent";
+import { plainText } from "../utils/plainText";
 import {
   AGENDA,
   AGENDA_DAYS,
@@ -14,6 +18,7 @@ import {
   endOf,
   itemsOfDay,
   matchesFilter,
+  parseAgenda,
   pendingLocation,
   pendingSpeaker,
   timeOf,
@@ -33,24 +38,17 @@ const FILTERS: { key: Filter; label: string }[] = [
 export const SAVED_KEY = "enei-agenda-saved";
 const DEFAULT_DAY: AgendaDay["key"] = "sexta";
 
-const speakerPhotos = import.meta.glob("../assets/speakers/*", { eager: true, query: "?url", import: "default" }) as Record<string, string>;
-
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
 /** Tudo o que o cartão mostra, para a pesquisa. */
 function searchableText(item: AgendaItem): string {
   const who = item.speaker ? [item.speaker.name, item.speaker.company ?? ""] : [pendingSpeaker(item), "Perfil e organização em breve"];
   return [timeOf(item), endOf(item) ?? "", item.kind, item.title, item.location ?? pendingLocation(item), ...(cardOf(item) === "speaker" ? who : [])].join(" ");
 }
 
-function readSaved(items: AgendaItem[]): Set<string> {
+/** Sem olhar para o programa: se a API falhar, o que se guardou não se perde. A contagem é só do que lá está. */
+function readSaved(): Set<string> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(SAVED_KEY) ?? "[]");
-    if (Array.isArray(stored)) return new Set(stored.filter((id): id is string => typeof id === "string" && items.some((item) => item.id === id)));
+    if (Array.isArray(stored)) return new Set(stored.filter((id): id is string => typeof id === "string"));
   } catch {
     // A agenda continua a funcionar sem armazenamento.
   }
@@ -96,106 +94,21 @@ interface FilterDropdownProps {
   onChange: (value: Filter) => void;
 }
 
-/**
- * O seletor de categoria dos ecrãs estreitos, feito à mão (o `<select>` nativo usa o aspeto do sistema). É o padrão
- * «combobox só de seleção» do WAI-ARIA: o botão mantém o foco e aponta para a opção ativa com `aria-activedescendant`.
- */
+/** O seletor de categoria dos ecrãs estreitos, feito à mão (o `<select>` nativo usa o aspeto do sistema). */
 function FilterDropdown({ value, onChange }: FilterDropdownProps) {
-  const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(0);
-  const root = useRef<HTMLDivElement>(null);
-  const uid = useId();
-  const listId = `${uid}-list`;
-  const optionId = (index: number) => `${uid}-opt-${index}`;
   const selected = Math.max(0, FILTERS.findIndex((f) => f.key === value));
-
-  useEffect(() => {
-    if (!open) return;
-    const away = (event: PointerEvent) => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", away);
-    return () => document.removeEventListener("pointerdown", away);
-  }, [open]);
-
-  const show = () => {
-    setActive(selected);
-    setOpen(true);
-  };
-  const choose = (index: number) => {
-    onChange(FILTERS[index].key);
-    setOpen(false);
-  };
-
-  const onKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const last = FILTERS.length - 1;
-    if (!open) {
-      if (["ArrowDown", "ArrowUp", "Enter", " "].includes(event.key)) {
-        event.preventDefault();
-        show();
-      }
-      return;
-    }
-    switch (event.key) {
-      case "ArrowDown":
-        event.preventDefault();
-        setActive((i) => Math.min(i + 1, last));
-        break;
-      case "ArrowUp":
-        event.preventDefault();
-        setActive((i) => Math.max(i - 1, 0));
-        break;
-      case "Home":
-        event.preventDefault();
-        setActive(0);
-        break;
-      case "End":
-        event.preventDefault();
-        setActive(last);
-        break;
-      case "Enter":
-      case " ":
-        event.preventDefault();
-        choose(active);
-        break;
-      case "Escape":
-        event.preventDefault();
-        setOpen(false);
-        break;
-      case "Tab":
-        setOpen(false);
-        break;
-    }
-  };
+  const { rootRef, open, listId, buttonProps, optionProps } = useSelectOnlyCombobox(FILTERS.length, selected, (index) =>
+    onChange(FILTERS[index].key),
+  );
 
   return (
-    <div ref={root} className={`ag-filter-select${open ? " is-open" : ""}`}>
-      <button
-        type="button"
-        role="combobox"
-        className="ag-filter-select__button"
-        aria-label="Categoria das sessões"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listId}
-        aria-activedescendant={open ? optionId(active) : undefined}
-        onClick={() => (open ? setOpen(false) : show())}
-        onKeyDown={onKey}
-      >
+    <div ref={rootRef} className={`ag-filter-select${open ? " is-open" : ""}`}>
+      <button {...buttonProps} className="ag-filter-select__button" aria-label="Categoria das sessões">
         {FILTERS[selected].label}
       </button>
       <ul id={listId} role="listbox" aria-label="Categoria das sessões" className="ag-filter-select__list" hidden={!open}>
         {FILTERS.map((f, index) => (
-          <li
-            key={f.key}
-            id={optionId(index)}
-            role="option"
-            aria-selected={index === selected}
-            className={index === active ? "is-active" : undefined}
-            onPointerEnter={() => setActive(index)}
-            onPointerDown={(event) => event.preventDefault()}
-            onClick={() => choose(index)}
-          >
+          <li key={f.key} {...optionProps(index)}>
             <span>{f.label}</span>
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="m5 12.5 4.5 4.5L19 7.5" />
@@ -208,11 +121,13 @@ function FilterDropdown({ value, onChange }: FilterDropdownProps) {
 }
 
 function Portrait({ item }: { item: AgendaItem }) {
-  const photo = item.speaker?.photo ? speakerPhotos[`../assets/speakers/${item.speaker.photo}`] : undefined;
+  const photo = item.speaker?.photo;
+  // Sem fotografia, quem já tem nome está escrito ao lado: a silhueta não acrescenta nada.
+  const alt = photo ? (item.speaker?.photoAlt ?? "") : item.speaker ? "" : "Retrato do orador por anunciar";
   return (
     <img
       src={photo ?? portraitPlaceholder}
-      alt={photo ? (item.speaker?.photoAlt ?? "") : "Retrato do orador por anunciar"}
+      alt={alt}
       width={168}
       height={188}
       loading="lazy"
@@ -228,10 +143,8 @@ interface CardProps {
 }
 
 /** Atividades pagas à parte: levam o aviso de pagamento e o botão de inscrição, ainda indisponível. */
-const PAID_ACTIVITY_IDS: ReadonlySet<string> = new Set(['sab-2130-rally-tascas']);
-
 function paidActivityAction(item: AgendaItem): ReactNode {
-  return PAID_ACTIVITY_IDS.has(item.id) ? (
+  return item.paid ? (
     <button type="button" className="ag-action" disabled aria-disabled="true">
       Indisponível
     </button>
@@ -241,10 +154,13 @@ function paidActivityAction(item: AgendaItem): ReactNode {
 function SessionCard({ item, saved, action, onSave }: CardProps) {
   const kind = cardOf(item);
   const end = endOf(item);
+  const icon = item.icon ?? (kind === "speaker" ? "portrait" : "activity");
+  // A fotografia ganha sempre ao ícone escolhido.
+  const portrait = !item.image && (Boolean(item.speaker?.photo) || icon === "portrait");
   return (
     <li id={item.id} className={`ag-card ag-card--${item.category}${item.tone ? ` ag-card--${item.tone}` : ""}`} data-session={item.id} data-category={item.category}>
-      <div className={`ag-card__media${item.image ? ` ag-card__media--activity${item.image.fit === 'cover' ? ' ag-card__media--photo' : ''}` : kind === "speaker" ? "" : " ag-card__media--moment"}`} aria-hidden={kind === "speaker" || item.image ? undefined : true}>
-        {item.image ? <img src={item.image.src} alt={item.image.alt} width={168} height={168} loading="lazy" /> : kind === "speaker" ? <Portrait item={item} /> : <AgendaVisual item={item} />}
+      <div className={`ag-card__media${item.image ? ` ag-card__media--activity${item.image.fit === 'cover' ? ' ag-card__media--photo' : ''}` : portrait ? "" : " ag-card__media--moment"}`} aria-hidden={portrait || item.image ? undefined : true}>
+        {item.image ? <img src={item.image.src} alt={item.image.alt} width={168} height={168} loading="lazy" /> : item.speaker?.photo || icon === "portrait" ? <Portrait item={item} /> : <AgendaVisual icon={icon} />}
       </div>
       <div className="ag-card__body">
         <div className="ag-card__meta">
@@ -278,7 +194,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
             <span> · {item.speaker ? (item.speaker.company ?? "") : "Perfil e organização em breve"}</span>
           </p>
         )}
-        <div className={`ag-card__foot${PAID_ACTIVITY_IDS.has(item.id) ? " ag-card__foot--paid" : ""}`}>
+        <div className={`ag-card__foot${item.paid ? " ag-card__foot--paid" : ""}`}>
           <div className="ag-card__foot-info">
             <p className="ag-card__where">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -287,7 +203,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
               </svg>
               {item.location ?? pendingLocation(item)}
             </p>
-            {PAID_ACTIVITY_IDS.has(item.id) && <p className="ag-registration-note">Atividade paga · Inscrição obrigatória</p>}
+            {item.paid && <p className="ag-registration-note">Atividade paga · Inscrição obrigatória</p>}
           </div>
           {action && (
             <div className="ag-card__action" data-slot="action">
@@ -301,6 +217,7 @@ function SessionCard({ item, saved, action, onSave }: CardProps) {
 }
 
 interface AgendaProps {
+  /** Sem valor, o programa do painel. */
   items?: AgendaItem[];
   /**
    * O espaço da ação no canto de cada cartão (inscrição, compra…). Devolve o botão desse item, ou nada. Por omissão só
@@ -309,8 +226,24 @@ interface AgendaProps {
   renderAction?: (item: AgendaItem) => ReactNode;
 }
 
+const NONE: AgendaItem[] = [];
+
+export default function Agenda({ items, ...props }: AgendaProps) {
+  return items ? <Programme items={items} {...props} /> : <ProgrammeFromPanel {...props} />;
+}
+
+/**
+ * As atividades são as do painel; se a API falhar fica a cópia que vai no site (`content/agenda.ts`).
+ * Enquanto não há resposta não se mostra nenhuma, para não piscar o que já mudou.
+ */
+function ProgrammeFromPanel(props: Omit<AgendaProps, "items">) {
+  const items = useSiteContent("/content/agenda", parseAgenda, AGENDA);
+  return <Programme items={items} {...props} />;
+}
+
 /** A Agenda: proposta B2 (cartões horizontais), escolhida a 26/10/2026. CSS em `agenda.css` e `agenda-base.css`. */
-export default function Agenda({ items = AGENDA, renderAction = paidActivityAction }: AgendaProps) {
+function Programme({ items: content, renderAction = paidActivityAction }: Omit<AgendaProps, "items"> & { items: AgendaItem[] | null }) {
+  const items = content ?? NONE;
   useBodyPage("agenda");
   usePageMeta("Agenda · ENEI 2027", "Programa, atividades e experiências do ENEI 2027.");
 
@@ -320,7 +253,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
   const [savedOnly, setSavedOnly] = useState(false);
   const [query, setQuery] = useState("");
   const searchInput = useRef<HTMLInputElement>(null);
-  const [saved, setSaved] = useState<Set<string>>(() => readSaved(items));
+  const [saved, setSaved] = useState<Set<string>>(readSaved);
   const [toast, setToast] = useState<string | null>(null);
 
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -328,6 +261,11 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
   const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => () => window.clearTimeout(toastTimer.current), []);
+
+  // As atividades chegam depois da página: as animações do scroll têm de as apanhar.
+  useLayoutEffect(() => {
+    if (content) refreshMotion();
+  }, [content]);
 
   // O fundo que acompanha os dias (`.ag-days::before/::after`) leva o mesmo azulejo da secção, alinhado com ele. O
   // azulejo da secção desce com a página e os dias ficam presos ao topo, por isso, a cada scroll, diz-se ao CSS onde
@@ -440,10 +378,10 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
     if (wasSaved && savedOnly) window.setTimeout(() => filterRefs.current.saved?.focus(), 0);
   };
 
-  const q = normalize(query.trim());
+  const q = plainText(query.trim());
   const current = AGENDA_DAYS.find((d) => d.key === day) ?? AGENDA_DAYS[1];
   const cards = itemsOfDay(items, current)
-    .filter((item) => matchesFilter(item, filter, saved) && (!savedOnly || saved.has(item.id)) && normalize(searchableText(item)).includes(q))
+    .filter((item) => matchesFilter(item, filter, saved) && (!savedOnly || saved.has(item.id)) && plainText(searchableText(item)).includes(q))
     .map((item) => ({ item, action: renderAction?.(item) ?? null }));
   const count = cards.length;
   const savedCount = items.filter((item) => saved.has(item.id)).length;
@@ -554,7 +492,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
           </div>
 
           <p className="ag-results" data-ag-result aria-live="polite">
-            {current.label} · {count} {count === 1 ? "sessão" : "sessões"}
+            {content ? `${current.label} · ${count} ${count === 1 ? "sessão" : "sessões"}` : current.label}
           </p>
 
           <div role="tabpanel" id="ag-panel" aria-labelledby={`ag-tab-${current.key}`}>
@@ -565,7 +503,7 @@ export default function Agenda({ items = AGENDA, renderAction = paidActivityActi
             </ul>
           </div>
 
-          <div className="ag-empty" hidden={count > 0}>
+          <div className="ag-empty" hidden={!content || count > 0}>
             <h3>Sem sessões nesta seleção.</h3>
             <p>Não há sessões para esta seleção neste dia.</p>
             <button type="button" data-ag-reset onClick={resetFilters}>

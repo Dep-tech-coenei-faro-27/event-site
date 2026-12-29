@@ -1,5 +1,6 @@
 import { adminApi } from '../adminApi';
-import { InvalidResponseError, date, isObject, parseList, text, type Raw } from '../parse';
+import { InvalidResponseError, isObject, parseList, type Raw } from '../parse';
+import { getSetting, parseDateSetting, resetSettingValue, saveDateValue, type DateSetting } from '../settingsApi';
 
 export { InvalidResponseError };
 
@@ -13,46 +14,18 @@ export const CFP_KEYS = [
 
 export type CfpKey = (typeof CFP_KEYS)[number];
 
-export interface CfpSetting {
-  key: CfpKey;
-  /** O que o site usa agora; `null`: por anunciar. */
-  value: Date | null;
-  /** Foi alterada no painel (há o que repor). */
-  changed: boolean;
-  /** O que passa a valer ao repor. */
-  fallback: Date | null;
-  minimum: Date;
-  maximum: Date;
-  canWrite: boolean;
-  updatedAt: Date | null;
-}
+export type CfpSetting = DateSetting<CfpKey>;
 
 export type CfpSettings = Record<CfpKey, CfpSetting>;
 
 const isCfpKey = (key: unknown): key is CfpKey => (CFP_KEYS as readonly unknown[]).includes(key);
-const optionalDate = (value: unknown, what: string) => (value === null ? null : date(value, what));
-
 function parseSetting(raw: Raw, key: CfpKey): CfpSetting {
-  const setting: CfpSetting = {
-    key,
-    value: optionalDate(raw.value, 'value'),
-    changed: text(raw.source, 'source') === 'database',
-    fallback: optionalDate(raw.fallback, 'fallback'),
-    minimum: date(raw.minimum, 'minimum'),
-    maximum: date(raw.maximum, 'maximum'),
-    canWrite: raw.can_write === true,
-    updatedAt: raw.updated_at == null ? null : date(raw.updated_at, 'updated_at'),
-  };
+  const setting = parseDateSetting(raw, key);
   // A abertura e o prazo existem sempre.
   if ((key === 'cfp_opens_at' || key === 'cfp_closes_at') && (!setting.value || !setting.fallback)) {
     throw new InvalidResponseError(key);
   }
   return setting;
-}
-
-function parseOne(raw: unknown, key: CfpKey): CfpSetting {
-  if (!isObject(raw) || raw.key !== key) throw new InvalidResponseError(key);
-  return parseSetting(raw, key);
 }
 
 /** As definições do Call for Papers, tiradas da lista de definições que a pessoa pode ler. */
@@ -73,13 +46,8 @@ export async function listCfpSettings(signal?: AbortSignal): Promise<CfpSettings
 }
 
 /** Uma só data. Quem perdeu a permissão recebe um erro (a lista viria apenas vazia). */
-export const getCfpSetting = (key: CfpKey) => adminApi.get<unknown>(`/settings/${key}`).then((raw) => parseOne(raw, key));
+export const getCfpSetting = (key: CfpKey) => getSetting(key).then((raw) => parseSetting(raw, key));
 
-/** `value` sai em UTC e ao segundo, como o servidor o guarda. */
-export const saveCfpSetting = (key: CfpKey, value: Date) =>
-  adminApi
-    .put<unknown>(`/settings/${key}`, { value: value.toISOString().replace(/\.\d{3}Z$/, 'Z') })
-    .then((raw) => parseOne(raw, key));
+export const saveCfpSetting = (key: CfpKey, value: Date) => saveDateValue(key, value).then((raw) => parseSetting(raw, key));
 
-export const resetCfpSetting = (key: CfpKey) =>
-  adminApi.delete<unknown>(`/settings/${key}`).then((raw) => parseOne(raw, key));
+export const resetCfpSetting = (key: CfpKey) => resetSettingValue(key).then((raw) => parseSetting(raw, key));

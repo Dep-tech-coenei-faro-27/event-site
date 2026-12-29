@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -8,12 +8,13 @@ from app.core.rate_limit import RateLimit, enforce_rate_limit
 from app.core.security import verify_password
 from app.db.session import get_db
 from app.domains.admin import access as access_service
-from app.domains.admin import audit_search, reauth, site_settings
+from app.domains.admin import audit_search, permission_levels, reauth, site_settings
 from app.domains.admin.audit import AuditAction, audited, read_only_post, record
 from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
     ensure_recent_password,
+    lines_not_in_use,
     require,
     require_any_staff,
     require_recent_password,
@@ -34,6 +35,8 @@ from app.domains.admin.schemas import (
     AuditSearchRequest,
     CandidateRead,
     CandidateSearchRequest,
+    PermissionChangeRequest,
+    PermissionLevelsRead,
     ReauthRead,
     ReauthRequest,
     SettingRead,
@@ -228,6 +231,50 @@ def revoke_access(
         subject,
         _names(db, {access.granted_by_user_id, access.revoked_by_user_id}),
     )
+
+
+def _permission_levels(request: Request, db: Session) -> PermissionLevelsRead:
+    return PermissionLevelsRead(
+        levels=permission_levels.all_levels(db),
+        soon=lines_not_in_use(request.app),
+    )
+
+
+@router.get("/permissions", response_model=PermissionLevelsRead)
+def get_department_permissions(
+    request: Request,
+    staff: StaffSession = Depends(require(Permission.ACCESS_MANAGE)),
+    db: Session = Depends(get_db),
+) -> PermissionLevelsRead:
+    """What each department may do, line by line (President and Tech always do
+    everything and are not listed)."""
+    return _permission_levels(request, db)
+
+
+@router.put(
+    "/permissions",
+    response_model=PermissionLevelsRead,
+    openapi_extra=audited(AuditAction.ACCESS_PERMISSIONS),
+)
+def change_department_permissions(
+    request: Request,
+    payload: PermissionChangeRequest,
+    staff: StaffSession = Depends(require(Permission.ACCESS_MANAGE)),
+    _recent: StaffSession = Depends(require_recent_password),
+    db: Session = Depends(get_db),
+) -> PermissionLevelsRead:
+    """Change what departments may do; it counts on their very next request."""
+    changes = [
+        permission_levels.Change(c.department, c.item, c.was, c.level)
+        for c in payload.changes
+    ]
+    try:
+        permission_levels.change_levels(db, actor=staff.user, changes=changes)
+        db.commit()
+    except access_service.AccessError as error:
+        db.rollback()
+        raise _refuse(error) from None
+    return _permission_levels(request, db)
 
 
 def _user_target(row: AdminAuditLog) -> int | None:

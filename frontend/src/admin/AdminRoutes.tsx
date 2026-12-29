@@ -4,6 +4,9 @@ import { useAuth } from '../utils/useAuth';
 import { AdminProvider } from './AdminContext';
 import AccessPage from './access/AccessPage';
 import AuditPage from './audit/AuditPage';
+import AgendaPage from './agenda/AgendaPage';
+import MealsPage from './meals/MealsPage';
+import LogisticsPage from './shirts/LogisticsPage';
 import CfpPage from './cfp/CfpPage';
 import AdminEntry from './AdminEntry';
 import AdminGate from './AdminGate';
@@ -12,6 +15,8 @@ import AdminLayout from './AdminLayout';
 import AdminNoAccess from './AdminNoAccess';
 import AdminNotFound from './AdminNotFound';
 import FilesPage from './files/FilesPage';
+import PartnersPage from './partners/PartnersPage';
+import TeamPage from './team/TeamPage';
 import RequirePermission from './RequirePermission';
 import PaymentPage from './payments/PaymentPage';
 import PaymentsPage from './payments/PaymentsPage';
@@ -138,6 +143,46 @@ export default function AdminRoutes() {
             element={
               <RequirePermission permission="content.cfp">
                 <CfpPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="logistica"
+            element={
+              <RequirePermission permission="shirts.read">
+                <LogisticsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="refeicoes"
+            element={
+              <RequirePermission permission="meals.read">
+                <MealsPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="agenda"
+            element={
+              <RequirePermission permission="content.agenda">
+                <AgendaPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="equipa"
+            element={
+              <RequirePermission permission="content.site">
+                <TeamPage />
+              </RequirePermission>
+            }
+          />
+          <Route
+            path="parceiros"
+            element={
+              <RequirePermission permission="content.partners">
+                <PartnersPage />
               </RequirePermission>
             }
           />

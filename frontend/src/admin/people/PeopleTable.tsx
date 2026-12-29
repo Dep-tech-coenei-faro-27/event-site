@@ -4,6 +4,7 @@ import DataTable, { type Column } from '../ui/DataTable';
 import { BADGE, BADGE_INFO, BADGE_WARN, HINT } from '../ui/styles';
 import type { PersonRow } from './peopleApi';
 import { studentLabel, ticketStatusLabel, tierLabel } from './peopleText';
+import { personPath } from '../routes';
 
 const STATUS_BADGE: Record<string, string> = { paid: 'badge b-ok', pending: BADGE_WARN, cancelled: 'badge b-bad' };
 
@@ -15,7 +16,7 @@ export default function PeopleTable({ people, empty, onOpen }: { people: PersonR
       rowHeader: true,
       cell: (person) => (
         <>
-          <Link to={`/admin/pessoas/${person.id}`} onClick={onOpen} className="adm-name adm-link" style={{ overflowWrap: 'anywhere' }}>
+          <Link to={personPath(person.id)} onClick={onOpen} className="adm-name adm-link" style={{ overflowWrap: 'anywhere' }}>
             {person.contactHidden ? `Conta n.º ${person.id}` : (person.name ?? `Conta n.º ${person.id}`)}
           </Link>
           {person.contactHidden ? (

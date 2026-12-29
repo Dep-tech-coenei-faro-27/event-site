@@ -85,6 +85,22 @@ describe('Pessoas: a ficha', () => {
     expect(timeline.getByText('Criou a conta')).toBeTruthy();
   });
 
+  it('o bilhete com refeições mostra a alimentação, ou que nada foi indicado', async () => {
+    const dietary = { vegetarian: false, vegan: true, gluten_free: false, lactose_free: true, other: 'Nozes' };
+    await openPerson(READ, ficha({ tickets: [{ ...PERSON.tickets[0], dietary }] }));
+    expect(screen.getByText('Vegano · Sem lactose · Nozes')).toBeTruthy();
+    cleanup();
+
+    const nothing = { vegetarian: false, vegan: false, gluten_free: false, lactose_free: false, other: null };
+    await openPerson(READ, ficha({ tickets: [{ ...PERSON.tickets[0], dietary: nothing }] }));
+    expect(screen.getByText('Nada indicado')).toBeTruthy();
+  });
+
+  it('sem dados de alimentação não há essa linha', async () => {
+    await openPerson(READ);
+    expect(screen.queryByText('Alimentação')).toBeNull();
+  });
+
   it('sem acesso a pagamentos, a ficha diz que estão ocultos e não afirma que não há nada', async () => {
     await openPerson(READ, ficha({ payments: [], payments_hidden: true }));
     expect(screen.getByText(/Os pagamentos só os vê quem tem acesso ao dinheiro/)).toBeTruthy();
@@ -158,7 +174,81 @@ describe('Pessoas: a ficha', () => {
   });
 });
 
+describe('Pessoas: bilhete ativo e cancelados', () => {
+  const [paid] = PERSON.tickets;
+  const old = { ...paid, id: 2, tier: 'acesso', status: 'cancelled', paid_at: null, shirt_size: 'XL' };
+  const bilhete = () => screen.getByRole('heading', { name: 'Bilhete' }).closest('section') as HTMLElement;
+
+  it('mostra os dados do ativo; o cancelado fica recolhido, sem dados que confundam', async () => {
+    await openPerson(READ, ficha({ tickets: [paid, old] }));
+    const section = within(bilhete());
+    expect(section.getAllByText('Modalidade')).toHaveLength(1);
+    expect(section.getByText('M')).toBeTruthy();
+    expect(section.queryByText('XL')).toBeNull();
+    const summary = section.getByText('Cancelados (1)');
+    expect((summary.closest('details') as HTMLDetailsElement).open).toBe(false);
+    expect(section.getByRole('listitem').textContent).toContain('não chegou a ser pago');
+  });
+
+  it('só com cancelados, diz que não há bilhete ativo', async () => {
+    await openPerson(READ, ficha({ tickets: [old] }));
+    expect(within(bilhete()).getByText('Sem bilhete ativo.')).toBeTruthy();
+    expect(within(bilhete()).getByText('Cancelados (1)')).toBeTruthy();
+  });
+
+  it('sem cancelados, não há nada para abrir', async () => {
+    await openPerson(READ);
+    expect(bilhete().querySelector('details')).toBeNull();
+  });
+});
+
+describe('Pessoas: pagamentos que já não valem', () => {
+  const [confirmed] = PERSON.payments;
+  const expired = { ...confirmed, reference: 'ENEI-0000000007', status: 'expired', confirmed_at: null };
+  const refunded = { ...confirmed, reference: 'ENEI-0000000008', status: 'refunded' };
+  const pagamentos = () => screen.getByRole('heading', { name: 'Pagamentos' }).closest('section') as HTMLElement;
+
+  it('ficam recolhidos, com a ligação para o pagamento', async () => {
+    await openPerson(READ, ficha({ payments: [confirmed, refunded, expired] }));
+    const section = pagamentos();
+    const old = section.querySelector('details') as HTMLDetailsElement;
+    expect(old.open).toBe(false);
+    expect(within(old).getByText('Anteriores (2)')).toBeTruthy();
+    expect(within(old).getByRole('link', { name: refunded.reference })).toBeTruthy();
+    expect(within(old).getByRole('link', { name: expired.reference })).toBeTruthy();
+    expect(old.querySelector(`a[href$="${confirmed.reference}"]`)).toBeNull();
+    expect(within(section).getAllByText('Referência')).toHaveLength(1);
+  });
+
+  it('um pagamento por pagar ou a reembolsar continua à vista', async () => {
+    const waiting = { ...expired, status: 'pending' };
+    const due = { ...refunded, status: 'refund_due' };
+    await openPerson(READ, ficha({ payments: [waiting, due] }));
+    expect(within(pagamentos()).getAllByText('Referência')).toHaveLength(2);
+    expect(pagamentos().querySelector('details')).toBeNull();
+  });
+
+  it('na faturação, o NIF de um pagamento que já não vale fica recolhido', async () => {
+    const both = { items: [BILLING.items[0], { ...BILLING.items[0], reference: refunded.reference, nif: '999999990' }] };
+    await openPerson([...READ, 'billing.read'], {
+      ...ficha({ payments: [confirmed, refunded] }),
+      'GET /admin/people/9/billing': () => json(200, both),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Ver dados de faturação' }));
+    const old = (await screen.findByText('999999990')).closest('details') as HTMLDetailsElement;
+    expect(old.open).toBe(false);
+    expect(screen.getByText('123456789').closest('details')).toBeNull();
+  });
+});
+
 describe('Pessoas: dados de faturação', () => {
+  it('com os emails e a faturação à vista, não há secções com a mesma chave', async () => {
+    const errors = vi.spyOn(console, 'error');
+    await openPerson([...READ, 'billing.read', 'people.resend_email']);
+    expect(errors.mock.calls.filter((args) => String(args[0]).includes('same key'))).toEqual([]);
+    errors.mockRestore();
+  });
+
   it('só se pedem ao clicar, avisam que ficam no registo, e podem esconder-se', async () => {
     const { calls } = await openPerson([...READ, 'billing.read'], { 'GET /admin/people/9/billing': () => json(200, BILLING) });
     expect(screen.getByText(/fica no registo de ações/)).toBeTruthy();

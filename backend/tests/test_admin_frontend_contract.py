@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 
-from app.domains.admin.permissions import FULL_ACCESS, Department, Permission
+from app.domains.admin.permissions import (
+    EDITABLE,
+    FIXED,
+    FULL_ACCESS,
+    Department,
+    Permission,
+)
 
 ADMIN_SRC = Path(__file__).resolve().parents[2] / "frontend" / "src" / "admin"
 
@@ -53,6 +59,23 @@ def test_full_access_departments_in_the_frontend_are_the_backend_ones():
     assert match, "departments.ts must declare FULL_ACCESS_DEPARTMENTS"
     in_frontend = set(re.findall(r"'([^']+)'", match.group(1)))
     assert in_frontend == {department.value for department in FULL_ACCESS}
+
+
+def test_the_permission_screen_has_the_lines_of_the_backend():
+    """Same lines, same number of boxes and the same ones locked: a line the screen
+    does not have could never be changed, and one more box would always fail."""
+    source = (ADMIN_SRC / "access" / "permissionCatalog.ts").read_text(encoding="utf-8")
+    found = re.findall(
+        r"\{ id: '(\w+)', name: '[^']*', boxes: \[([^\]]*)\]([^}]*)\}", source
+    )
+    assert len(found) == len({line for line, _, _ in found}), "duplicate line"
+    editable, fixed = {}, {}
+    for line, boxes, rest in found:
+        where = fixed if "fixed: true" in rest else editable
+        where[line] = len(re.findall(r"'[^']+'", boxes))
+
+    assert editable == {line: len(boxes) for line, boxes in EDITABLE.items()}
+    assert fixed == {line: len(boxes) for line, boxes in FIXED.items()}
 
 
 def test_the_frontend_knows_the_search_result_cap():

@@ -12,9 +12,9 @@ from pydantic import (
 
 from app.core.validators import validate_name
 from app.domains.admin.permissions import Department, Permission
-from app.domains.payments.models import TicketTier
+from app.domains.payments.models import ShirtSize, TicketTier
 from app.domains.users.models import StudentVerificationStatus
-from app.domains.users.schemas import UserRead
+from app.domains.users.schemas import DietaryChoices, UserRead
 
 
 class AdminProfile(UserRead):
@@ -61,6 +61,32 @@ class AccessRevokeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reason: str = Field(min_length=1, max_length=200)
+
+
+class PermissionChange(BaseModel):
+    """One line of one department: the boxes ticked when the person looked (``was``) and
+    the ones they want (``level``), counted from the first box."""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    department: Department = Field(strict=False)
+    item: str = Field(min_length=1, max_length=32)
+    was: int = Field(ge=0, le=9)
+    level: int = Field(ge=0, le=9)
+
+
+class PermissionChangeRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    changes: list[PermissionChange] = Field(min_length=1, max_length=200)
+
+
+class PermissionLevelsRead(BaseModel):
+    """Department -> line -> number of boxes ticked. ``soon`` is the lines that open
+    nothing yet (``lines_not_in_use``)."""
+
+    levels: dict[Department, dict[str, int]]
+    soon: list[str]
 
 
 class CandidateSearchRequest(BaseModel):
@@ -315,6 +341,9 @@ class PersonTicket(BaseModel):
     checked_in_at: datetime | None
     shirt_size: str | None
     created_at: datetime
+    # Health data: only on the paid ticket with meals, and only for who has
+    # ``meals.read``; ``None`` otherwise.
+    dietary: DietaryChoices | None = None
 
 
 class PersonProof(BaseModel):
@@ -662,3 +691,34 @@ class PublicFileSaved(BaseModel):
 
 class PublicFileDeleted(BaseModel):
     name: str
+
+
+class ShirtSizeCount(BaseModel):
+    size: ShirtSize
+    count: int
+
+
+class ShirtMissing(BaseModel):
+    """Someone whose ticket comes with a shirt and who has not said the size."""
+
+    user_id: int
+    name: str
+    tier: str  # the name of the modality, as the person bought it
+
+
+class ShirtsRead(BaseModel):
+    sizes: list[ShirtSizeCount]  # every size, in order, also with none
+    missing: list[ShirtMissing]  # by name
+
+
+class MealsPerson(BaseModel):
+    """Someone with meals who said something about what they eat."""
+
+    user_id: int
+    name: str
+    dietary: DietaryChoices
+
+
+class MealsRead(BaseModel):
+    with_meals: int  # everyone with a paid ticket with meals
+    people: list[MealsPerson]  # by name

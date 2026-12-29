@@ -1,5 +1,6 @@
 import { adminApi } from '../adminApi';
-import { InvalidResponseError, date, isObject, optionalText, parseList, text } from '../parse';
+import { date, InvalidResponseError, isObject, number, optionalText, parseList, text } from '../parse';
+import { plainText } from '../../utils/plainText';
 
 export { InvalidResponseError };
 
@@ -47,11 +48,6 @@ export const folderPath = (folder: string | null): string => (folder ? `${FILES_
 export const joinName = (folder: string | null, base: string): string => (folder ? `${folder}/${base}` : base);
 /** O nome sem a pasta: `documentos/guia` → `guia`. */
 export const baseName = (name: string): string => name.slice(name.lastIndexOf('/') + 1);
-
-const number = (value: unknown, what: string): number => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) throw new InvalidResponseError(what);
-  return value;
-};
 
 export function parseFile(raw: unknown): PublicFile {
   if (!isObject(raw)) throw new InvalidResponseError('file');
@@ -116,11 +112,7 @@ export async function deleteFile(name: string): Promise<void> {
  * hífenes (`Brochura Final (2).pdf` → `brochura-final-2`). Vazio se não sobrar nada aproveitável.
  */
 export function suggestName(filename: string): string {
-  return filename
-    .replace(/\.pdf$/i, '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
+  return plainText(filename.replace(/\.pdf$/i, ''))
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, NAME_MAX_LENGTH)

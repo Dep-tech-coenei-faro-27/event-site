@@ -19,6 +19,8 @@ vi.mock("../src/utils/http", async (importOriginal) => ({
   http: mocks.http,
 }));
 vi.mock("../src/utils/users", () => ({ getMe: mocks.getMe }));
+// A alimentação tem os seus testes; aqui a pessoa não tem essa secção.
+vi.mock("../src/components/dashboard/DietarySection", () => ({ default: () => null }));
 vi.mock("../src/utils/useAuth", () => ({
   useAuth: () => ({ user: mocks.auth.user, loading: false, refresh: mocks.refresh, logout: vi.fn() }),
 }));

@@ -15,8 +15,9 @@ export default function TeamDepartment({ id, label, eyebrow, title, description,
           <p>{description}</p>
         </header>
         <ul className="team-members" aria-label={label}>
-          {members.map((member) => (
-            <TeamMember key={`${id}-${member.name}`} {...member} department={label} />
+          {/* Duas pessoas podem ter o mesmo nome: a posição distingue-as. */}
+          {members.map((member, index) => (
+            <TeamMember key={`${id}-${index}-${member.name}`} {...member} department={label} />
           ))}
         </ul>
       </div>

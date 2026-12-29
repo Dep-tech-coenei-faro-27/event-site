@@ -3,7 +3,8 @@ import type { Permission } from './permissions';
 /**
  * As áreas do painel. A pessoa vê uma área se tiver QUALQUER uma das permissões da lista; o menu
  * só mostra as que já têm página (`path`), o início mostra todas e diz «Em breve» nas que faltam.
- * Quando um passo cria uma página, põe-se aqui o `path` e passa a aparecer no menu.
+ * Quando um passo cria uma página, põe-se aqui o `path` e passa a aparecer no menu. Numa área com
+ * página, cada permissão da lista tem de a abrir: é a que o `RequirePermission` da rota pede.
  */
 export interface AdminArea {
   id: string;
@@ -26,14 +27,14 @@ export const AREAS: readonly AdminArea[] = [
     id: 'people',
     label: 'Pessoas e bilhetes',
     description: 'Procurar pessoas e ver ou corrigir bilhetes.',
-    anyOf: ['people.search', 'tickets.read'],
+    anyOf: ['people.search'],
     path: '/admin/pessoas',
   },
   {
     id: 'payments',
     label: 'Pagamentos',
     description: 'Pagamentos, reembolsos e a conferência com o Stripe.',
-    anyOf: ['payments.read', 'billing.read'],
+    anyOf: ['payments.read'],
     path: '/admin/pagamentos',
   },
   {
@@ -60,9 +61,16 @@ export const AREAS: readonly AdminArea[] = [
   {
     id: 'logistics',
     label: 'Participantes e logística',
-    description: 'Participantes, t-shirts, refeições e alojamento.',
-    anyOf: ['participants.read', 'shirts.read', 'meals.read', 'lodging.read', 'lists.export'],
-    path: null,
+    description: 'As camisolas: quantas pedir e quem falta escolher.',
+    anyOf: ['shirts.read'],
+    path: '/admin/logistica',
+  },
+  {
+    id: 'meals',
+    label: 'Refeições',
+    description: 'Restrições alimentares e o prazo para as indicar.',
+    anyOf: ['meals.read'],
+    path: '/admin/refeicoes',
   },
   {
     id: 'event',
@@ -74,9 +82,30 @@ export const AREAS: readonly AdminArea[] = [
   {
     id: 'content',
     label: 'Conteúdo do site',
-    description: 'A agenda, os textos e os parceiros.',
-    anyOf: ['content.agenda', 'content.site', 'content.partners'],
+    description: 'Os textos do site.',
+    anyOf: ['content.site'],
     path: null,
+  },
+  {
+    id: 'agenda',
+    label: 'Agenda',
+    description: 'O programa do evento, dia a dia.',
+    anyOf: ['content.agenda'],
+    path: '/admin/agenda',
+  },
+  {
+    id: 'team',
+    label: 'Equipa',
+    description: 'As pessoas da página da equipa e a ordem dos departamentos.',
+    anyOf: ['content.site'],
+    path: '/admin/equipa',
+  },
+  {
+    id: 'partners',
+    label: 'Parceiros',
+    description: 'Os patrocinadores e parceiros da página inicial.',
+    anyOf: ['content.partners'],
+    path: '/admin/parceiros',
   },
   {
     id: 'files',

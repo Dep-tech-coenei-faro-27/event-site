@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import participants from '../assets/sobre-encontro.webp';
 import faroEvening from '../assets/faro-baixa.webp';
 import teamPhoto from '../assets/equipa.webp';
-import { AGENDA } from '../content/agenda';
+import { AGENDA, parseAgenda } from '../content/agenda';
+import { useSiteContent } from '../utils/useSiteContent';
 import { useBodyPage } from '../utils/useBodyPage';
 import { usePageMeta } from '../utils/usePageMeta';
 import '../sobre.css';
@@ -23,7 +24,8 @@ export default function Sobre() {
   useBodyPage('sobre');
   usePageMeta('Sobre · ENEI 2027', 'Descobre o ENEI: o encontro, a comunidade, a organização e Faro, a cidade anfitriã de 2027.');
 
-  const count = AGENDA.filter(item => item.visible !== false).length;
+  const agenda = useSiteContent('/content/agenda', parseAgenda, AGENDA);
+  const count = agenda?.filter(item => item.visible !== false).length ?? '–';
 
   return (
     <>

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { axe } from 'vitest-axe';
 import { MAIN_ID } from '../components/SkipLink';
 import { REDIRECT_DELAY_MS, redirectDelay } from './redirectDelay';
-import { NO_DEPARTMENT, LOGIN_REQUIRED, NOT_SIGNED_IN, SESSION_EXPIRED, SLOW, openAdmin } from '../test/adminRender';
+import { NO_DEPARTMENT, LOGIN_REQUIRED, NOT_SIGNED_IN, SESSION_EXPIRED, SLOW, meWith, openAdmin } from '../test/adminRender';
+import { AREAS } from './areas';
 import { json } from '../test/adminApiStub';
 
 afterEach(() => {
@@ -74,5 +75,16 @@ describe('/admin dentro da aplicação', () => {
     await screen.findByRole('navigation', {}, SLOW);
     expect(calls.some((c) => c.path.startsWith('/admin'))).toBe(false);
     expect(document.head.querySelector('meta[name="robots"][content*="noindex"]')).toBeNull();
+  });
+});
+
+describe('os cartões do início abrem a página', () => {
+  // Um cartão visível com uma permissão que a rota não aceita dá «Sem permissão» a quem lá carrega.
+  const links = AREAS.flatMap((area) => (area.path ? area.anyOf.map((permission) => [area.label, permission, area.path!] as const) : []));
+  it.each(links)('%s, só com %s', async (_label, permission, path) => {
+    openAdmin(path, { 'GET /admin/me': meWith([permission]) });
+    await screen.findByRole('navigation', { name: 'Painel' }, SLOW);
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toBeTruthy(), SLOW);
+    expect(screen.queryByRole('heading', { name: /Sem permissão para esta página/ })).toBeNull();
   });
 });

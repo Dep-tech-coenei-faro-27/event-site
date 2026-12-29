@@ -12,7 +12,9 @@ logger = logging.getLogger(__name__)
 AUTH_PATH_PREFIX = f"{settings.API_V1_PREFIX}/auth"
 ADMIN_PATH_PREFIX = f"{settings.API_V1_PREFIX}/admin"
 # Never cached by the browser or a proxy: sessions, and the admin area (personal data).
-NO_STORE_PREFIXES = (AUTH_PATH_PREFIX, ADMIN_PATH_PREFIX)
+# Health data: no browser or proxy keeps the answer.
+DIETARY_PATH = f"{settings.API_V1_PREFIX}/users/me/dietary"
+NO_STORE_PREFIXES = (AUTH_PATH_PREFIX, ADMIN_PATH_PREFIX, DIETARY_PATH)
 STUDENT_PROOF_PATH = f"{settings.API_V1_PREFIX}/users/me/student-proof"
 # The public files of the panel: a ``POST`` to create and a ``PUT /<name>`` to replace.
 ADMIN_FILES_PATH = f"{ADMIN_PATH_PREFIX}/files"

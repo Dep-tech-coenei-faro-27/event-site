@@ -1,7 +1,16 @@
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, Index, Integer, String, func
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+)
 from sqlalchemy import Enum as SAEnum
 from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
@@ -134,3 +143,30 @@ class User(Base):
 
 
 Index("uq_users_email_lower", func.lower(User.email), unique=True)
+
+
+# Chega para uma alergia ou duas; não convida a escrever mais do que isso.
+DIETARY_OTHER_MAX_LENGTH = 200
+
+
+class DietaryPreference(Base):
+    """What a person cannot or does not eat, given with consent (health data).
+
+    Its own table: withdrawing the consent, or the end of the event, deletes the row.
+    """
+
+    __tablename__ = "dietary_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    vegetarian: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    vegan: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    gluten_free: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    lactose_free: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    other: Mapped[str | None] = mapped_column(
+        String(DIETARY_OTHER_MAX_LENGTH), nullable=True
+    )
+    consented_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )

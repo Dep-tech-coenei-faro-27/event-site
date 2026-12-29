@@ -1,4 +1,4 @@
-import { useLayoutEffect } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
 
 // Camada de animações do desenho novo: porta do `ui-ux/motion.js` para o React, com uma diferença
@@ -135,8 +135,20 @@ type Tracked = {
   last: number;
 };
 
+const REFRESH = "motion:refresh";
+
+/** Para uma página cujo conteúdo chega depois de ela abrir: volta a apanhar o que há para revelar. */
+export const refreshMotion = () => window.dispatchEvent(new Event(REFRESH));
+
 export function useMotion() {
   const { pathname } = useLocation();
+  const [refreshes, setRefreshes] = useState(0);
+
+  useLayoutEffect(() => {
+    const again = () => setRefreshes((count) => count + 1);
+    window.addEventListener(REFRESH, again);
+    return () => window.removeEventListener(REFRESH, again);
+  }, []);
 
   // Uma vez: a marca no body e a barra de progresso.
   useLayoutEffect(() => {
@@ -263,5 +275,5 @@ export function useMotion() {
       traces.forEach((trace) => trace.remove());
       header?.classList.remove("motion-header--scrolled");
     };
-  }, [pathname]);
+  }, [pathname, refreshes]);
 }

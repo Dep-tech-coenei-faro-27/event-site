@@ -32,3 +32,20 @@ export function parseList<T>(raw: unknown, parse: (item: unknown) => T, what: st
   if (!Array.isArray(raw)) throw new InvalidResponseError(what);
   return raw.map(parse);
 }
+
+export const number = (value: unknown, what: string): number => {
+  if (typeof value !== 'number') throw new InvalidResponseError(what);
+  return value;
+};
+
+export const boolean = (value: unknown, what: string): boolean => {
+  if (typeof value !== 'boolean') throw new InvalidResponseError(what);
+  return value;
+};
+
+/** A chave de uma das opções da página. */
+export const oneOf = <K extends string>(options: readonly { key: K }[], value: unknown, what: string): K => {
+  const found = options.find((option) => option.key === value);
+  if (!found) throw new InvalidResponseError(what);
+  return found.key;
+};

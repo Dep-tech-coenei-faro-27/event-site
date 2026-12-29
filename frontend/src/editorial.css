@@ -30,7 +30,7 @@ html body[data-page="inicio"] .home-programme__item p { font-size: 15px; line-he
 .home-practical__facts dt { color: #53c6ff; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
 .home-practical__facts dd { margin: 0; color: #d7e3f4; font-size: 15px; line-height: 1.6; }
 html body[data-page="inicio"] .home-practical .preview-photo { aspect-ratio: 4 / 3.7; }
-html body[data-page="inicio"] main .home-partners__grid { margin-top: 24px; }
+html body[data-page="inicio"] main .home-partners__tiers { margin-top: 24px; }
 /* As colunas não podem impor a largura mínima do texto ao ecrã. */
 html body[data-page="estado"][data-page] main .system-state-main { grid-template-columns: minmax(0,1fr); }
 html body[data-page="estado"][data-page] main .system-state-content,

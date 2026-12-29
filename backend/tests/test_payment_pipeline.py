@@ -1109,7 +1109,7 @@ def test_a_student_gives_the_shirt_size_at_checkout_and_it_reaches_the_ticket(
     assert ticket["shirt_applies"] is True
     assert ticket["shirt_size"] == size
     assert ticket["shirt_can_change"] is True
-    assert ticket["shirt_change_until"].startswith("2027-04-01T00:00:00")
+    assert ticket["shirt_change_until"].startswith("2027-03-31T23:59:59")
     world.invariants()
 
 
@@ -1246,11 +1246,11 @@ def test_a_cancelled_ticket_has_no_shirt_to_change(world):
     assert ana.put(SHIRT_URL, json={"shirt_size": "L"}).status_code == 404
 
 
-def test_the_shirt_deadline_defaults_to_the_start_of_the_event_and_needs_a_zone():
+def test_the_shirt_deadline_defaults_to_the_eve_of_the_event_and_needs_a_zone():
     from app.core.config import Settings
 
     default = Settings.model_fields["SHIRT_SIZE_CHANGE_UNTIL"].default
-    assert default.isoformat() == "2027-04-01T00:00:00+01:00"
+    assert default.isoformat() == "2027-03-31T23:59:59+01:00"
     kwargs = {"JWT_SECRET_KEY": "x" * 40, "_env_file": None}
     assert (
         Settings(**kwargs, SHIRT_SIZE_CHANGE_UNTIL="").SHIRT_SIZE_CHANGE_UNTIL
@@ -1261,6 +1261,29 @@ def test_the_shirt_deadline_defaults_to_the_start_of_the_event_and_needs_a_zone(
 
 
 # --- the email that asks the students who bought before for their size
+
+
+def test_no_shirt_email_goes_after_the_deadline(world, monkeypatch, capsys):
+    from app.domains.payments import ask_shirt_size
+
+    world.seed()
+    late = world.user("late", student=True)
+    pay(world, late, world.buy(late, tier="acesso").json()["reference"])
+    with world.session() as db:
+        db.scalar(select(Ticket)).shirt_size = None
+        db.commit()
+    monkeypatch.setattr(
+        settings, "SHIRT_SIZE_CHANGE_UNTIL", datetime.now(UTC) - timedelta(minutes=1)
+    )
+    monkeypatch.setattr(ask_shirt_size, "SessionLocal", world.session)
+
+    assert ask_shirt_size.main(["--send"]) == 0
+
+    assert "deadline to give it has passed" in capsys.readouterr().out
+    with world.session() as db:
+        assert ask_shirt_size.queue_shirt_size_emails(db) == 0
+        shirt_mails = EmailOutbox.dedupe_key.like("shirt:%")
+        assert db.scalars(select(EmailOutbox).where(shirt_mails)).all() == []
 
 
 def test_the_shirt_email_goes_only_to_students_without_a_size_and_once(world):

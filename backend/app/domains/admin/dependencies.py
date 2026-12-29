@@ -5,7 +5,8 @@ Every route under ``/api/admin`` says which permission it needs with
 with access may open). ``AdminRouter`` refuses, when the app starts, a route that does
 not, and ``routes_without_permission`` is the same rule over the routes that exist (a
 test walks them). The permissions of a person are read from the database on **every
-request**, never from the token: taking access away works on their very next call.
+request**, never from the token: taking access away (or changing what a department
+may do) works on their very next call.
 """
 
 import inspect
@@ -20,13 +21,16 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
-from app.domains.admin import reauth
+from app.domains.admin import reauth, site_settings
 from app.domains.admin.access import active_departments
 from app.domains.admin.audit import AuditedRouter, iter_routes
+from app.domains.admin.permission_levels import stored_levels
 from app.domains.admin.permissions import (
     ANY_STAFF,
+    EDITABLE,
     Department,
     Permission,
+    has_full_access,
     permissions_for,
 )
 from app.domains.auth.dependencies import AuthSession, get_current_verified_session
@@ -80,6 +84,8 @@ def get_staff_session(
             },
         )
     departments = active_departments(db, session.user.id)
+    # President and Tech always have everything: nothing stored can change it.
+    levels = {} if has_full_access(departments) else stored_levels(db, departments)
     # End the read now (see ``get_current_session``): a route may wait for a provider.
     db.commit()
     if not departments:
@@ -89,7 +95,7 @@ def get_staff_session(
     return StaffSession(
         user=session.user,
         departments=departments,
-        permissions=permissions_for(departments),
+        permissions=permissions_for(departments, levels),
         session=session,
     )
 
@@ -284,3 +290,22 @@ def routes_without_write_guard(app: FastAPI) -> list[str]:
         elif not has_dependency_marked(route.dependant, WRITE_GUARD_ATTRIBUTE):
             missing.extend(f"{method} {path}" for method in sorted(route.methods))
     return missing
+
+
+def lines_not_in_use(app: FastAPI) -> list[str]:
+    """The lines of the «Permissões» screen that nothing in the panel asks for yet (its
+    «Em breve»): a tick there is saved, but opens nothing until a route or a setting
+    asks for it. Read from the routes and settings that exist, so it follows them by
+    itself."""
+    # The settings routes are open to any staff and check the key's own permission.
+    asked: set[str] = set()
+    for spec in site_settings.SETTINGS.values():
+        asked |= {spec.read, spec.write}
+    for path, route in iter_routes(app.routes):
+        if path.startswith(ADMIN_PATH_PREFIX) and isinstance(route, APIRoute):
+            asked |= _dependency_keys(route.dependant)
+    return [
+        line
+        for line, boxes in EDITABLE.items()
+        if not asked & frozenset().union(*boxes)
+    ]

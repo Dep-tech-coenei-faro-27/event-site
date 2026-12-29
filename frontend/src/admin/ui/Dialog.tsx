@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 // Os diálogos abertos, do mais antigo para o mais recente: só o de cima prende o foco.
@@ -13,7 +13,7 @@ interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   footer?: ReactNode;
-  /** Esc fecha? Falso enquanto há um pedido a correr, para não se perder o resultado. */
+  /** Esc e um clique fora fecham? Falso enquanto há um pedido a correr, para não se perder o resultado. */
   closable?: boolean;
   onClose: () => void;
   /** O elemento que recebe o foco ao abrir (por omissão, o primeiro que se pode focar). */
@@ -22,8 +22,8 @@ interface DialogProps {
 
 /**
  * Diálogo modal acessível: `role="dialog"` com título e descrição, o foco fica preso lá dentro
- * (Tab e Shift+Tab dão a volta), Esc fecha, a página de trás não se mexe e, ao fechar, o foco volta
- * ao elemento que o abriu. Com vários abertos ao mesmo tempo, só o de cima responde.
+ * (Tab e Shift+Tab dão a volta), Esc ou um clique fora fecham, a página de trás não se mexe e, ao
+ * fechar, o foco volta ao elemento que o abriu. Com vários abertos ao mesmo tempo, só o de cima responde.
  */
 export default function Dialog({ title, description, children, footer, closable = true, onClose, initialFocus }: DialogProps) {
   const id = useId();
@@ -87,10 +87,25 @@ export default function Dialog({ title, description, children, footer, closable 
     }
   };
 
+  // Fecha com um clique que comece e acabe no fundo: selecionar texto e largar fora não fecha, e com
+  // uma lista aberta o primeiro clique fora fecha só a lista.
+  const pressedOutside = useRef(false);
+  const onPointerDown = (event: MouseEvent<HTMLDivElement>) => {
+    pressedOutside.current = event.target === event.currentTarget && !box.current?.querySelector('[aria-expanded="true"]');
+  };
+  // O fundo não tira o foco de dentro do diálogo, para o Esc e o Tab continuarem a funcionar.
+  const onMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target === event.currentTarget) event.preventDefault();
+  };
+  const onClick = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget || !pressedOutside.current || stack.at(-1) !== id) return;
+    if (latest.current.closable) latest.current.onClose();
+  };
+
   // Os diálogos saem para o fim da página, fora da `.adm` da casca: levam a sua própria à volta.
   return createPortal(
     <div className="adm">
-      <div onKeyDown={onKeyDown} className="adm-veil">
+      <div onKeyDown={onKeyDown} onPointerDown={onPointerDown} onMouseDown={onMouseDown} onClick={onClick} className="adm-veil">
         <div
           ref={box}
           role="dialog"

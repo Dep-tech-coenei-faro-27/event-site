@@ -12,7 +12,7 @@ Todas as rotas de administração vivem sob `/api/admin`. Exigem **uma sessão d
 | com departamento, mas sem a permissão que a rota pede | `403` `You do not have permission for this action.` |
 | com a permissão | a rota responde |
 
-Os departamentos são `presidente`, `tech`, `tesoureiro`, `comercial`, `marketing`, `logistica` e `mesa`. As **permissões estão no código** (`app/domains/admin/permissions.py`, tabela em `painel-admin-permissoes.md` do repositório de contexto): Presidente e Tech têm todas; os outros têm as do seu departamento; quem tem vários departamentos fica com a união. Os departamentos e as permissões leem-se **da base de dados em cada pedido**, não do token: dar ou tirar um acesso vale logo no pedido seguinte, sem a pessoa voltar a entrar.
+Os departamentos são `presidente`, `tech`, `tesoureiro`, `comercial`, `marketing`, `logistica` e `mesa`. As permissões **por omissão estão no código** (`app/domains/admin/permissions.py`, tabela em `painel-admin-permissoes.md` do repositório de contexto): Presidente e Tech têm todas; os outros têm as do seu departamento; quem tem vários departamentos fica com a união. Parte delas muda-se no painel (ver «Permissões por departamento»). Os departamentos e as permissões leem-se **da base de dados em cada pedido**, não do token: dar ou tirar um acesso, ou mudar uma permissão, vale logo no pedido seguinte, sem a pessoa voltar a entrar.
 
 ## Sessão de administrador, palavra-passe outra vez e cabeçalhos das escritas
 
@@ -53,6 +53,23 @@ Cada dar ou tirar fica no registo de ações e **gera emails** (`access_changed`
 Duas pessoas que se tiram o acesso uma à outra ao mesmo tempo não deixam o painel vazio: as alterações a acessos totais fazem-se com a tabela trancada (`FOR UPDATE`) e quem pede volta a ser verificado depois de esperar.
 
 **Pela VPS**, `python -m app.domains.admin.access_cli grant|revoke|list` (obriga a `--operator NOME`); ver `deploy.md`.
+
+## Permissões por departamento (permissão `access.manage`, só Presidente e Tech)
+
+O ecrã mostra **linhas** (um assunto cada) com uma ou duas **caixas**; uma caixa inclui as anteriores («Alterar» inclui «Ver»), por isso o que um departamento tem numa linha é um número, o **nível**. Que permissões dá cada caixa está em `EDITABLE` (`permissions.py`). **Não se mudam no painel** (`FIXED` e o que não está em linha nenhuma): acessos, registo de ações, estado do sistema, mudar preços, abrir e fechar a venda, aprovar emails à lista, pagamentos, reembolsos, cancelar bilhetes, NIF e morada, exportações de faturação e refeições. O Presidente e o Tech têm sempre tudo.
+
+- `GET /api/admin/permissions`: `{"levels": {"<departamento>": {"<linha>": nível}}}` para os cinco departamentos, com as linhas fixas incluídas, e `"soon": ["<linha>", …]`: as linhas que o painel ainda não usa (o «em breve» do ecrã). Calcula-se das rotas e das definições que existem, por isso uma rota ou definição nova com a permissão tira a etiqueta sozinha.
+- `PUT /api/admin/permissions` `{"changes": [{"department", "item", "was", "level"}]}`: grava **tudo ou nada** e devolve o estado novo. **Pede a palavra-passe outra vez.** `was` é o nível que se via ao marcar: se entretanto mudou, `409 permissions_changed`.
+
+| Código | Estado | Quando |
+| --- | --- | --- |
+| `permission_fixed` | `422` | linha fixa, ou Presidente ou Tech |
+| `permission_unknown` | `422` | linha ou caixa que não existe |
+| `permission_repeated` | `422` | a mesma linha duas vezes no pedido |
+| `permissions_changed` | `409` | alguém gravou entretanto |
+| `permission_lost` | `403` | quem faz o pedido perdeu o acesso enquanto esperava |
+
+A tabela `department_permissions` guarda **só o que difere do código**: vazia, é o comportamento por omissão, e voltar ao valor por omissão apaga a linha. Uma linha na base de dados para um assunto fixo ou desconhecido é ignorada. Cada departamento alterado fica no registo de ações (`access.permissions`, com o antes e o depois de cada linha). **Não há emails** por estas alterações. Para voltar tudo ao código em caso de emergência: apagar as linhas da tabela.
 
 ## Respostas não guardadas em cache
 
@@ -97,6 +114,24 @@ await fetch('/api/admin/settings/cfp_closes_at', {
 Para voltar à data por omissão, o mesmo endereço com `method: 'DELETE'` (sem `body`).
 
 Se `GET /api/cfp/dates` falhar, a página não mostra datas por omissão: diz que estão por confirmar e o botão de submeter fica desligado.
+
+### Camisolas (`shirts.read`)
+
+`GET /api/admin/shirts` responde com `{"sizes", "missing"}`: `sizes` diz quantas camisolas há de cada tamanho (todos, mesmo a zero); `missing` tem quem tem bilhete com camisola e ainda não disse o tamanho (`user_id`, `name`, `tier`), por nome. Contam os bilhetes pagos de estudante. A aba `/admin/logistica` mostra os dois e copia a encomenda em texto, sem nomes.
+
+A data até quando se muda o tamanho é a definição `shirt_size_change_until` (inclusive). Ler pede `shirts.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `shirts.manage` (Logística, Presidente, Tech). Sem valor no painel vale `SHIRT_SIZE_CHANGE_UNTIL`.
+
+### Refeições: data limite das restrições alimentares
+
+| Chave | O que é | Por omissão |
+|---|---|---|
+| `dietary_closes_at` | Até quando quem tem refeições no bilhete indica ou muda restrições (inclusive) | 2027-03-18 23:59:59 |
+
+Ler pede `meals.read` (Logística, Mesa do evento, Presidente, Tech); mudar pede `meals.manage` (Logística, Presidente, Tech). No painel muda-se em `/admin/refeicoes`. Só aceita datas até ao último dia do evento. No painel, as restrições aparecem na ficha da pessoa (`GET /api/admin/people/{id}`, campo `dietary` do bilhete pago com refeições; a quem não tem `meals.read` o campo vem `null`) e na lista abaixo. Cada pessoa vê e apaga as suas (`GET`/`PUT`/`DELETE /api/users/me/dietary`, em `api-auth.md`).
+
+### Refeições: quem tem restrições (`meals.read`)
+
+`GET /api/admin/meals` responde com `{"with_meals", "people"}`: `with_meals` conta quem tem um bilhete pago com refeições; `people` tem só quem indicou alguma coisa (`user_id`, `name`, `dietary`), por nome. A aba `/admin/refeicoes` mostra a lista e um resumo sem nomes, feito no browser, para copiar e enviar a quem prepara as refeições. Não há exportação com nomes.
 
 ### Comissão do Call for Papers
 
@@ -271,3 +306,71 @@ Tudo o que se muda na área de administração, e o que os comandos da VPS mudam
 Regista-a no `router` de `app/domains/admin/router.py` (um `AdminRouter`) e declara **sempre** a permissão: `staff: StaffSession = Depends(require(Permission.X))`, ou `require_any_staff` se bastar ter um departamento. A dependência do router por si só não conta: **sem uma declarada na própria rota o servidor não arranca**. Se a rota escreve dados, declara também a ação do registo (`openapi_extra=audited(AuditAction.X)`); um `POST` que só lê usa `read_only_post()`. O teste `tests/test_admin_access.py` percorre as rotas reais de `/api/admin` e exige `401` para anónimos, `403` para uma conta sem departamento e o resultado certo de cada departamento (comparado com uma cópia independente da tabela, em `tests/test_admin_permissions.py`).
 
 Uma permissão nova: acrescenta-a a `Permission`, diz que departamentos a têm em `permissions.py`, e atualiza a tabela de `painel-admin-permissoes.md` e a cópia do teste.
+
+## Parceiros e patrocinadores (`content.partners`, só Presidente e Tech)
+
+O que se guarda aparece logo na página inicial. Os logótipos só podem ser **WebP** (até 500 KB e 2000 píxeis
+de lado, sem animação) e são guardados tal como são enviados, na base de dados. Níveis: `diamond`, `gold`,
+`silver`, `partner`.
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/partners` | Lista, por nível e pela ordem escolhida |
+| `POST /api/admin/content/partners` | Multipart `name`, `tier`, `logo` |
+| `PUT /api/admin/content/partners/{id}` | Multipart com o que muda (`name`, `tier`, `logo`) |
+| `PUT /api/admin/content/partners/order` | `{"tier": "gold", "ids": [3, 1, 2]}`, com todas as empresas do nível |
+| `DELETE /api/admin/content/partners/{id}` | Remove a empresa e o logótipo que ficar sem uso |
+
+As escritas pedem a palavra-passe outra vez e têm limite por minuto (`RATE_LIMIT_ADMIN_CONTENT_PER_MINUTE`).
+Público: `GET /api/content/parceiros` e `GET /api/content/media/{sha256}.webp`.
+
+## Equipa (`content.site`: Presidente, Tech e Marketing)
+
+O que se guarda aparece logo na página da equipa. Os departamentos são fixos (o texto de cada um está em
+`frontend/src/data/teamDepartments.ts`); no painel só se muda a ordem dos blocos na página. Duas pessoas podem
+ter o mesmo nome. O cargo é opcional (até 60 caracteres) e a fotografia também.
+
+As fotografias seguem as regras dos logótipos, e além disso **perdem os metadados** (EXIF e XMP, onde vão o
+local e o aparelho), sem recomprimir a imagem. Uma fotografia que só fique direita por causa dos metadados é
+recusada (`image_rotated`).
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/team` | A ordem dos departamentos e as pessoas, por essa ordem |
+| `POST /api/admin/content/team` | Multipart `name`, `department`, `role` e `photo` (opcionais) |
+| `PUT /api/admin/content/team/{id}` | Multipart `name`, `department`, `role` (vazio: sem cargo), `photo` ou `remove_photo` |
+| `PUT /api/admin/content/team/order` | `{"department": "tecnologia", "ids": [3, 1, 2]}`, com todas as pessoas do departamento |
+| `PUT /api/admin/content/team/departments` | `{"departments": [...]}`, com os seis departamentos, pela ordem da página |
+| `DELETE /api/admin/content/team/{id}` | Remove a pessoa e a fotografia que ficar sem uso |
+
+O registo de ações guarda o departamento e o que mudou, nunca o nome da pessoa. Público:
+`GET /api/content/equipa`. A migração `f3a9c1d7e5b2` importa a equipa que estava no site. Se a API falhar, a
+página mostra a cópia que vai no site (`frontend/src/data/Team.ts`), que **não** acompanha o que se muda no
+painel.
+
+## Agenda (`content.agenda`: Presidente, Tech, Marketing e Mesa)
+
+O que se guarda aparece logo na página da Agenda (e na contagem da página Sobre). Os quatro dias são fixos. Cada
+atividade tem o dia e as horas (`HH:MM`, hora de Lisboa); antes das 06:00 conta como a noite desse dia, na data
+seguinte (a discoteca de sexta é à 00:00 de sábado). O fim é opcional; quando existe é depois do início, e só uma
+noite passa da meia-noite, até às 06:00. As atividades podem sobrepor-se. A página ordena-as pela hora de início.
+
+Sem imagem, o cartão mostra o `icon` escolhido; sem ele, a silhueta nas palestras e workshops e um ecrã nos
+momentos. A migração `b7d2e9f4a1c6` deu a cada atividade o desenho que a página já mostrava.
+
+Só as palestras e os workshops têm orador. A imagem é o retrato do orador quando o há, ou a imagem da atividade;
+segue as regras das fotografias da equipa (só WebP, sem metadados). O identificador público de cada atividade
+(`sex-1000-palestra`) nunca muda, mesmo que mude a hora ou o título: é por ele que o navegador de cada pessoa
+guarda as sessões.
+
+| Método e caminho | O que faz |
+| --- | --- |
+| `GET /api/admin/content/agenda` | As atividades, pela hora, também as escondidas |
+| `POST /api/admin/content/agenda` | Multipart `day`, `start`, `title`, `kind`, `category`; opcionais `end`, `location`, `speaker`, `company`, `announce`, `icon`, `paid`, `hidden`, `image` |
+| `PUT /api/admin/content/agenda/{id}` | O mesmo (o que não vier fica vazio), e `image` ou `remove_image` |
+| `DELETE /api/admin/content/agenda/{id}` | Remove a atividade e a imagem que ficar sem uso |
+
+O registo de ações guarda o título, o dia, a hora e o que mudou, nunca o orador. Público:
+`GET /api/content/agenda` (sem as escondidas). A migração `a8c4e1f7b3d9` importa o programa que estava no site,
+com os mesmos identificadores. Se a API falhar, a página mostra a cópia que vai no site
+(`frontend/src/content/agenda.ts`), que **não** acompanha o que se muda no painel.

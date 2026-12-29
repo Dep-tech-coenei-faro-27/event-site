@@ -78,6 +78,17 @@ export default function AdminLayout() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando muda a página, não o tipo
   }, [pathname]);
 
+  // No telemóvel o menu é uma barra que desliza: a área onde se está fica à vista, ao meio. Só mexe
+  // na barra (o `scrollIntoView` também arrastava a página).
+  const menu = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const bar = menu.current;
+    const current = bar?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!bar || !current) return;
+    const offset = current.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+    bar.scrollLeft += offset - (bar.clientWidth - current.offsetWidth) / 2;
+  }, [pathname, profile]);
+
   if (!profile) return null;
   const areas = menuAreas(can);
   const roles = profile.departments.map((d) => DEPARTMENT_LABELS[d]).join(' · ');
@@ -158,7 +169,7 @@ export default function AdminLayout() {
               </div>
             </div>
 
-            <nav aria-label="Painel" className="adm-s-nav">
+            <nav aria-label="Painel" className="adm-s-nav" ref={menu}>
               <NavLink to={ADMIN_HOME} end>
                 Início
               </NavLink>

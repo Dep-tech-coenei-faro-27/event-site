@@ -156,6 +156,7 @@ class Settings(BaseSettings):
     RATE_LIMIT_ADMIN_SYNC_PER_MINUTE: int = Field(default=10, gt=0)
     # Uploading, replacing and deleting the public files (brochure...) from the panel.
     RATE_LIMIT_ADMIN_FILES_PER_MINUTE: int = Field(default=10, gt=0)
+    RATE_LIMIT_ADMIN_CONTENT_PER_MINUTE: int = Field(default=30, gt=0)
     RATE_LIMIT_TOKEN_PER_IP_PER_MINUTE: int = Field(default=20, gt=0)
     RATE_LIMIT_PAYMENT_PER_MINUTE: int = Field(default=10, gt=0)
     RATE_LIMIT_PAYMENT_STATUS_PER_MINUTE: int = Field(default=120, gt=0)
@@ -217,11 +218,11 @@ class Settings(BaseSettings):
     # has a price).
     SALES_OPEN_AT: datetime | None = None
     # Until when a student may change the size of the shirt on the account page: an ISO
-    # 8601 date with a timezone. By default the start of the event, so the change is
-    # always open until it is set to the day the shirts are ordered. Empty or unset:
-    # the default. It never stops the choice at checkout, which is always required.
+    # 8601 date with a timezone, included. By default the eve of the event, so the
+    # change is open until the panel (or this variable) sets the day the shirts are
+    # ordered. Empty or unset: the default. It never stops the choice at checkout.
     SHIRT_SIZE_CHANGE_UNTIL: datetime = datetime(
-        2027, 4, 1, tzinfo=timezone(timedelta(hours=1))
+        2027, 3, 31, 23, 59, 59, tzinfo=timezone(timedelta(hours=1))
     )
     # Stripe MB WAY (PaymentIntents API). A sandbox key starts with sk_test_, a real
     # one with sk_live_; a restricted key (rk_) works too.

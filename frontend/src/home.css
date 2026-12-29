@@ -704,98 +704,82 @@ body[data-page="inicio"] .programme-preview__item:nth-child(4) {
 body[data-page="inicio"] .home-programme > .motion-section__trace {
   display: none;
 }
-/* Parceiros: um cartão por logótipo, nas cores originais sobre uma placa branca, com o nome por baixo. */
-/* Em linhas (e não em grelha) para a última linha, quando fica incompleta, aparecer centrada. As colunas são 4 (computador),
-   3 (tablet) e 2 (telemóvel); a largura de cada cartão é a da sua coluna. */
-html body[data-page="inicio"][data-page] main .home-partners__grid {
-  --partner-cols: 4;
-  --partner-gap: 16px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: var(--partner-gap);
+/* Patrocinadores e parceiros por nível: a etiqueta à esquerda e até 4 cartões brancos por linha (3 no tablet,
+   2 no telemóvel, com a etiqueta por cima). O contorno e a etiqueta mudam de cor com o nível. */
+html body[data-page="inicio"][data-page] main .home-partners__tiers {
+  display: grid;
+  gap: 28px;
   margin: 40px 0 0;
+}
+html body[data-page="inicio"][data-page] main .partner-tier {
+  --tier-color: var(--accent);
+  --tier-line: var(--line-accent);
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+html body[data-page="inicio"][data-page] main .partner-tier--diamond { --tier-color: #9fe2ff; --tier-line: #7fd4ff; }
+html body[data-page="inicio"][data-page] main .partner-tier--gold { --tier-color: #e5bf78; --tier-line: #e5bf78; }
+html body[data-page="inicio"][data-page] main .partner-tier--silver { --tier-color: #c9d3e0; --tier-line: #9aa8bc; }
+html body[data-page="inicio"][data-page] main .partner-tier--partner { --tier-line: #ffffff; }
+html body[data-page="inicio"][data-page] main .partner-tier__label {
+  margin: 4px 0 0;
+  color: var(--tier-color);
+  font: 700 12px/1.45 Montserrat, sans-serif;
+  letter-spacing: 0.14em;
+}
+html body[data-page="inicio"][data-page] main .partner-tier__grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 html body[data-page="inicio"][data-page] main .partner-card {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 0 0 calc((100% - (var(--partner-cols) - 1) * var(--partner-gap)) / var(--partner-cols));
-  min-width: 0;
-  padding: 16px 16px 0; /* sem folga em baixo: o nome ocupa o espaço até à borda e fica centrado nele */
-  border: 1px solid var(--line-accent);
-  border-radius: 10px;
-  background: var(--panel);
-  box-shadow: 0 18px 40px -26px rgba(0, 0, 0, 0.9);
-  overflow: hidden;
-}
-html body[data-page="inicio"][data-page] main .partner-card__logo {
   display: grid;
   place-items: center;
   height: 116px;
+  min-width: 0;
   padding: 16px 18px;
-  border-radius: 8px;
+  border: 2px solid var(--tier-line);
+  border-radius: 10px;
   background: #ffffff;
+  box-shadow: 0 18px 40px -26px rgba(0, 0, 0, 0.9);
 }
-/* Sombra azul-escura fraca por cima da placa branca e do logótipo, para a placa não ofuscar (0.10; mais alto = mais escuro). */
-html body[data-page="inicio"][data-page] main .partner-card__logo {
-  position: relative;
-}
-html body[data-page="inicio"][data-page] main .partner-card__logo::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: rgba(5, 13, 33, 0.05);
-  pointer-events: none;
-}
-html body[data-page="inicio"][data-page] main .partner-card__logo svg {
+html body[data-page="inicio"][data-page] main .partner-card img {
   display: block;
   width: 100%;
   height: 100%;
+  min-height: 0;
+  object-fit: contain;
 }
-/* O nome ocupa todo o espaço que sobra por baixo do logótipo (os cartões da mesma linha têm a mesma altura) e fica centrado nele,
-   na horizontal e na vertical, quer tenha uma linha ou duas. */
-html body[data-page="inicio"][data-page] main .partner-card__name {
-  display: flex;
-  flex: 1 1 auto;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  padding: 14px 2px;
-  text-align: center;
-  color: var(--muted);
-  font: 700 11px/1.45 Montserrat, sans-serif;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-@media (hover: hover) and (pointer: fine) {
-  html body[data-page="inicio"][data-page] main .partner-card {
-    transition: border-color 0.2s ease, transform 0.2s ease;
-  }
-  html body[data-page="inicio"][data-page] main .partner-card:hover {
-    border-color: var(--accent);
-    transform: translateY(-2px);
-  }
-}
-html body[data-page="inicio"][data-page] main .home-partners .actions {
-  margin-top: 32px;
+/* Sombra azul-escura fraca por cima do cartão branco, para não ofuscar. */
+html body[data-page="inicio"][data-page] main .partner-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: rgba(5, 13, 33, 0.05);
+  pointer-events: none;
 }
 @media (max-width: 900px) {
-  html body[data-page="inicio"][data-page] main .home-partners__grid {
-    --partner-cols: 3;
+  html body[data-page="inicio"][data-page] main .partner-tier {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  html body[data-page="inicio"][data-page] main .partner-tier__grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 @media (max-width: 620px) {
-  html body[data-page="inicio"][data-page] main .home-partners__grid {
-    --partner-cols: 2;
-    --partner-gap: 12px;
+  html body[data-page="inicio"][data-page] main .partner-tier__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
-  html body[data-page="inicio"][data-page] main .partner-card { padding: 12px 12px 0; }
-  html body[data-page="inicio"][data-page] main .partner-card__logo { height: 84px; padding: 12px; }
-  html body[data-page="inicio"][data-page] main .partner-card__name { padding: 10px 2px; font-size: 10px; letter-spacing: 0.08em; }
+  html body[data-page="inicio"][data-page] main .partner-card { height: 92px; padding: 12px; }
 }
 /* Caixa final: centrada na secção, com a mesma folga em cima e em baixo (como nas outras páginas). */
 html body[data-page="inicio"][data-page] main .home-closing {

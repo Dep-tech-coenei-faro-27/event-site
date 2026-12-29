@@ -10,6 +10,7 @@ from app.domains.admin.audit import purge_old_entries
 from app.domains.admin.reauth import purge_old as purge_old_reauth
 from app.domains.auth.models import ResetPasswordToken, RevokedToken
 from app.domains.payments.service import queue_missing_ticket_emails
+from app.domains.users.dietary import purge_dietary
 from app.domains.users.models import User
 
 
@@ -48,6 +49,7 @@ def main() -> None:
         ticket_emails = queue_missing_ticket_emails(db)
         audit_entries = purge_old_entries(db)
         purge_old_reauth(db)
+        dietary = purge_dietary(db)
     print(
         f"Deleted {deleted} unverified accounts "
         f"older than {settings.UNVERIFIED_ACCOUNT_TTL_DAYS} days "
@@ -55,7 +57,8 @@ def main() -> None:
         f"and {sessions} expired revoked sessions "
         f"and {emails} old queued emails "
         f"and queued {ticket_emails} missing ticket emails "
-        f"and deleted {audit_entries} admin log entries past their retention"
+        f"and deleted {audit_entries} admin log entries past their retention "
+        f"and {dietary} food restrictions no longer needed"
     )
 
 

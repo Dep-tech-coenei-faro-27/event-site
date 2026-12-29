@@ -1,0 +1,106 @@
+import { usePageMeta } from '../../utils/usePageMeta';
+import { moved } from '../moved';
+import PageHero from '../PageHero';
+import ConfirmDialog from '../ui/ConfirmDialog';
+import ContentList from '../ui/ContentList';
+import MediaRow from '../ui/MediaRow';
+import { useContentEditor } from '../useContentEditor';
+import PartnerDialog from './PartnerDialog';
+import {
+  TIERS,
+  addPartner,
+  listPartners,
+  removePartner,
+  reorderTier,
+  updatePartner,
+  type Partner,
+  type PartnerDraft,
+  type PartnerList,
+  type Tier,
+} from './partnersApi';
+
+type Open = { mode: 'add' } | { mode: 'edit' | 'remove'; partner: Partner };
+
+/** As empresas da página inicial, por nível. Só quem tem `content.partners` chega aqui. */
+export default function PartnersPage() {
+  usePageMeta('Parceiros · Painel ENEI 2027', 'Os patrocinadores e parceiros do site.');
+  const editor = useContentEditor<PartnerList, Open>(listPartners);
+  const { list, open, show, close, busy, dialogError, run } = editor;
+
+  const save = (draft: PartnerDraft) => {
+    const editing = open?.mode === 'edit' ? open.partner : null;
+    void run(() => (editing ? updatePartner(editing.id, draft) : addPartner(draft)), 'Guardado. Já aparece no site.');
+  };
+
+  const move = (tier: Tier, ids: number[], index: number, step: -1 | 1) =>
+    void run(() => reorderTier(tier, moved(ids, index, step)), 'Ordem guardada.', 'page');
+
+  return (
+    <>
+      <PageHero title="Parceiros">Os patrocinadores e parceiros da página inicial, por nível e pela ordem em que aparecem.</PageHero>
+      <ContentList
+        title="Empresas"
+        addLabel="Adicionar empresa"
+        onAdd={() => show({ mode: 'add' })}
+        editor={editor}
+        errorTitle="Não foi possível carregar as empresas."
+      >
+        {list?.partners.length === 0 && <p className="note">Ainda não há empresas: a secção não aparece no site.</p>}
+
+        {TIERS.map((tier) => {
+          const companies = list?.partners.filter((partner) => partner.tier === tier.key) ?? [];
+          if (companies.length === 0) return null;
+          const ids = companies.map((partner) => partner.id);
+          return (
+            <div key={tier.key} className="adm-cfp-group">
+              <h3>
+                {tier.label} <span>({companies.length})</span>
+              </h3>
+              <ul className="adm-cfp-people" aria-label={tier.label}>
+                {companies.map((partner, index) => (
+                  <MediaRow
+                    key={partner.id}
+                    name={partner.name}
+                    busy={busy}
+                    first={index === 0}
+                    last={index === companies.length - 1}
+                    onMove={(step) => move(tier.key, ids, index, step)}
+                    image={<img src={partner.imageUrl} alt="" width={partner.width} height={partner.height} />}
+                    detail={`${partner.width} × ${partner.height} píxeis`}
+                    onRemove={() => show({ mode: 'remove', partner })}
+                    onEdit={() => show({ mode: 'edit', partner })}
+                  />
+                ))}
+              </ul>
+            </div>
+          );
+        })}
+      </ContentList>
+
+      {list && (open?.mode === 'add' || open?.mode === 'edit') && (
+        <PartnerDialog
+          partner={open.mode === 'edit' ? open.partner : null}
+          limits={list}
+          busy={busy}
+          error={dialogError}
+          onSave={save}
+          onEdit={editor.clearDialogError}
+          onCancel={close}
+        />
+      )}
+
+      {open?.mode === 'remove' && (
+        <ConfirmDialog
+          title="Remover empresa"
+          confirmLabel="Remover"
+          danger
+          busy={busy}
+          error={dialogError}
+          onCancel={close}
+          onConfirm={() => void run(() => removePartner(open.partner.id), 'Empresa removida.')}
+          description={<p className="m-0">{open.partner.name} e o logótipo deixam de aparecer no site.</p>}
+        />
+      )}
+    </>
+  );
+}
