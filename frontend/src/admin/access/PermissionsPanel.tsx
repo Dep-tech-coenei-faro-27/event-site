@@ -7,7 +7,7 @@ import LoadStatus from '../ui/LoadStatus';
 import SelectMenu from '../ui/SelectMenu';
 import { BTN_PRIMARY, BTN_SECONDARY, H2, PANEL } from '../ui/styles';
 import { useServerData } from '../useServerData';
-import { PERMISSION_CATEGORIES, PERMISSION_LINES, levelText, type PermissionLine } from './permissionCatalog';
+import { PERMISSION_CATEGORIES, PERMISSION_LINES, levelText, permissionLine, type PermissionLine } from './permissionCatalog';
 import { EDITABLE_DEPARTMENTS, getPermissions, savePermissions, type PermissionChange } from './permissionsApi';
 
 interface PermissionsPanelProps {
@@ -18,11 +18,11 @@ interface PermissionsPanelProps {
 const cell = (department: Department, item: string) => `${department}:${item}`;
 const changesText = (n: number) => (n === 1 ? '1 alteração' : `${n} alterações`);
 
-const readPermissions = () => getPermissions();
-
 /** Permissões: o que cada departamento vê e faz, por categorias. Marca-se e grava-se tudo junto. */
 export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPanelProps) {
-  const { data: levels, error, reload, retry, replace } = useServerData(readPermissions);
+  const { data, error, reload, retry, replace } = useServerData(getPermissions);
+  const levels = data?.levels;
+  const soon = new Set(data?.soon);
   /** Só o que foi marcado e ainda não se gravou. */
   const [draft, setDraft] = useState<Record<string, number>>({});
   const [department, setDepartment] = useState<Department>(EDITABLE_DEPARTMENTS[0]);
@@ -43,9 +43,10 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
 
   const saved = (dept: Department, item: string) => levels?.[dept]?.[item] ?? 0;
   const value = (dept: Department, item: string) => draft[cell(dept, item)] ?? saved(dept, item);
+  const isChanged = (dept: Department, item: string) => value(dept, item) !== saved(dept, item);
   const changes: PermissionChange[] = levels
     ? EDITABLE_DEPARTMENTS.flatMap((dept) =>
-        PERMISSION_LINES.filter(({ id }) => value(dept, id) !== saved(dept, id)).map(({ id }) => ({
+        PERMISSION_LINES.filter(({ id }) => isChanged(dept, id)).map(({ id }) => ({
           department: dept,
           item: id,
           was: saved(dept, id),
@@ -92,16 +93,16 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
   const line = (item: PermissionLine) => (
     <fieldset
       key={item.id}
-      className={`adm-perm-line${value(department, item.id) !== saved(department, item.id) ? ' is-changed' : ''}`}
+      className={`adm-perm-line${isChanged(department, item.id) ? ' is-changed' : ''}`}
       disabled={item.fixed}
     >
       <legend className="sr-only">
         {item.name}
-        {item.fixed ? ' (fixo)' : item.soon ? ' (em breve)' : ''}
+        {item.fixed ? ' (fixo)' : soon.has(item.id) ? ' (em breve)' : ''}
       </legend>
       <span className="adm-perm-name" aria-hidden="true">
         {item.name}
-        {(item.fixed || item.soon) && <small>{item.fixed ? 'fixo' : 'em breve'}</small>}
+        {(item.fixed || soon.has(item.id)) && <small>{item.fixed ? 'fixo' : 'em breve'}</small>}
       </span>
       <div className="adm-perm-boxes">
         {item.boxes.map((label, box) => (
@@ -148,7 +149,7 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
 
           {PERMISSION_CATEGORIES.map(({ title: category, lines }) => {
             const given = lines.filter((item) => value(department, item.id) > 0).length;
-            const changed = lines.filter((item) => value(department, item.id) !== saved(department, item.id)).length;
+            const changed = lines.filter((item) => isChanged(department, item.id)).length;
             return (
               <details className="adm-perm-cat" key={category}>
                 <summary>
@@ -200,7 +201,7 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
           description={
             <ul className="adm-perm-list">
               {changes.map((change) => {
-                const item = PERMISSION_LINES.find(({ id }) => id === change.item)!;
+                const item = permissionLine(change.item)!;
                 return (
                   <li key={cell(change.department, change.item)}>
                     <strong>{departmentLabel(change.department)}</strong> · {item.name}: {levelText(item, change.was)} →{' '}

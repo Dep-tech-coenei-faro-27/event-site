@@ -1,4 +1,4 @@
-from fastapi import Depends, HTTPException, Query, status
+from fastapi import Depends, HTTPException, Query, Request, status
 from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
@@ -14,6 +14,7 @@ from app.domains.admin.dependencies import (
     AdminRouter,
     StaffSession,
     ensure_recent_password,
+    lines_not_in_use,
     require,
     require_any_staff,
     require_recent_password,
@@ -232,14 +233,22 @@ def revoke_access(
     )
 
 
+def _permission_levels(request: Request, db: Session) -> PermissionLevelsRead:
+    return PermissionLevelsRead(
+        levels=permission_levels.all_levels(db),
+        soon=lines_not_in_use(request.app),
+    )
+
+
 @router.get("/permissions", response_model=PermissionLevelsRead)
 def get_department_permissions(
+    request: Request,
     staff: StaffSession = Depends(require(Permission.ACCESS_MANAGE)),
     db: Session = Depends(get_db),
 ) -> PermissionLevelsRead:
     """What each department may do, line by line (President and Tech always do
     everything and are not listed)."""
-    return PermissionLevelsRead(levels=permission_levels.all_levels(db))
+    return _permission_levels(request, db)
 
 
 @router.put(
@@ -248,6 +257,7 @@ def get_department_permissions(
     openapi_extra=audited(AuditAction.ACCESS_PERMISSIONS),
 )
 def change_department_permissions(
+    request: Request,
     payload: PermissionChangeRequest,
     staff: StaffSession = Depends(require(Permission.ACCESS_MANAGE)),
     _recent: StaffSession = Depends(require_recent_password),
@@ -264,7 +274,7 @@ def change_department_permissions(
     except access_service.AccessError as error:
         db.rollback()
         raise _refuse(error) from None
-    return PermissionLevelsRead(levels=permission_levels.all_levels(db))
+    return _permission_levels(request, db)
 
 
 def _user_target(row: AdminAuditLog) -> int | None:

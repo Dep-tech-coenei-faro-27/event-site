@@ -1,16 +1,19 @@
 """Changing from the panel what a department may do: the routes, the safeguards, the
 effect on the next request and the audit trail."""
 
+import re
 import threading
 import time
+from pathlib import Path
 
 import pytest
-from fastapi import status
+from fastapi import APIRouter, Depends, FastAPI, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.domains.admin import permission_levels
+from app.domains.admin import permission_levels, site_settings
 from app.domains.admin.access import AccessError
+from app.domains.admin.dependencies import lines_not_in_use, require
 from app.domains.admin.models import AdminAuditLog, DepartmentPermission
 from app.domains.admin.permission_levels import Change
 from app.domains.admin.permissions import (
@@ -20,6 +23,7 @@ from app.domains.admin.permissions import (
     Department,
     Permission,
 )
+from app.main import app
 from tests.admin_helpers import (
     another_client,
     confirm_password,
@@ -433,3 +437,63 @@ def test_two_people_saving_the_same_line_at_once_do_not_overwrite(
 
     assert results == {"first": "ok", "second": "permissions_changed"}
     assert _rows(db_session) == {("comercial", "people", 1)}
+
+
+def test_a_line_is_soon_until_a_route_asks_for_it(monkeypatch):
+    monkeypatch.setattr(site_settings, "SETTINGS", {})
+    site = FastAPI()
+    assert lines_not_in_use(site) == list(EDITABLE)
+
+    panel = APIRouter(prefix="/api/admin")
+
+    @panel.get("/checkin", dependencies=[Depends(require(Permission.CHECKIN_SCAN))])
+    def checkin(): ...
+
+    # Outside the panel it does not count.
+    @site.get("/api/badges", dependencies=[Depends(require(Permission.BADGES_MANAGE))])
+    def badges(): ...
+
+    site.include_router(panel)
+
+    assert lines_not_in_use(site) == [x for x in EDITABLE if x != "checkin"]
+
+
+def test_a_setting_also_takes_a_line_out_of_soon(monkeypatch):
+    spec = site_settings.SettingSpec(
+        "test_checkin_closes_at",
+        "datetime",
+        read=Permission.CHECKIN_SCAN,
+        write=Permission.CHECKIN_SCAN,
+        label="Test",
+    )
+    monkeypatch.setattr(site_settings, "SETTINGS", {spec.key: spec})
+
+    assert lines_not_in_use(FastAPI()) == [x for x in EDITABLE if x != "checkin"]
+
+
+def test_no_line_is_soon_while_the_code_already_uses_it():
+    """A permission checked only inside a function would leave its line «em breve»
+    while it already does something."""
+    used = {
+        name
+        for file in (Path(__file__).resolve().parents[1] / "app").rglob("*.py")
+        if file.name != "permissions.py"
+        for name in re.findall(r"\bPermission\.([A-Z_]+)\b", file.read_text("utf-8"))
+    }
+
+    wrong = [
+        line
+        for line in lines_not_in_use(app)
+        if used & {permission.name for box in EDITABLE[line] for permission in box}
+    ]
+
+    assert wrong == []
+
+
+def test_the_list_says_which_lines_open_nothing_yet(auth_client, db_session):
+    _boss(auth_client, db_session)
+
+    soon = auth_client.get(URL).json()["soon"]
+
+    assert soon == lines_not_in_use(app)
+    assert "agenda" not in soon
