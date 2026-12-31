@@ -301,7 +301,7 @@ describe('Estudantes: recusar', () => {
     await openPage({ 'POST /admin/students/proofs/31/reject': () => json(500, { detail: 'boom' }) });
     fireEvent.click(screen.getByRole('button', { name: 'Recusar o comprovativo de Ana Silva' }));
     const box = await dialog('Recusar o comprovativo');
-    fireEvent.change(within(box).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.change(within(box).getByLabelText('Motivo'), { target: { value: 'unreadable' } });
     fireEvent.click(within(box).getByRole('button', { name: 'Recusar' }));
     expect((await within(box).findByRole('alert')).textContent).toBe('Não foi possível concluir. Tenta novamente.');
   });

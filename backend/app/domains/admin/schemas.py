@@ -205,6 +205,10 @@ class SessionRead(BaseModel):
     departments: list[Department]
 
 
+# The reason written by hand with ``other`` (see ``written_reason``).
+MAX_NOTE_CHARS = 200
+
+
 # The reasons a proof can be turned down for. Nothing is sent to the person (decided on
 # 6/12): the reason is kept in the audit log, so the team knows why later.
 RejectReason = Literal[
@@ -266,6 +270,7 @@ class StudentProofRejectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     reason_code: RejectReason
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
 
 class StudentProofDecision(BaseModel):
@@ -485,11 +490,12 @@ RefundReason = Literal["no_seat", "duplicate", "site_error", "other"]
 
 
 class PaymentRefundRequest(BaseModel):
-    """Why the money goes back: a closed list, so the log never holds free text."""
+    """Why the money goes back: from a list; ``note`` says which, with ``other``."""
 
     model_config = ConfigDict(extra="forbid")
 
     reason: RefundReason
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
 
 class PaymentRefunded(BaseModel):
@@ -538,7 +544,7 @@ PartialRefundReason = Literal["cannot_attend", "personal_or_health", "other"]
 
 class PartialRefundRequest(BaseModel):
     """A part of the money goes back, and the ticket is taken away. The reason is from
-    a closed list (the log never holds free text); ``requested_on`` is the day the
+    a list (``note`` says which, with ``other``); ``requested_on`` is the day the
     person asked by email, which is what the deadline counts."""
 
     model_config = ConfigDict(extra="forbid")
@@ -546,6 +552,7 @@ class PartialRefundRequest(BaseModel):
     amount_cents: int = Field(gt=0, le=1_000_000)
     reason: PartialRefundReason
     requested_on: date
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
 
 class PartialRefunded(BaseModel):
@@ -576,12 +583,13 @@ CancelTicketReason = Literal[
 
 
 class TicketCancelRequest(BaseModel):
-    """Why the ticket is taken away: a closed list, so the audit log never holds free
-    text (which could hold a name or an email)."""
+    """Why the ticket is taken away: from a list; ``note`` says which, with
+    ``other``."""
 
     model_config = ConfigDict(extra="forbid")
 
     reason: CancelTicketReason
+    note: str | None = Field(default=None, max_length=MAX_NOTE_CHARS)
 
 
 class TicketCancelled(BaseModel):

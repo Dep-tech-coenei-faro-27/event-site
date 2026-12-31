@@ -223,11 +223,12 @@ export default function StudentsPage() {
             label: 'Motivo',
             placeholder: 'Escolhe o motivo',
             options: REJECT_REASONS,
+            written: true,
             hint: 'Fica no registo de ações. A pessoa não recebe nenhum email: vê no site que o comprovativo foi recusado e pode enviar outro.',
           }}
-          onConfirm={(reason) =>
+          onConfirm={(reason, note) =>
             void decide(
-              () => rejectProof(rejecting.id, reason),
+              () => rejectProof(rejecting.id, reason, note),
               `Recusaste o comprovativo de ${rejecting.name} (${rejectReasonLabel(reason).toLowerCase()}).`,
             )
           }

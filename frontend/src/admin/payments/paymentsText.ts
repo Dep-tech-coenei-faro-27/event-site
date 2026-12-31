@@ -27,7 +27,7 @@ export const paymentTicketLabel = (status: string | null): string => (status ===
 const PROVIDERS: Record<string, string> = { stripe: 'Stripe' };
 export const providerLabel = (provider: string): string => PROVIDERS[provider] ?? provider;
 
-/** Os motivos de um reembolso: o valor é o que o servidor aceita (lista fechada, sem texto livre). */
+/** Os motivos de um reembolso: o valor é o que o servidor aceita; só com «Outro motivo» se escreve qual. */
 export const REFUND_REASONS = [
   { value: 'no_seat', label: 'Sem lugar (já tinha bilhete ou esgotou)' },
   { value: 'duplicate', label: 'Pagamento duplicado' },
@@ -51,7 +51,7 @@ export const personLabel = (payment: Pick<PaymentRow, 'personName' | 'personId' 
   payment.contactHidden || !payment.personName ? `Conta n.º ${payment.personId}` : payment.personName;
 
 
-/** Os motivos de um reembolso parcial (lista fechada, sem texto livre). */
+/** Os motivos de um reembolso parcial; só com «Outro motivo» se escreve qual. */
 export const PARTIAL_REFUND_REASONS = [
   { value: 'cannot_attend', label: 'Não pode vir' },
   { value: 'personal_or_health', label: 'Motivo pessoal ou de saúde' },

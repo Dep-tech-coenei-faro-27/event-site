@@ -111,9 +111,35 @@ describe('Pagamento: retirar o bilhete', () => {
 
   it('já retirado: diz que já estava', async () => {
     await open({ [CANCEL]: () => json(200, { ...done, already_cancelled: true }) });
-    const dialog = await choose('other');
+    const dialog = await choose('dispute_lost');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Retirar o bilhete' }));
     await screen.findByText('Este bilhete já estava retirado.');
+  });
+
+  it('«Outro motivo» abre uma caixa obrigatória e o texto vai no pedido', async () => {
+    const { calls } = await open({ [CANCEL]: () => json(200, done) });
+    const dialog = await choose('other');
+    const confirm = within(dialog).getByRole('button', { name: 'Retirar o bilhete' }) as HTMLButtonElement;
+    const box = within(dialog).getByLabelText('Qual é o motivo?');
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: '   ' } });
+    expect(confirm.disabled).toBe(true);
+    fireEvent.change(box, { target: { value: ' Pedido da direção ' } });
+    expect(confirm.disabled).toBe(false);
+    fireEvent.click(confirm);
+    await screen.findByText('Bilhete retirado. O lugar ficou livre.');
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ reason: 'other', note: 'Pedido da direção' });
+  });
+
+  it('o que se escreveu não segue com um motivo da lista', async () => {
+    const { calls } = await open({ [CANCEL]: () => json(200, done) });
+    const dialog = await choose('other');
+    fireEvent.change(within(dialog).getByLabelText('Qual é o motivo?'), { target: { value: 'Pedido da direção' } });
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'dispute_lost' } });
+    expect(within(dialog).queryByLabelText('Qual é o motivo?')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Retirar o bilhete' }));
+    await screen.findByText('Bilhete retirado. O lugar ficou livre.');
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ reason: 'dispute_lost' });
   });
 
   it.each([
@@ -121,7 +147,7 @@ describe('Pagamento: retirar o bilhete', () => {
     [409, 'no_ticket_to_cancel', 'Este pagamento não tem nenhum bilhete para retirar.'],
   ])('o erro %s fica no diálogo, em português, e dá para tentar outra vez', async (status, code, message) => {
     await open({ [CANCEL]: error(status, code, 'x') });
-    const dialog = await choose('other');
+    const dialog = await choose('dispute_lost');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Retirar o bilhete' }));
     await within(dialog).findByText(message);
     expect((within(dialog).getByRole('button', { name: 'Retirar o bilhete' }) as HTMLButtonElement).disabled).toBe(false);
@@ -132,14 +158,14 @@ describe('Pagamento: retirar o bilhete', () => {
     await open({
       [CANCEL]: () => new Response(JSON.stringify({ detail: { code: 'rate_limited', message: 'x' } }), { status: 429, headers: { 'Retry-After': '30' } }),
     });
-    const dialog = await choose('other');
+    const dialog = await choose('dispute_lost');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Retirar o bilhete' }));
     await within(dialog).findByText(/dentro de 30 segundos/);
   });
 
   it('uma resposta que não é a esperada manda atualizar a página', async () => {
     await open({ [CANCEL]: () => json(200, { ok: true }) });
-    const dialog = await choose('other');
+    const dialog = await choose('dispute_lost');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Retirar o bilhete' }));
     await within(dialog).findByText(/Atualiza a página para ver o estado do bilhete/);
   });

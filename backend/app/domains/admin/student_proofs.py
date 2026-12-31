@@ -38,6 +38,7 @@ from app.domains.admin.schemas import (
     StudentProofList,
     StudentProofRejectRequest,
 )
+from app.domains.admin.written_reason import written_note
 from app.domains.students import service
 from app.domains.students.institutions import (
     institution_by_key,
@@ -279,6 +280,7 @@ def reject_proof(
     sends nothing to the person: the reason stays in the audit log."""
     _limit(db, staff)
     _waiting_proof(db, proof_id, staff)
+    note = written_note(payload.reason_code, payload.note)
 
     def write_entry(session: Session) -> None:
         record(
@@ -287,7 +289,7 @@ def reject_proof(
             actor=staff.user,
             target_type="student_proof",
             target_id=proof_id,
-            detail={"reason_code": payload.reason_code},
+            detail={"reason_code": payload.reason_code, **note},
         )
 
     try:

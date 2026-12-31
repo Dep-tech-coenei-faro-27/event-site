@@ -7,7 +7,7 @@ in the audit log because nothing read here is tax data (the page of a person wor
 same way).
 
 The one thing that changes money is ``POST /{reference}/refund`` (``payments.refund``,
-the password typed again, a reason from a closed list, always recorded). It uses the
+the password typed again, a reason from a list, always recorded). It uses the
 same ``refund_payment`` as the command line, which is safe to repeat.
 """
 
@@ -55,6 +55,7 @@ from app.domains.admin.search_terms import (
     read_terms,
     time_bounds,
 )
+from app.domains.admin.written_reason import written_note
 from app.domains.payments.gateway import (
     MBWayGateway,
     PaymentGatewayError,
@@ -574,8 +575,10 @@ def refund(
         )
         is not None
     )
+    note = written_note(payload.reason, payload.note)
     detail = {
         "reason": payload.reason,
+        **note,
         "amount_cents": amount_cents,
         "ticket_cancelled": ticket_cancelled,
     }
@@ -599,7 +602,7 @@ def refund(
             actor=staff.user,
             target_type="payment",
             target_id=reference,
-            detail={"reason": payload.reason, "amount_cents": amount_cents},
+            detail={"reason": payload.reason, **note, "amount_cents": amount_cents},
         )
         db.commit()
         raise _error(

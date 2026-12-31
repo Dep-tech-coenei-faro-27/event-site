@@ -166,11 +166,11 @@ export interface PaymentRefunded {
 }
 
 /**
- * Devolve o dinheiro de um pagamento pelo Stripe (`payments.refund`). O motivo vem de uma lista fechada.
+ * Devolve o dinheiro de um pagamento pelo Stripe (`payments.refund`). O motivo vem de uma lista; `note` diz qual, com `other`.
  * Pede a palavra-passe outra vez se já passaram 5 minutos (o diálogo é o de `adminApi`).
  */
-export const refundPayment = (reference: string, reason: string) =>
-  adminApi.post<unknown>(`/payments/${encodeURIComponent(reference)}/refund`, { reason }).then((raw): PaymentRefunded => {
+export const refundPayment = (reference: string, reason: string, note?: string) =>
+  adminApi.post<unknown>(`/payments/${encodeURIComponent(reference)}/refund`, { reason, note }).then((raw): PaymentRefunded => {
     if (!isObject(raw) || raw.status !== 'refunded') throw new InvalidResponseError('refund');
     return {
       reference: text(raw.reference, 'reference'),
@@ -196,6 +196,8 @@ export interface PartialRefundRequest {
   amountCents: number;
   /** `cannot_attend`, `personal_or_health` ou `other`. */
   reason: string;
+  /** Qual é o motivo, só com `other` (e não vai quando se retoma um pedido a meio). */
+  note?: string;
   /** O dia em que a pessoa pediu por email (AAAA-MM-DD). */
   requestedOn: string;
 }
@@ -208,7 +210,7 @@ export const partialRefundPayment = (reference: string, request: PartialRefundRe
   adminApi
     .post<unknown>(
       `/payments/${encodeURIComponent(reference)}/partial-refund`,
-      { amount_cents: request.amountCents, reason: request.reason, requested_on: request.requestedOn },
+      { amount_cents: request.amountCents, reason: request.reason, note: request.note, requested_on: request.requestedOn },
       { idempotencyKey: key },
     )
     .then((raw): PaymentPartRefunded => {

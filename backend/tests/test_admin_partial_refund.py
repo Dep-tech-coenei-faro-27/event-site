@@ -356,7 +356,11 @@ def test_the_reason_comes_from_the_closed_list_and_nothing_else_is_accepted(
 def test_each_reason_is_accepted(auth_client, db_session, shop, stripe, reason):
     treasurer(auth_client, db_session)
 
-    assert send(auth_client, body={**BODY, "reason": reason}).status_code == 200
+    body = {**BODY, "reason": reason}
+    if reason == "other":
+        body["note"] = "Pedido da direção"
+
+    assert send(auth_client, body=body).status_code == 200
 
 
 # --- the key ------------------------------------------------------------------------
@@ -1091,3 +1095,37 @@ def test_the_seat_is_free_again_and_the_person_can_buy_another_ticket(
     )
     db_session.commit()  # the unique index of active tickets does not object
     assert transaction(db_session, OTHER).status is TransactionStatus.CONFIRMED
+
+
+def test_other_needs_the_reason_written_before_anything_happens(
+    auth_client, db_session, shop, stripe
+):
+    treasurer(auth_client, db_session)
+
+    response = send(auth_client, body={**BODY, "reason": "other"})
+
+    assert response.json()["detail"]["code"] == "note_required"
+    assert stripe.calls == []
+    assert refunds(db_session) == []
+    assert entries(db_session, "payments.partial_refund") == []
+
+
+def test_the_written_reason_goes_to_the_log(auth_client, db_session, shop, stripe):
+    treasurer(auth_client, db_session)
+    body = {**BODY, "reason": "other", "note": "Pedido da direção"}
+
+    assert send(auth_client, body=body).status_code == 200
+
+    (entry,) = entries(db_session, "payments.partial_refund")
+    assert entry.detail["note"] == "Pedido da direção"
+
+
+def test_resuming_asks_for_no_text_again(auth_client, db_session, shop, stripe):
+    """The screen resumes with what the row holds, and the row holds no text."""
+    treasurer(auth_client, db_session)
+    idem = half_done(db_session, reason="other")
+
+    response = send(auth_client, body={**BODY, "reason": "other"}, idem=idem)
+
+    assert response.status_code == status.HTTP_200_OK, response.text
+    assert response.json()["resumed"] is True

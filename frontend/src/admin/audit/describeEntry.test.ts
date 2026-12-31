@@ -84,6 +84,17 @@ describe('describeEntry: cada ação numa frase', () => {
     expect(cancel.note).toBe('Motivo: Disputa perdida');
   });
 
+  it('com «Outro motivo», diz o que foi escrito', () => {
+    const note = 'Pedido da direção';
+    const of = (action: string, detail: Record<string, unknown>) => describeEntry(entry({ action, targetType: 'payment', targetId: 'ENEI-0000000401', detail })).note;
+    expect(of('tickets.cancel', { reason: 'other', note })).toBe(`Motivo: ${note}`);
+    expect(of('payments.refund_failed', { reason: 'other', note })).toBe(`Motivo: ${note}`);
+    expect(of('payments.partial_refund_failed', { reason: 'other', note })).toBe(`Motivo: ${note}`);
+    expect(of('students.proof_reject', { reason_code: 'other', note })).toBe(`Motivo: ${note}`);
+    // Os de antes não têm texto.
+    expect(of('tickets.cancel', { reason: 'other' })).toBe('Motivo: Outro motivo');
+  });
+
   it('conferir com o Stripe: diz-se quantos não batem', () => {
     const run = (problems: unknown) => describeEntry(entry({ action: 'payments.reconcile', targetType: 'reconcile_run', targetId: '4', detail: { problems, infos: 0 } }));
     expect(run(0).what).toBe('Conferiu os pagamentos com o Stripe');

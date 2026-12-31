@@ -354,7 +354,7 @@ describe('Pagamentos: reembolsar', () => {
     await openRefund({ [REFUND]: () => json(200, { ...done, ticket_cancelled: false, already_refunded: true }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'duplicate' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
     await screen.findByText('Este pagamento já estava reembolsado.');
   });
@@ -380,7 +380,7 @@ describe('Pagamentos: reembolsar', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'duplicate' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
     await within(dialog).findByText(/dentro de 30 segundos/);
   });
@@ -389,7 +389,7 @@ describe('Pagamentos: reembolsar', () => {
     await openRefund({ [REFUND]: () => json(200, { ok: true }) });
     fireEvent.click(await screen.findByRole('button', { name: 'Reembolsar…' }, SLOW));
     const dialog = await screen.findByRole('dialog');
-    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'duplicate' } });
     fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 45,94/ }));
     await within(dialog).findByText(/Confirma o estado do pagamento antes de repetir/);
   });
