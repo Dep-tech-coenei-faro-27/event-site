@@ -1,8 +1,12 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type MouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { lockPage } from './pageLock';
 
 // Os diálogos abertos, do mais antigo para o mais recente: só o de cima prende o foco.
 const stack: string[] = [];
+
+// O bloqueio é um só para todos os diálogos abertos, seja qual for a ordem em que fecham.
+let unlockPage: (() => void) | null = null;
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -39,8 +43,7 @@ export default function Dialog({ title, description, children, footer, closable 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     stack.push(id);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    unlockPage ??= lockPage();
 
     const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
     (initialFocus?.current ?? first ?? box.current)?.focus();
@@ -57,7 +60,10 @@ export default function Dialog({ title, description, children, footer, closable 
     return () => {
       document.removeEventListener('focusin', pullBack);
       stack.splice(stack.indexOf(id), 1);
-      if (stack.length === 0) document.body.style.overflow = previousOverflow;
+      if (stack.length === 0) {
+        unlockPage?.();
+        unlockPage = null;
+      }
       if (opener?.isConnected) opener.focus();
     };
     // Só ao abrir e ao fechar: o `initialFocus` é de quem abre.

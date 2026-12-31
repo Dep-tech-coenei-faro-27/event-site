@@ -14,7 +14,8 @@ import StatusMessage from './StatusMessage';
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  document.body.style.overflow = '';
+  // O que um teste puser como largura da página não passa para o seguinte.
+  Reflect.deleteProperty(document.documentElement, 'clientWidth');
 });
 
 function Opener({ closable = true }: { closable?: boolean }) {
@@ -31,15 +32,114 @@ function Opener({ closable = true }: { closable?: boolean }) {
   );
 }
 
+/** `fireEvent` devolve `false` quando alguém travou o que o browser ia fazer. */
+const moves = {
+  wheel: (target: Element, deltaY = 100) => fireEvent.wheel(target, { deltaY }),
+  key: (target: Element, key: string) => fireEvent.keyDown(target, { key }),
+};
+const open = () => fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
+const close = () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+const twoDialogs = (first: boolean, second: boolean) => (
+  <>
+    {first && <Dialog title="Um" onClose={() => {}} />}
+    {second && <Dialog title="Dois" onClose={() => {}} />}
+  </>
+);
+
+describe('Dialog: a página de trás com a barra de scroll à vista', () => {
+  // Sem `clientWidth` falso, o jsdom mede a página a 0: é como se houvesse barra.
+  it('não se toca na página: trava-se a roda e as teclas que a fariam andar', () => {
+    render(<Opener />);
+    open();
+    expect(document.documentElement.getAttribute('style') ?? '').toBe('');
+    expect(document.body.getAttribute('style') ?? '').toBe('');
+    const box = screen.getByRole('dialog');
+    const button = within(box).getByRole('button', { name: 'Fim' });
+    expect(moves.wheel(document.body)).toBe(false);
+    expect(moves.wheel(button)).toBe(false);
+    expect(moves.key(button, 'PageDown')).toBe(false);
+    expect(moves.key(button, 'ArrowUp')).toBe(false);
+    // O espaço carrega no botão e as setas andam dentro de um campo: isso continua.
+    expect(moves.key(button, ' ')).toBe(true);
+    expect(moves.key(within(box).getByLabelText('Campo'), 'ArrowDown')).toBe(true);
+    close();
+    expect(moves.wheel(document.body)).toBe(true);
+    expect(moves.key(document.body, 'PageDown')).toBe(true);
+  });
+
+  it('numa caixa de verificação só o espaço é dela; num botão de opção e num campo as setas também', () => {
+    render(
+      <Dialog title="Campos" onClose={() => {}}>
+        <input type="checkbox" aria-label="caixa" />
+        <input type="radio" aria-label="opção" />
+        <input type="date" aria-label="dia" />
+      </Dialog>,
+    );
+    const box = screen.getByLabelText('caixa');
+    expect(moves.key(box, ' ')).toBe(true);
+    expect(moves.key(box, 'ArrowDown')).toBe(false);
+    expect(moves.key(box, 'PageDown')).toBe(false);
+    expect(moves.key(screen.getByLabelText('opção'), 'ArrowDown')).toBe(true);
+    expect(moves.key(screen.getByLabelText('dia'), 'ArrowDown')).toBe(true);
+  });
+
+  it('o que tem scroll dentro do diálogo continua a andar, até ao fim', () => {
+    render(<Opener />);
+    open();
+    const box = screen.getByRole('dialog');
+    box.style.overflowY = 'auto';
+    Object.defineProperties(box, { scrollHeight: { value: 900 }, clientHeight: { value: 300 }, scrollTop: { value: 0, writable: true } });
+    const button = within(box).getByRole('button', { name: 'Fim' });
+    expect(moves.wheel(button, 100)).toBe(true);
+    expect(moves.wheel(button, -100)).toBe(false); // já está no topo: a página não anda em vez dele
+    expect(moves.key(button, 'PageDown')).toBe(true);
+    box.scrollTop = 600;
+    expect(moves.wheel(button, 100)).toBe(false);
+    expect(moves.wheel(button, -100)).toBe(true);
+  });
+
+  it('com dois abertos, só volta a andar quando fecham os dois, seja qual for a ordem', () => {
+    const view = render(twoDialogs(true, false));
+    view.rerender(twoDialogs(true, true));
+    view.rerender(twoDialogs(false, true)); // fecha primeiro o de baixo
+    expect(moves.wheel(document.body)).toBe(false);
+    view.rerender(twoDialogs(false, false));
+    expect(moves.wheel(document.body)).toBe(true);
+  });
+});
+
+describe('Dialog: a página de trás onde a barra de scroll não ocupa espaço', () => {
+  const noScrollbar = () => Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: window.innerWidth });
+
+  it('o `overflow` vai no `<html>`, e não no `<body>`, que soltaria a barra de topo e o menu', () => {
+    noScrollbar();
+    render(<Opener />);
+    open();
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('');
+    close();
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+
+  it('com dois abertos, só volta a andar quando fecham os dois', () => {
+    noScrollbar();
+    const view = render(twoDialogs(true, false));
+    view.rerender(twoDialogs(true, true));
+    view.rerender(twoDialogs(false, true));
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    view.rerender(twoDialogs(false, false));
+    expect(document.documentElement.style.overflow).toBe('');
+  });
+});
+
 describe('Dialog', () => {
-  it('tem papel, título e descrição ligados, e prende a página de trás', () => {
+  it('tem papel, título e descrição ligados', () => {
     render(<Opener />);
     fireEvent.click(screen.getByRole('button', { name: 'Abrir' }));
     const box = screen.getByRole('dialog', { name: 'Título' });
     expect(box.getAttribute('aria-modal')).toBe('true');
     expect(box.getAttribute('aria-describedby')).toBeTruthy();
     expect(document.getElementById(box.getAttribute('aria-describedby')!)?.textContent).toBe('Descrição');
-    expect(document.body.style.overflow).toBe('hidden');
   });
 
   it('o foco entra, dá a volta com Tab e Shift+Tab e fica lá dentro', () => {
@@ -66,7 +166,6 @@ describe('Dialog', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
-    expect(document.body.style.overflow).toBe('');
   });
 
   it('com closable falso, Esc não fecha', () => {
