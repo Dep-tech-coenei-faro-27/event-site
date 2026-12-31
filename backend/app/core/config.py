@@ -68,6 +68,9 @@ class Settings(BaseSettings):
     SMTP_TIMEOUT_SECONDS: int = Field(default=5, gt=0, le=60)
     # Emails the first server may send per UTC day (0: only its own refusal counts).
     SMTP_DAILY_LIMIT: int = Field(default=0, ge=0)
+    # Reminders (shirt size and the like) that may leave per UTC day, so that the quota
+    # of the day is left for tickets and account emails. 0 holds them all.
+    EMAIL_REMINDER_DAILY_LIMIT: int = Field(default=100, ge=0)
     # A second SMTP server, used when the first is over its quota or failing.
     SMTP2_HOST: str = ""
     SMTP2_PORT: int = 587

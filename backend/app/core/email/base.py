@@ -27,6 +27,10 @@ class EmailDeliveryError(RuntimeError):
         self.kind = kind
 
 
+class ReminderMustWaitError(RuntimeError):
+    """A reminder cannot leave today without using what is kept for other emails."""
+
+
 class EmailSender(ABC):
     """Reusable contract for sending HTML emails.
 

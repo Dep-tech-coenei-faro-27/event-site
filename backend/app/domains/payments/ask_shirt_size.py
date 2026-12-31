@@ -11,6 +11,9 @@ ticket while the first is still in the queue). Only the count is printed, never 
 name or an address. To remind whoever still has no size, run it again: the queue
 forgets sent emails after a week, so a run a week later asks again, and one within
 the week asks nobody twice.
+
+It is a reminder for the queue: it leaves after tickets and account emails, within the
+limit of reminders per day, and ``email_reminders`` keeps when each person got it.
 """
 
 import argparse
@@ -57,7 +60,13 @@ def queue_shirt_size_emails(db: Session) -> int:
             continue
         html, text = build_shirt_size_email(user.name)
         enqueue_email(
-            db, user.email, SHIRT_SIZE_SUBJECT, html, text_body=text, dedupe_key=key
+            db,
+            user.email,
+            SHIRT_SIZE_SUBJECT,
+            html,
+            text_body=text,
+            dedupe_key=key,
+            reminder=(user.id, "shirt"),
         )
         queued += 1
     return queued

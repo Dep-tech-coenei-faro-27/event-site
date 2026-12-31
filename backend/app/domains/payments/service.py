@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.email.models import EmailOutbox
+from app.core.email.models import PRIORITY_TICKET, EmailOutbox
 from app.core.email.outbox import enqueue_email
 from app.core.email.templates import (
     TICKET_EMAIL_SUBJECT,
@@ -782,6 +782,7 @@ def _queue_ticket_email(
         text_body=text,
         inline_images={TICKET_QR_CID: render_qr_png(ticket.qr_payload)},
         dedupe_key=dedupe_key or f"ticket:{ticket.id}",
+        priority=PRIORITY_TICKET,
     )
 
 

@@ -4,7 +4,8 @@ The free plans of email providers allow a few hundred emails a day, fewer than t
 first day of ticket sales needs. ``FailoverEmailSender`` sends through the primary
 transport and moves to the fallback when the primary refuses for its daily quota
 (or reaches ``daily_limit``), until midnight UTC, or when the primary server fails
-for one email. A refused recipient never goes to the fallback.
+for one email. A refused recipient never goes to the fallback, and neither does a
+reminder (``send_reminder_html``): the second quota is kept for the other emails.
 
 The count of each day is kept in ``email_transport_usage`` so that every worker
 (one per backend process, plus the command) sees the same quota.
@@ -18,13 +19,20 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.email.base import EmailDeliveryError, EmailSender, mask_email
+from app.core.email.base import (
+    EmailDeliveryError,
+    EmailSender,
+    ReminderMustWaitError,
+    mask_email,
+)
 from app.core.email.models import EmailTransportUsage
 
 logger = logging.getLogger(__name__)
 
 PRIMARY = "primary"
 FALLBACK = "fallback"
+# Not a server: the reminders of the day, counted the same way.
+REMINDER = "reminder"
 
 
 def _now() -> datetime:
@@ -63,14 +71,19 @@ def _add(db: Session, transport: str, day: date, delta: int) -> None:
 
 
 def reserve_primary(db: Session, day: date, daily_limit: int) -> bool:
-    """Take one send of the primary's day, or say that the day is used up.
+    """Take one send of the primary's day, or say that the day is used up."""
+    return reserve(db, PRIMARY, day, daily_limit)
+
+
+def reserve(db: Session, transport: str, day: date, daily_limit: int) -> bool:
+    """Take one of the ``daily_limit`` sends of ``transport`` on ``day``.
 
     The check and the increment are one ``UPDATE``, so two workers can never both
     take the last send of the day.
     """
-    _ensure_row(db, PRIMARY, day)
+    _ensure_row(db, transport, day)
     conditions = [
-        EmailTransportUsage.transport == PRIMARY,
+        EmailTransportUsage.transport == transport,
         EmailTransportUsage.day == day,
         EmailTransportUsage.exhausted_at.is_(None),
     ]
@@ -99,6 +112,23 @@ def mark_primary_exhausted(db: Session, day: date, when: datetime) -> None:
         .execution_options(synchronize_session=False)
     )
     db.commit()
+
+
+def give_back(db: Session, transport: str, day: date) -> None:
+    """Return a send that was reserved and did not happen."""
+    _add(db, transport, day, -1)
+
+
+def sent_on(db: Session, transport: str, day: date) -> int:
+    return (
+        db.scalar(
+            select(EmailTransportUsage.sent).where(
+                EmailTransportUsage.transport == transport,
+                EmailTransportUsage.day == day,
+            )
+        )
+        or 0
+    )
 
 
 def usage_on(db: Session, day: date) -> dict[str, object]:
@@ -181,6 +211,40 @@ class FailoverEmailSender(EmailSender):
         self.fallback.send_html(to_email, subject, html_body, **extras)
         with self._session_factory() as db:
             _add(db, FALLBACK, day, 1)
+
+    def send_reminder_html(
+        self,
+        to_email: str,
+        subject: str,
+        html_body: str,
+        inline_images: dict[str, bytes] | None = None,
+        text_body: str | None = None,
+    ) -> None:
+        """Only the primary; ``ReminderMustWaitError`` once its day is used up."""
+        extras: dict[str, object] = {}
+        if inline_images:
+            extras["inline_images"] = inline_images
+        if text_body:
+            extras["text_body"] = text_body
+        now = self._clock()
+        day = now.astimezone(UTC).date()
+        with self._session_factory() as db:
+            reserved = reserve_primary(db, day, self._daily_limit)
+        if not reserved:
+            raise ReminderMustWaitError("the primary SMTP has no quota left today")
+        try:
+            self.primary.send_html(to_email, subject, html_body, **extras)
+        except Exception as exc:
+            limit = getattr(exc, "kind", None) == EmailDeliveryError.LIMIT
+            with self._session_factory() as db:
+                give_back(db, PRIMARY, day)
+                if limit:
+                    mark_primary_exhausted(db, day, now)
+            if limit:
+                raise ReminderMustWaitError(
+                    "the primary SMTP refused for its quota"
+                ) from exc
+            raise
 
     def _warn_day(self, day: date, reason: str) -> None:
         """One warning per day and process, not one per email."""

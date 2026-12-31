@@ -6,7 +6,9 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    ForeignKey,
     Integer,
+    SmallInteger,
     String,
     Text,
     func,
@@ -20,6 +22,12 @@ class EmailStatus(StrEnum):
     PENDING = "pending"
     SENT = "sent"
     FAILED = "failed"
+
+
+# The order of the queue: what is due leaves lowest first.
+PRIORITY_TICKET = 0
+PRIORITY_NORMAL = 1  # account verification, password, access and the like
+PRIORITY_REMINDER = 2  # also limited per day
 
 
 class EmailOutbox(Base):
@@ -64,10 +72,34 @@ class EmailOutbox(Base):
     sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    priority: Mapped[int] = mapped_column(
+        SmallInteger, default=PRIORITY_NORMAL, server_default=str(PRIORITY_NORMAL)
+    )
+    # Only on reminders: what it reminds of and whom, to keep when it left.
+    reminder_kind: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    reminder_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+
+
+class EmailReminder(Base):
+    """When a person was last reminded of something (the queue forgets after a week)."""
+
+    __tablename__ = "email_reminders"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    kind: Mapped[str] = mapped_column(String(20), primary_key=True)
+    # When the email was handed to the mail server.
+    reminded_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
 
 
 class EmailTransportUsage(Base):
     """How many emails a transport sent on one UTC day, shared by every worker.
+    The row ``reminder`` counts the reminders of the day, whoever sent them.
 
     ``exhausted_at`` is set when the provider refused for its daily quota: the
     transport is then skipped until the next UTC day, which has a new row.
