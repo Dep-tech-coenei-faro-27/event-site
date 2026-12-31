@@ -25,6 +25,7 @@ from app.domains.admin.dependencies import (
 )
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import TicketCancelled, TicketCancelRequest
+from app.domains.admin.written_reason import written_note
 from app.domains.payments.models import Transaction, TransactionStatus
 from app.domains.payments.service import cancel_ticket
 from app.domains.tickets.models import PaymentStatus, Ticket
@@ -103,13 +104,14 @@ def cancel_payment_ticket(
             "no_ticket_to_cancel",
             "Este pagamento não tem nenhum bilhete para retirar.",
         )
+    note = written_note(payload.reason, payload.note)
     record(
         db,
         AuditAction.TICKET_CANCEL,
         actor=staff.user,
         target_type="payment",
         target_id=reference,
-        detail={"reason": payload.reason},
+        detail={"reason": payload.reason, **note},
     )
     # Commits the entry with the cancellation (one transaction).
     cancel_ticket(db, ticket.id)

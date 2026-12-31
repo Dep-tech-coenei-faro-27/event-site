@@ -103,7 +103,18 @@ describe('Pagamento: reembolso parcial', () => {
     expect(confirm.disabled).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Dia em que a pessoa pediu'), { target: { value: '2027-01-05' } });
     fireEvent.change(within(dialog).getByLabelText('Motivo'), { target: { value: 'other' } });
+    expect((within(dialog).getByRole('button', { name: /Reembolsar 20,00/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(dialog).getByLabelText('Qual é o motivo?'), { target: { value: 'Pedido da direção' } });
     expect((within(dialog).getByRole('button', { name: /Reembolsar 20,00/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('o motivo escrito vai no pedido', async () => {
+    const { calls } = await open({ [PARTIAL]: () => json(200, done) });
+    const dialog = await fill('20', 'other');
+    fireEvent.change(within(dialog).getByLabelText('Qual é o motivo?'), { target: { value: 'Pedido da direção' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: /Reembolsar 20,00/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true));
+    expect(calls.find((c) => c.method === 'POST')!.body).toEqual({ amount_cents: 2000, reason: 'other', note: 'Pedido da direção', requested_on: '2027-01-05' });
   });
 
   it.each(['0', '45,94', '50', 'abc', '1,234'])('o valor «%s» não deixa confirmar', async (value) => {

@@ -382,7 +382,11 @@ def test_the_reason_comes_from_the_closed_list(
 def test_each_reason_is_accepted(auth_client, db_session, shop, stripe, reason):
     treasurer(auth_client, db_session)
 
-    assert auth_client.post(refund_url(DUE), json={"reason": reason}).status_code == 200
+    body = {"reason": reason}
+    if reason == "other":
+        body["note"] = "Pedido da direção"
+
+    assert auth_client.post(refund_url(DUE), json=body).status_code == 200
 
 
 # --- who may --------------------------------------------------------------------------
@@ -525,3 +529,25 @@ def test_reading_the_payment_afterwards_shows_it_refunded(
 
     assert page["status"] == "refunded"
     assert page["ticket_status"] == "cancelled"
+
+
+def test_other_needs_the_reason_written_before_any_money_moves(
+    auth_client, db_session, shop, stripe
+):
+    treasurer(auth_client, db_session)
+
+    response = auth_client.post(refund_url(PAID), json={"reason": "other"})
+
+    assert response.json()["detail"]["code"] == "note_required"
+    assert stripe.calls == []
+    assert entries(db_session, "payments.refund") == []
+
+
+def test_the_written_reason_goes_to_the_log(auth_client, db_session, shop, stripe):
+    treasurer(auth_client, db_session)
+    body = {"reason": "other", "note": "Pedido da direção"}
+
+    assert auth_client.post(refund_url(PAID), json=body).status_code == 200
+
+    (entry,) = entries(db_session, "payments.refund")
+    assert entry.detail["note"] == "Pedido da direção"

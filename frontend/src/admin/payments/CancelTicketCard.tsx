@@ -21,7 +21,7 @@ function failure(error: unknown): string {
 /**
  * Retirar o bilhete deste pagamento (`tickets.cancel`), **sem devolver dinheiro**: para quando o dinheiro já foi tratado fora do
  * site (um reembolso parcial feito no Stripe, uma disputa perdida) ou nunca chegou. O lugar fica livre e a pessoa pode comprar
- * outra vez. O motivo é de uma lista; a palavra-passe pede-se se já passaram 5 minutos. Nunca fala com o Stripe.
+ * outra vez. O motivo é de uma lista (ou escrito, com «Outro motivo»); a palavra-passe pede-se se já passaram 5 minutos. Nunca fala com o Stripe.
  */
 export default function CancelTicketCard({ payment, onDone }: { payment: PaymentDetail; onDone: () => void }) {
   const [asking, setAsking] = useState(false);
@@ -30,10 +30,10 @@ export default function CancelTicketCard({ payment, onDone }: { payment: Payment
   const [done, setDone] = useState<string | null>(null);
   const person = personLabel(payment);
 
-  const confirm = (reason: string) => {
+  const confirm = (reason: string, note?: string) => {
     setBusy(true);
     setError(null);
-    cancelTicket(payment.reference, reason).then(
+    cancelTicket(payment.reference, reason, note).then(
       (result) => {
         setBusy(false);
         setAsking(false);
@@ -80,7 +80,7 @@ export default function CancelTicketCard({ payment, onDone }: { payment: Payment
           danger
           busy={busy}
           error={error}
-          field={{ label: 'Motivo', placeholder: 'Escolhe o motivo', options: CANCEL_REASONS }}
+          field={{ label: 'Motivo', placeholder: 'Escolhe o motivo', options: CANCEL_REASONS, written: true }}
           onConfirm={confirm}
           onCancel={() => setAsking(false)}
         />

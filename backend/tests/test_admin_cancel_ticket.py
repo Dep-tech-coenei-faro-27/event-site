@@ -136,7 +136,9 @@ def test_it_never_needs_a_payment_provider(auth_client, db_session, shop, monkey
     treasurer(auth_client, db_session)
 
     for reference in (PAID, MANUAL):
-        response = auth_client.post(url(reference), json={"reason": "other"})
+        response = auth_client.post(
+            url(reference), json={"reason": "other", "note": "Pedido da direção"}
+        )
         assert response.status_code == status.HTTP_200_OK, response.text
 
 
@@ -286,3 +288,60 @@ def test_the_entry_is_written_with_the_cancellation_or_not_at_all(
         == 1
     )
     assert transaction(db_session, PAID).status is TransactionStatus.REFUNDED
+
+
+@pytest.mark.parametrize("note", [None, "", "   "])
+def test_other_needs_the_reason_written(auth_client, db_session, shop, note):
+    treasurer(auth_client, db_session)
+
+    response = auth_client.post(url(PAID), json={"reason": "other", "note": note})
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    assert response.json()["detail"]["code"] == "note_required"
+    assert ticket(db_session, PAID).payment_status is PaymentStatus.PAID
+    assert entries(db_session) == []
+
+
+@pytest.mark.parametrize(
+    "note",
+    ["ana@gmail.com pediu", "ligar 912 345 678", "912  345  678", "912\n345\n678"],
+)
+def test_the_written_reason_takes_no_personal_data(auth_client, db_session, shop, note):
+    treasurer(auth_client, db_session)
+
+    response = auth_client.post(url(PAID), json={"reason": "other", "note": note})
+
+    assert response.json()["detail"]["code"] == "note_invalid"
+    assert ticket(db_session, PAID).payment_status is PaymentStatus.PAID
+    assert entries(db_session) == []
+
+
+def test_the_written_reason_goes_to_the_log(auth_client, db_session, shop):
+    treasurer(auth_client, db_session)
+    body = {"reason": "other", "note": "  Pedido pela\n  direção  "}
+
+    assert auth_client.post(url(PAID), json=body).status_code == status.HTTP_200_OK
+
+    (entry,) = entries(db_session)
+    assert entry.detail == {"reason": "other", "note": "Pedido pela direção"}
+
+
+@pytest.mark.parametrize(
+    ("body", "code"),
+    [
+        ({"reason": "dispute_lost", "note": "texto"}, "note_unexpected"),
+        ({"reason": "other", "note": "x" * 201}, None),
+        ({"reason": "other", "note": "\U0001f600" * 200}, "note_too_long"),
+    ],
+)
+def test_text_with_a_listed_reason_or_too_long_is_refused(
+    auth_client, db_session, shop, body, code
+):
+    treasurer(auth_client, db_session)
+
+    response = auth_client.post(url(PAID), json=body)
+
+    assert response.status_code == status.HTTP_422_UNPROCESSABLE_CONTENT
+    if code:
+        assert response.json()["detail"]["code"] == code
+    assert entries(db_session) == []

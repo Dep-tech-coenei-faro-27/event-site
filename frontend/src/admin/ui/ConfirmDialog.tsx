@@ -1,7 +1,8 @@
-import { useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import Dialog from './Dialog';
+import ReasonText from './ReasonText';
 import StatusMessage from './StatusMessage';
-import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, ERROR_TEXT, HINT, LABEL, TEXTAREA } from './styles';
+import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY } from './styles';
 
 interface ReasonField {
   label: string;
@@ -38,7 +39,6 @@ export default function ConfirmDialog({
   onCancel,
 }: ConfirmDialogProps) {
   const [text, setText] = useState('');
-  const fieldId = useId();
   const cancelButton = useRef<HTMLButtonElement>(null);
   const reasonField = useRef<HTMLTextAreaElement>(null);
   const trimmed = text.trim();
@@ -76,29 +76,7 @@ export default function ConfirmDialog({
       }
     >
       <form id="confirm-dialog-form" onSubmit={submit} noValidate className="grid gap-3">
-        {reason && (
-          <div className="grid gap-1.5">
-            <label htmlFor={`${fieldId}-reason`} className={LABEL}>
-              {reason.label}
-            </label>
-            <textarea
-              id={`${fieldId}-reason`}
-              ref={reasonField}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              maxLength={reason.maxLength}
-              required
-              aria-describedby={`${fieldId}-hint`}
-              className={TEXTAREA}
-            />
-            <span id={`${fieldId}-hint`} className={HINT}>
-              {reason.hint}{' '}
-              <span className={text.length >= reason.maxLength ? ERROR_TEXT : undefined}>
-                {text.length}/{reason.maxLength}
-              </span>
-            </span>
-          </div>
-        )}
+        {reason && <ReasonText {...reason} ref={reasonField} value={text} onChange={setText} />}
         <StatusMessage kind="error" message={error} />
       </form>
     </Dialog>

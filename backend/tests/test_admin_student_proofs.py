@@ -490,7 +490,8 @@ def test_somebody_else_deciding_first_is_a_conflict(
     monkeypatch.setattr(student_proofs.service, "reject_proof", lost)
 
     approve = auth_client.post(approve_url(proof.id), json={})
-    reject = auth_client.post(reject_url(proof.id), json={"reason_code": "other"})
+    body = {"reason_code": "other", "note": "Documento cortado"}
+    reject = auth_client.post(reject_url(proof.id), json=body)
 
     assert approve.status_code == reject.status_code == status.HTTP_409_CONFLICT
 
@@ -591,7 +592,10 @@ def test_the_log_holds_no_personal_data(auth_client, db_session, proof_dir):
 
     auth_client.get(file_url(first.id))
     auth_client.post(approve_url(first.id), json={})
-    auth_client.post(reject_url(second.id), json={"reason_code": "other"})
+    auth_client.post(
+        reject_url(second.id),
+        json={"reason_code": "other", "note": "Documento cortado"},
+    )
 
     db_session.expire_all()
     text = " ".join(
@@ -624,3 +628,25 @@ def test_writes_need_the_admin_headers(auth_client, db_session, proof_dir):
 
     assert response.status_code == status.HTTP_403_FORBIDDEN
     assert fresh(db_session, StudentProof, proof.id).status == ProofStatus.SUBMITTED
+
+
+def test_other_needs_the_reason_written(auth_client, db_session, proof_dir):
+    proof = make_proof(db_session, proof_dir)
+    reviewer(auth_client, db_session)
+
+    response = auth_client.post(reject_url(proof.id), json={"reason_code": "other"})
+
+    assert response.json()["detail"]["code"] == "note_required"
+    assert fresh(db_session, StudentProof, proof.id).status == ProofStatus.SUBMITTED
+    assert audit_entries(db_session, AuditAction.STUDENT_PROOF_REJECT) == []
+
+
+def test_the_written_reason_goes_to_the_log(auth_client, db_session, proof_dir):
+    proof = make_proof(db_session, proof_dir)
+    reviewer(auth_client, db_session)
+    body = {"reason_code": "other", "note": "Documento cortado"}
+
+    assert auth_client.post(reject_url(proof.id), json=body).status_code == 200
+
+    (entry,) = audit_entries(db_session, AuditAction.STUDENT_PROOF_REJECT)
+    assert entry.detail == {"reason_code": "other", "note": "Documento cortado"}

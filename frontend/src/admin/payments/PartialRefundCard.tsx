@@ -3,6 +3,8 @@ import { AdminError } from '../adminApi';
 import { retryAfterMessage } from '../../utils/RetryAfter';
 import { formatEuros } from '../people/peopleText';
 import Dialog from '../ui/Dialog';
+import ReasonText from '../ui/ReasonText';
+import { OTHER_REASON, WRITTEN_REASON } from '../ui/writtenReason';
 import StatusMessage from '../ui/StatusMessage';
 import { BTN_DANGER, BTN_SECONDARY, H2, HINT, INPUT, LABEL } from '../ui/styles';
 import { InvalidResponseError, partialRefundPayment, type PaymentDetail } from './paymentsApi';
@@ -101,6 +103,7 @@ function PartialRefundDialog({
   const amountInput = useRef<HTMLInputElement>(null);
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [requestedOn, setRequestedOn] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -109,14 +112,16 @@ function PartialRefundDialog({
   const max = payment.amountCents;
   const amountProblem =
     amount.trim() === '' ? null : cents === null ? 'Escreve um valor em euros, por exemplo 12,50.' : cents <= 0 || cents >= max ? `O valor tem de ficar entre 0,01 € e ${formatEuros(max - 1)}.` : null;
-  const missing = cents === null || amountProblem !== null || reason === '' || requestedOn === '';
+  const writing = reason === OTHER_REASON;
+  const missing = cents === null || amountProblem !== null || reason === '' || (writing && note.trim() === '') || requestedOn === '';
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || missing || cents === null) return;
     setBusy(true);
     setError(null);
-    partialRefundPayment(payment.reference, { amountCents: cents, reason, requestedOn }, idempotencyKey.current).then(
+    const request = { amountCents: cents, reason, note: writing ? note.trim() : undefined, requestedOn };
+    partialRefundPayment(payment.reference, request, idempotencyKey.current).then(
       (result) => {
         setBusy(false);
         onDone(
@@ -211,6 +216,7 @@ function PartialRefundDialog({
             ))}
           </select>
         </div>
+        {writing && <ReasonText {...WRITTEN_REASON} value={note} onChange={setNote} />}
         <StatusMessage kind="error" message={error} />
       </form>
     </Dialog>

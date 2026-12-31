@@ -3,7 +3,7 @@
 The person asked by email to be paid back some of the money and gave up their place
 (policy of 7/11: until 28/02/2027, the value is the treasurer's, the ticket is lost).
 ``POST /{reference}/partial-refund`` needs ``payments.refund`` **and**
-``tickets.cancel``, the password typed again, and a reason from a closed list. The
+``tickets.cancel``, the password typed again, and a reason from a list. The
 whole refund (``refund`` in ``payments.py``) is a different button and is not touched.
 
 How money is kept safe, in this order:
@@ -48,6 +48,7 @@ from app.domains.admin.models import PaymentRefund
 from app.domains.admin.payments import payment_gateway
 from app.domains.admin.permissions import Permission
 from app.domains.admin.schemas import PartialRefunded, PartialRefundRequest
+from app.domains.admin.written_reason import written_note
 from app.domains.payments.gateway import (
     MBWayGateway,
     PartRefundingGateway,
@@ -195,6 +196,8 @@ def partial_refund(
 
     row = db.scalar(select(PaymentRefund).where(PaymentRefund.client_key == client_key))
     resuming = False
+    # A refund resumed was written, with its reason, when it started.
+    note: dict[str, str] = {}
     if row is not None:
         if row.reference != reference:
             raise _error(
@@ -214,6 +217,7 @@ def partial_refund(
         resuming = True  # a ``started`` row: finish the same refund
     else:
         _check_request(payload, transaction, lisbon_today())
+        note = written_note(payload.reason, payload.note)
 
     if transaction.status is not TransactionStatus.CONFIRMED:
         raise _error(
@@ -265,6 +269,7 @@ def partial_refund(
                 target_id=reference,
                 detail={
                     "reason": payload.reason,
+                    **note,
                     "amount_cents": payload.amount_cents,
                     "charged_cents": transaction.amount_cents,
                     "requested_on": payload.requested_on.isoformat(),
@@ -329,6 +334,7 @@ def partial_refund(
                 target_id=reference,
                 detail={
                     "reason": payload.reason,
+                    **note,
                     "amount_cents": payload.amount_cents,
                 },
             )

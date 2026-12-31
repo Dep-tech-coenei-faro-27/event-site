@@ -32,10 +32,10 @@ export default function RefundCard({ payment, onDone }: { payment: PaymentDetail
   const person = personLabel(payment);
   const amount = formatEuros(payment.amountCents);
 
-  const confirm = (reason: string) => {
+  const confirm = (reason: string, note?: string) => {
     setBusy(true);
     setError(null);
-    refundPayment(payment.reference, reason).then(
+    refundPayment(payment.reference, reason, note).then(
       (result) => {
         setBusy(false);
         setAsking(false);
@@ -81,7 +81,7 @@ export default function RefundCard({ payment, onDone }: { payment: PaymentDetail
           danger
           busy={busy}
           error={error}
-          field={{ label: 'Motivo', placeholder: 'Escolhe o motivo', options: REFUND_REASONS }}
+          field={{ label: 'Motivo', placeholder: 'Escolhe o motivo', options: REFUND_REASONS, written: true }}
           onConfirm={confirm}
           onCancel={() => setAsking(false)}
         />

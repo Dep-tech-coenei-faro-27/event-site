@@ -293,7 +293,7 @@ export function describeEntry(entry: AuditEntry): EntryText {
       return {
         ...base,
         what: `Recusou o comprovativo de estudante n.º ${entry.targetId ?? '?'}`,
-        note: reason ? `Motivo: ${rejectReasonLabel(reason)}` : null,
+        note: reason ? `Motivo: ${str(detail.note) ?? rejectReasonLabel(reason)}` : null,
       };
     }
     case 'people.fix_name':
@@ -318,7 +318,7 @@ export function describeEntry(entry: AuditEntry): EntryText {
       return {
         ...base,
         what: `Retirou o bilhete do pagamento ${entry.targetId ?? '?'}, sem devolver dinheiro`,
-        note: label ? `Motivo: ${label}` : null,
+        note: label ? `Motivo: ${str(detail.note) ?? label}` : null,
       };
     }
     case 'payments.reconcile': {
@@ -344,7 +344,7 @@ export function describeEntry(entry: AuditEntry): EntryText {
       const amount = typeof detail.amount_cents === 'number' ? ` (${formatEuros(detail.amount_cents)})` : '';
       const failed = entry.action === 'payments.refund_failed';
       const parts = [
-        reason ? `Motivo: ${refundReasonLabel(reason)}` : null,
+        reason ? `Motivo: ${str(detail.note) ?? refundReasonLabel(reason)}` : null,
         !failed && detail.ticket_cancelled === true ? 'O bilhete ficou cancelado' : null,
       ].filter((part): part is string => part !== null);
       return {
@@ -362,7 +362,7 @@ export function describeEntry(entry: AuditEntry): EntryText {
       const failed = entry.action === 'payments.partial_refund_failed';
       const asked = str(detail.requested_on);
       const parts = [
-        reason ? `Motivo: ${partialRefundReasonLabel(reason)}` : null,
+        reason ? `Motivo: ${str(detail.note) ?? partialRefundReasonLabel(reason)}` : null,
         asked ? `Pedido a ${formatDay(asked)}` : null,
         !failed && detail.ticket_cancelled === true ? 'O bilhete ficou retirado' : null,
       ].filter((part): part is string => part !== null);

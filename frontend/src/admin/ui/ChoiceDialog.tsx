@@ -1,7 +1,9 @@
 import { useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import Dialog from './Dialog';
+import ReasonText from './ReasonText';
 import StatusMessage from './StatusMessage';
 import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, HINT, INPUT, LABEL } from './styles';
+import { OTHER_REASON, WRITTEN_REASON } from './writtenReason';
 
 export interface ChoiceOption {
   value: string;
@@ -23,8 +25,10 @@ interface ChoiceDialogProps {
     hint?: string;
     /** O que já vem escolhido (uma sugestão), se existir na lista. */
     initial?: string;
+    /** «Outro motivo» abre uma caixa obrigatória para o escrever; o texto chega a `onConfirm`. */
+    written?: boolean;
   };
-  onConfirm: (value: string) => void;
+  onConfirm: (value: string, note?: string) => void;
   onCancel: () => void;
 }
 
@@ -44,12 +48,15 @@ export default function ChoiceDialog({
   const [value, setValue] = useState(initial);
   const formId = useId();
   const select = useRef<HTMLSelectElement>(null);
-  const missing = value === '';
+  const [note, setNote] = useState('');
+  const writing = field.written === true && value === OTHER_REASON;
+  const trimmed = note.trim();
+  const missing = value === '' || (writing && trimmed === '');
 
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || missing) return;
-    onConfirm(value);
+    onConfirm(value, writing ? trimmed : undefined);
   };
 
   return (
@@ -97,6 +104,7 @@ export default function ChoiceDialog({
             </span>
           )}
         </div>
+        {writing && <ReasonText {...WRITTEN_REASON} value={note} onChange={setNote} />}
         <StatusMessage kind="error" message={error} />
       </form>
     </Dialog>

@@ -96,8 +96,8 @@ function parseDecision(raw: unknown): ProofDecision {
 export const approveProof = (id: number, institution?: string) =>
   adminApi.post<unknown>(`/students/proofs/${id}/approve`, institution ? { institution } : {}).then(parseDecision);
 
-export const rejectProof = (id: number, reasonCode: string) =>
-  adminApi.post<unknown>(`/students/proofs/${id}/reject`, { reason_code: reasonCode }).then(parseDecision);
+export const rejectProof = (id: number, reasonCode: string, note?: string) =>
+  adminApi.post<unknown>(`/students/proofs/${id}/reject`, { reason_code: reasonCode, note }).then(parseDecision);
 
 /** O endereço do ficheiro: abre-se noutro separador (a sessão do painel segue no cookie). */
 export const proofFileUrl = (id: number) => `/api/admin/students/proofs/${id}/file`;

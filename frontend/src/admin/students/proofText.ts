@@ -18,7 +18,7 @@ const REASONS: Record<string, string> = {
 
 export const reasonText = (code: string): string => REASONS[code] ?? code;
 
-/** Os motivos de uma recusa (a lista fechada do servidor). Não se envia nada à pessoa. */
+/** Os motivos de uma recusa (a lista do servidor). Não se envia nada à pessoa. */
 export const REJECT_REASONS: ReadonlyArray<{ value: string; label: string }> = [
   { value: 'unreadable', label: 'Ilegível' },
   { value: 'name_differs', label: 'O nome é diferente do da conta' },
