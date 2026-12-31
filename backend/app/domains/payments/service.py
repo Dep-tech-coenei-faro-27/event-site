@@ -772,8 +772,13 @@ def _queue_ticket_email(
     """
     db.scalar(select(Ticket.id).where(Ticket.id == ticket.id).with_for_update())
     user = db.get(User, transaction.user_id)
-    tier_name = TIER_SPECS[ticket_tier_of(db, transaction)].name
-    html, text = build_ticket_email(user.name, tier_name, transaction.reference)
+    spec = TIER_SPECS[ticket_tier_of(db, transaction)]
+    html, text = build_ticket_email(
+        user.name,
+        spec.name,
+        transaction.reference,
+        meals_note=spec.has_meals and dietary_changes_open(db),
+    )
     enqueue_email(
         db,
         user.email,
@@ -1488,6 +1493,11 @@ def shirt_change_until(db: Session) -> datetime:
 def shirt_changes_open(db: Session) -> bool:
     """True while the size of the shirt can still be changed on the account page."""
     return datetime.now(UTC) <= shirt_change_until(db)
+
+
+def dietary_changes_open(db: Session) -> bool:
+    """True while the food restrictions can still be given on the account page."""
+    return datetime.now(UTC) <= get_setting(db, "dietary_closes_at")
 
 
 def paid_tickets_query():

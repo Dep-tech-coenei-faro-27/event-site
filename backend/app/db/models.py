@@ -2,6 +2,7 @@ from app.core.email.models import (  # noqa: F401
     EmailOutbox,
     EmailReminder,
     EmailTransportUsage,
+    OneOffEmail,
 )
 from app.core.rate_limit import RateLimitCounter  # noqa: F401
 from app.domains.admin.models import (  # noqa: F401

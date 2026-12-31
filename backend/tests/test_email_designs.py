@@ -40,6 +40,10 @@ EMAILS = {
         "FIRST_NAME",
         "TICKET_URL",
     },
+    "enei-dietary-email": {
+        "FIRST_NAME",
+        "TICKET_URL",
+    },
     "enei-access-changed-email": {
         "FIRST_NAME",
         "CHANGE_SUMMARY",
