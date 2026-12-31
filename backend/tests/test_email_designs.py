@@ -46,6 +46,12 @@ EMAILS = {
         "ACTOR_NAME",
         "HELP_URL",
     },
+    "enei-permissions-changed-email": {
+        "FIRST_NAME",
+        "CHANGES",
+        "ACTOR_NAME",
+        "PERMISSIONS_URL",
+    },
 }
 
 MARKER = re.compile(r"\[([A-Z][A-Z_]+)\]")

@@ -11,8 +11,10 @@ PASSWORD_CHANGED_SUBJECT = "A tua password foi alterada"
 TICKET_EMAIL_SUBJECT = "O teu bilhete para o ENEI 2027"
 SHIRT_SIZE_SUBJECT = "Qual é o tamanho da tua camisola?"
 ACCESS_CHANGED_SUBJECT = "Acesso ao painel do ENEI alterado"
+PERMISSIONS_CHANGED_SUBJECT = "Permissões do painel do ENEI alteradas"
 TICKET_QR_CID = "ticket-qr"
 TICKET_PATH = "/perfil"
+ACCESS_PAGE_PATH = "/admin/acessos"
 FORGOT_PASSWORD_PATH = "/conta/recuperar"
 EVENT_DATES = "1–4 abril 2027"
 EVENT_LOCATION = "Campus de Gambelas, Faro"
@@ -29,23 +31,36 @@ _SHIRT_SIZE_HTML = Path(__file__).with_name("shirt_size_email.html")
 _SHIRT_SIZE_TEXT = Path(__file__).with_name("shirt_size_email.txt")
 _ACCESS_CHANGED_HTML = Path(__file__).with_name("access_changed_email.html")
 _ACCESS_CHANGED_TEXT = Path(__file__).with_name("access_changed_email.txt")
+_PERMISSIONS_HTML = Path(__file__).with_name("permissions_changed_email.html")
+_PERMISSIONS_TEXT = Path(__file__).with_name("permissions_changed_email.txt")
 
 
-def render_template(template: str, values: dict[str, str], *, html: bool = True) -> str:
+def render_template(
+    template: str,
+    values: dict[str, str],
+    *,
+    html: bool = True,
+    markup: dict[str, str] | None = None,
+) -> str:
     """Fill the ``[MARKER]`` placeholders of a designed email in a single pass.
 
     HTML values are escaped. A marker without a value, or a value without a
     marker, raises: a renamed field must never reach a customer as ``[TICKET_URL]``.
     The values are not scanned again, so a name written as ``[X]`` stays as typed.
+    ``markup`` fills a marker as it is: it is HTML the caller built and escaped.
     """
+    markup = markup or {}
     found = set(MARKER_PATTERN.findall(template))
-    if found != set(values):
+    given = set(values) | set(markup)
+    if found != given:
         raise ValueError(
             "template markers and values differ: "
-            f"{sorted(found.symmetric_difference(values))}"
+            f"{sorted(found.symmetric_difference(given))}"
         )
 
     def fill(match: re.Match[str]) -> str:
+        if match.group(1) in markup:
+            return markup[match.group(1)]
         value = values[match.group(1)]
         return escape(value, quote=True) if html else value
 
@@ -164,3 +179,38 @@ def build_access_changed_email(
             "HELP_URL": help_url(),
         },
     )
+
+
+def build_permissions_changed_email(
+    name: str, changes: list[tuple[str, list[str]]], actor_name: str
+) -> tuple[str, str]:
+    """The email that says what President or Tech changed of the permissions.
+
+    ``changes`` is, per department, its name and one sentence for each line changed.
+    """
+    values = {
+        "FIRST_NAME": _first_name(name),
+        "ACTOR_NAME": actor_name,
+        "PERMISSIONS_URL": f"{config.settings.FRONTEND_URL.rstrip('/')}"
+        f"{ACCESS_PAGE_PATH}",
+    }
+    as_html = "<br /><br />".join(
+        f'<strong style="color:#ffffff;">{escape(department)}</strong><br />'
+        + "<br />".join(escape(line) for line in lines)
+        for department, lines in changes
+    )
+    as_text = "\n\n".join(
+        "\n".join([department, *(f"- {line}" for line in lines)])
+        for department, lines in changes
+    )
+    html = render_template(
+        _PERMISSIONS_HTML.read_text(encoding="utf-8"),
+        values,
+        markup={"CHANGES": as_html},
+    )
+    text = render_template(
+        _PERMISSIONS_TEXT.read_text(encoding="utf-8"),
+        values | {"CHANGES": as_text},
+        html=False,
+    )
+    return html, text

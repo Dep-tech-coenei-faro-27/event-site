@@ -1,0 +1,14 @@
+ENEI 2027 — PERMISSÕES DO PAINEL ALTERADAS
+
+Olá [FIRST_NAME].
+
+O que mudou em cada departamento:
+
+[CHANGES]
+
+A alteração foi feita por [ACTOR_NAME] e já está a valer. Se não reconheces esta alteração, fala já com o Presidente ou com o Tech.
+
+Ver as permissões:
+[PERMISSIONS_URL]
+
+— ENEI 2027 · Faro, Algarve · 1–4 abril 2027
