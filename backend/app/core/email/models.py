@@ -97,6 +97,23 @@ class EmailReminder(Base):
     )
 
 
+class OneOffEmail(Base):
+    """An email sent once to a group and never again (``name`` says which).
+
+    The queue forgets what it sent after a week, so this is what refuses a second run.
+    The primary key is the guarantee: two runs at the same time cannot both insert.
+    """
+
+    __tablename__ = "one_off_emails"
+
+    name: Mapped[str] = mapped_column(String(50), primary_key=True)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    # How many were queued, never who.
+    recipients: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 class EmailTransportUsage(Base):
     """How many emails a transport sent on one UTC day, shared by every worker.
     The row ``reminder`` counts the reminders of the day, whoever sent them.

@@ -10,6 +10,7 @@ PASSWORD_RESET_SUBJECT = "Recuperação de Password"
 PASSWORD_CHANGED_SUBJECT = "A tua password foi alterada"
 TICKET_EMAIL_SUBJECT = "O teu bilhete para o ENEI 2027"
 SHIRT_SIZE_SUBJECT = "Qual é o tamanho da tua camisola?"
+DIETARY_SUBJECT = "Tens alguma restrição alimentar?"
 ACCESS_CHANGED_SUBJECT = "Acesso ao painel do ENEI alterado"
 PERMISSIONS_CHANGED_SUBJECT = "Permissões do painel do ENEI alteradas"
 TICKET_QR_CID = "ticket-qr"
@@ -33,6 +34,11 @@ _ACCESS_CHANGED_HTML = Path(__file__).with_name("access_changed_email.html")
 _ACCESS_CHANGED_TEXT = Path(__file__).with_name("access_changed_email.txt")
 _PERMISSIONS_HTML = Path(__file__).with_name("permissions_changed_email.html")
 _PERMISSIONS_TEXT = Path(__file__).with_name("permissions_changed_email.txt")
+_DIETARY_HTML = Path(__file__).with_name("dietary_email.html")
+_DIETARY_TEXT = Path(__file__).with_name("dietary_email.txt")
+# The part of the ticket email that only goes with a modality with meals.
+_MEALS_HTML_BLOCK = re.compile(r"<!--meals-->.*?<!--/meals-->", re.DOTALL)
+_MEALS_TEXT_LINE = re.compile(r"^Refeições: .*\n\n", re.MULTILINE)
 
 
 def render_template(
@@ -81,9 +87,12 @@ def ticket_url() -> str:
 
 
 def build_ticket_email(
-    attendee_name: str, tier_name: str, reference: str
+    attendee_name: str, tier_name: str, reference: str, *, meals_note: bool = False
 ) -> tuple[str, str]:
-    """The ticket email as ``(html, plain text)``, with the same data in both."""
+    """The ticket email as ``(html, plain text)``, with the same data in both.
+
+    ``meals_note`` keeps the sentence about food restrictions.
+    """
     parts = attendee_name.split()
     values = {
         "FIRST_NAME": parts[0] if parts else attendee_name,
@@ -94,8 +103,14 @@ def build_ticket_email(
         "EVENT_LOCATION": EVENT_LOCATION,
         "TICKET_URL": ticket_url(),
     }
-    html = render_template(_TICKET_HTML.read_text(encoding="utf-8"), values)
-    text = render_template(_TICKET_TEXT.read_text(encoding="utf-8"), values, html=False)
+    html_template = _TICKET_HTML.read_text(encoding="utf-8")
+    text_template = _TICKET_TEXT.read_text(encoding="utf-8")
+    # Taken out of the templates, before the values go in: a name cannot interfere.
+    if not meals_note:
+        html_template = _MEALS_HTML_BLOCK.sub("", html_template)
+        text_template = _MEALS_TEXT_LINE.sub("", text_template)
+    html = render_template(html_template, values)
+    text = render_template(text_template, values, html=False)
     return html, text
 
 
@@ -157,6 +172,15 @@ def build_shirt_size_email(name: str) -> tuple[str, str]:
     return _render_pair(
         _SHIRT_SIZE_HTML,
         _SHIRT_SIZE_TEXT,
+        {"FIRST_NAME": _first_name(name), "TICKET_URL": ticket_url()},
+    )
+
+
+def build_dietary_email(name: str) -> tuple[str, str]:
+    """The one email that asks who has meals about food restrictions."""
+    return _render_pair(
+        _DIETARY_HTML,
+        _DIETARY_TEXT,
         {"FIRST_NAME": _first_name(name), "TICKET_URL": ticket_url()},
     )
 

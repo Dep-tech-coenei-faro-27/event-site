@@ -147,6 +147,7 @@ def db_session(test_engine):
         conn.execute(text("DELETE FROM email_outbox"))
         conn.execute(text("DELETE FROM email_reminders"))
         conn.execute(text("DELETE FROM email_transport_usage"))
+        conn.execute(text("DELETE FROM one_off_emails"))
         conn.execute(text("DELETE FROM student_proof_events"))
         conn.execute(text("DELETE FROM institution_nipcs"))
         conn.execute(text("DELETE FROM student_proofs"))

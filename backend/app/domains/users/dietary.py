@@ -11,7 +11,11 @@ from sqlalchemy.orm import Session
 
 from app.domains.admin.site_settings import get_setting
 from app.domains.payments.models import TicketTierPrice
-from app.domains.payments.service import active_ticket_query, paid_tickets_query
+from app.domains.payments.service import (
+    active_ticket_query,
+    dietary_changes_open,
+    paid_tickets_query,
+)
 from app.domains.payments.tiers import TIER_SPECS
 from app.domains.tickets.models import Ticket
 from app.domains.users.models import DietaryPreference, User
@@ -33,10 +37,6 @@ class DietaryClosedError(Exception):
 def _closes_at(db: Session) -> datetime:
     """Until when the restrictions can be changed, as the panel has it."""
     return get_setting(db, "dietary_closes_at")
-
-
-def _changes_open(db: Session) -> bool:
-    return datetime.now(UTC) <= _closes_at(db)
 
 
 def _meals_ticket(db: Session, user_id: int, *, lock: bool = False) -> Ticket | None:
@@ -93,7 +93,7 @@ def read_dietary(db: Session, user: User) -> DietaryRead:
     row = db.get(DietaryPreference, user.id)
     return DietaryRead(
         applies=applies,
-        can_change=applies and _changes_open(db),
+        can_change=applies and dietary_changes_open(db),
         change_until=_closes_at(db) if applies else None,
         preferences=DietaryChoices.model_validate(row) if row else None,
     )
@@ -103,7 +103,7 @@ def save_dietary(db: Session, user: User, payload: DietaryUpdate) -> DietaryRead
     if _meals_ticket(db, user.id, lock=True) is None:
         db.rollback()
         raise NoMealsTicketError("No ticket with meals")
-    if not _changes_open(db):
+    if not dietary_changes_open(db):
         db.rollback()
         raise DietaryClosedError("The food restrictions can no longer be changed")
     row = db.get(DietaryPreference, user.id) or DietaryPreference(user_id=user.id)

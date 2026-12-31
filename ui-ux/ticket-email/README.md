@@ -1,6 +1,6 @@
 # Emails do ENEI 2027
 
-Sete emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o backend substitui ao enviar.
+Oito emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o backend substitui ao enviar.
 
 | Email | HTML | Texto | Marcadores |
 | --- | --- | --- | --- |
@@ -9,9 +9,11 @@ Sete emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o 
 | Recuperação | `enei-password-reset-email.html` | `.txt` | `[FIRST_NAME]` `[PASSWORD_RESET_URL]` `[RESET_VALIDITY_MINUTES]` |
 | Palavra-passe alterada | `enei-password-changed-email.html` | `.txt` | `[FIRST_NAME]` `[PASSWORD_RESET_REQUEST_URL]` |
 | Tamanho da camisola | `enei-shirt-size-email.html` | `.txt` | `[FIRST_NAME]` `[TICKET_URL]` |
+| Restrições alimentares | `enei-dietary-email.html` | `.txt` | `[FIRST_NAME]` `[TICKET_URL]` |
 | Acesso ao painel alterado | `enei-access-changed-email.html` | `.txt` | `[FIRST_NAME]` `[CHANGE_SUMMARY]` `[ACTOR_NAME]` `[HELP_URL]` |
 | Permissões alteradas | `enei-permissions-changed-email.html` | `.txt` | `[FIRST_NAME]` `[CHANGES]` `[ACTOR_NAME]` `[PERMISSIONS_URL]` |
 
+- No email do bilhete, a frase sobre as restrições alimentares (entre `<!--meals-->` e `<!--/meals-->`; no texto, a linha que começa por «Refeições:») só sai nas modalidades com refeições e até à data limite.
 - O QR do bilhete é `<img src="cid:ticket-qr">` (240 px), anexado pelo backend (`TICKET_QR_CID`).
 - Os minutos de validade vêm da configuração (`JWT_EMAIL_VERIFICATION_EXPIRE_MINUTES`, `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES`); não escrever números fixos nos textos.
 - Os valores substituídos no HTML têm de passar por `html.escape`; no texto simples vão tal e qual.

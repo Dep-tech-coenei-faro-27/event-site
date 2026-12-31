@@ -1,0 +1,16 @@
+ENEI 2027 — A TUA ALIMENTAÇÃO
+
+Tens alguma restrição?
+
+Olá [FIRST_NAME].
+
+O teu bilhete do ENEI 2027 inclui refeições. Se tiveres alguma restrição alimentar, podes dizer-nos qual na tua área pessoal.
+
+Se não tiveres nenhuma, não precisas de fazer nada. Só te escrevemos sobre isto uma vez.
+
+Indicar restrições:
+[TICKET_URL]
+
+Recebes este email porque compraste um bilhete com refeições no site do ENEI 2027.
+
+— ENEI 2027 · Faro, Algarve · 1–4 abril 2027
