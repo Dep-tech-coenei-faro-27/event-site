@@ -145,6 +145,8 @@ def db_session(test_engine):
         if conn.dialect.name == "postgresql":
             conn.execute(text("ALTER TABLE admin_audit_log ENABLE TRIGGER USER"))
         conn.execute(text("DELETE FROM email_outbox"))
+        conn.execute(text("DELETE FROM email_reminders"))
+        conn.execute(text("DELETE FROM email_transport_usage"))
         conn.execute(text("DELETE FROM student_proof_events"))
         conn.execute(text("DELETE FROM institution_nipcs"))
         conn.execute(text("DELETE FROM student_proofs"))

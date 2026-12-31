@@ -6,6 +6,10 @@ returns at once. A worker (a thread started with the app, or the command
 growing delay, so an email survives a restart of the server or a mail provider
 outage. Delivery is at least once: a crash between sending and recording can send
 the same email again.
+
+What is due leaves by priority: tickets, then account and other transactional emails,
+then reminders. Reminders also have a limit per UTC day
+(``EMAIL_REMINDER_DAILY_LIMIT``) and never use the second SMTP server.
 """
 
 import base64
@@ -19,9 +23,22 @@ from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.email.base import EmailDeliveryError, EmailSender, mask_email
-from app.core.email.failover import usage_on
-from app.core.email.models import EmailOutbox, EmailStatus, EmailTransportUsage
+from app.core.config import settings
+from app.core.email.base import (
+    EmailDeliveryError,
+    EmailSender,
+    ReminderMustWaitError,
+    mask_email,
+)
+from app.core.email.failover import REMINDER, give_back, reserve, sent_on, usage_on
+from app.core.email.models import (
+    PRIORITY_NORMAL,
+    PRIORITY_REMINDER,
+    EmailOutbox,
+    EmailReminder,
+    EmailStatus,
+    EmailTransportUsage,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +72,8 @@ def enqueue_email(
     inline_images: dict[str, bytes] | None = None,
     text_body: str | None = None,
     dedupe_key: str | None = None,
+    priority: int = PRIORITY_NORMAL,
+    reminder: tuple[int, str] | None = None,
     now: datetime | None = None,
     commit: bool = True,
 ) -> EmailOutbox:
@@ -62,6 +81,9 @@ def enqueue_email(
 
     With ``commit=False`` the email only joins the transaction of ``db``: it is queued
     if the caller commits and forgotten if it rolls back.
+
+    ``reminder`` is ``(user id, kind)``: the email is then a reminder (last in the
+    queue, limited per day) and, once it leaves, that person counts as reminded.
     """
     if dedupe_key is not None:
         existing = db.scalar(
@@ -71,6 +93,7 @@ def enqueue_email(
             return existing
 
     when = now or _now()
+    user_id, kind = reminder or (None, None)
     row = EmailOutbox(
         to_email=to_email,
         subject=subject[:255],
@@ -81,6 +104,9 @@ def enqueue_email(
         status=EmailStatus.PENDING,
         attempts=0,
         next_attempt_at=when,
+        priority=PRIORITY_REMINDER if reminder else priority,
+        reminder_kind=kind,
+        reminder_user_id=user_id,
     )
     db.add(row)
     if not commit:
@@ -116,27 +142,45 @@ def _scrub(message: str, to_email: str) -> str:
     return message.replace(to_email, mask_email(to_email))[:MAX_ERROR_LENGTH]
 
 
-def _claim_due(db: Session, now: datetime, limit: int) -> list[int]:
-    """Lease the emails that are due so two workers never take the same one."""
-    rows = db.scalars(
+def _claim_next(db: Session, now: datetime, *, reminders: bool) -> int | None:
+    """Lease the next email that is due, so two workers never take the same one."""
+    conditions = [
+        EmailOutbox.status == EmailStatus.PENDING,
+        EmailOutbox.next_attempt_at <= now,
+        or_(EmailOutbox.locked_until.is_(None), EmailOutbox.locked_until < now),
+    ]
+    if not reminders:
+        conditions.append(EmailOutbox.priority < PRIORITY_REMINDER)
+    row = db.scalar(
         select(EmailOutbox)
-        .where(
-            EmailOutbox.status == EmailStatus.PENDING,
-            EmailOutbox.next_attempt_at <= now,
-            or_(
-                EmailOutbox.locked_until.is_(None),
-                EmailOutbox.locked_until < now,
-            ),
-        )
-        .order_by(EmailOutbox.next_attempt_at, EmailOutbox.id)
-        .limit(limit)
+        .where(*conditions)
+        .order_by(EmailOutbox.priority, EmailOutbox.next_attempt_at, EmailOutbox.id)
+        .limit(1)
         .with_for_update(skip_locked=True)
-    ).all()
-    for row in rows:
-        row.locked_until = now + timedelta(seconds=LEASE_SECONDS)
-    ids = [row.id for row in rows]
+    )
+    if row is None:
+        db.commit()
+        return None
+    row.locked_until = now + timedelta(seconds=LEASE_SECONDS)
+    email_id = row.id
     db.commit()
-    return ids
+    return email_id
+
+
+def _release(db: Session, row: EmailOutbox) -> None:
+    """Put a claimed email back as it was: it was not tried."""
+    row.locked_until = None
+    db.commit()
+
+
+def _record_reminder(db: Session, row: EmailOutbox, when: datetime) -> None:
+    if row.reminder_user_id is None or row.reminder_kind is None:
+        return
+    db.merge(
+        EmailReminder(
+            user_id=row.reminder_user_id, kind=row.reminder_kind, reminded_at=when
+        )
+    )
 
 
 def deliver_due(
@@ -146,15 +190,37 @@ def deliver_due(
     now: datetime | None = None,
     limit: int = BATCH_SIZE,
     max_attempts: int = 10,
+    reminder_limit: int | None = None,
 ) -> DeliveryReport:
-    """Send the emails that are due once, recording the outcome of each."""
-    when = now or _now()
-    sent = retried = failed = 0
-    ids = _claim_due(db, when, limit)
-    for email_id in ids:
+    """Send up to ``limit`` of the emails that are due, recording each outcome.
+
+    They are taken one at a time, so a ticket queued while reminders are leaving is
+    the next to go. ``reminder_limit`` is the reminders of one UTC day (by default
+    ``EMAIL_REMINDER_DAILY_LIMIT``).
+    """
+    if reminder_limit is None:
+        reminder_limit = settings.EMAIL_REMINDER_DAILY_LIMIT
+    claimed = sent = retried = failed = 0
+    may_remind = True
+    while claimed < limit:
+        when = now or _now()
+        day = when.astimezone(UTC).date()
+        may_remind = may_remind and sent_on(db, REMINDER, day) < reminder_limit
+        email_id = _claim_next(db, when, reminders=may_remind)
+        if email_id is None:
+            break
         row = db.get(EmailOutbox, email_id)
         if row is None:
             continue
+        is_reminder = row.priority == PRIORITY_REMINDER
+        send = transport.send_html
+        if is_reminder:
+            # The day is taken before sending: two workers cannot pass the limit.
+            if not reserve(db, REMINDER, day, reminder_limit):
+                _release(db, row)
+                may_remind = False
+                continue
+            send = getattr(transport, "send_reminder_html", send)
         to_email, subject, html_body = row.to_email, row.subject, row.html_body
         extras: dict[str, object] = {}
         if images := _decode_images(row.inline_images):
@@ -162,8 +228,16 @@ def deliver_due(
         if row.text_body:
             extras["text_body"] = row.text_body
         try:
-            transport.send_html(to_email, subject, html_body, **extras)
+            send(to_email, subject, html_body, **extras)
+        except ReminderMustWaitError:
+            give_back(db, REMINDER, day)
+            _release(db, row)
+            may_remind = False
+            continue
         except Exception as exc:
+            if is_reminder:
+                give_back(db, REMINDER, day)
+            claimed += 1
             row.attempts += 1
             row.locked_until = None
             row.last_error = _scrub(f"{type(exc).__name__}: {exc}", to_email)
@@ -191,6 +265,8 @@ def deliver_due(
                     row.last_error,
                 )
         else:
+            claimed += 1
+            _record_reminder(db, row, when)
             row.status = EmailStatus.SENT
             row.sent_at = when
             row.locked_until = None
@@ -201,7 +277,7 @@ def deliver_due(
             row.inline_images = None
             sent += 1
         db.commit()
-    return DeliveryReport(claimed=len(ids), sent=sent, retried=retried, failed=failed)
+    return DeliveryReport(claimed=claimed, sent=sent, retried=retried, failed=failed)
 
 
 def delete_old_emails(
@@ -288,7 +364,11 @@ def requeue_failed(db: Session, *, now: datetime | None = None) -> int:
 
 
 def queue_stats(db: Session, *, now: datetime | None = None) -> dict[str, object]:
-    """How many emails are in each state and how long the oldest pending one waits."""
+    """How many emails are in each state and how long the oldest pending one waits.
+
+    Reminders held by their daily limit are not a stuck queue (there is an alert on
+    the age), so they are counted apart and left out of the age.
+    """
     when = now or _now()
     counts = {status.value: 0 for status in EmailStatus}
     for status, number in db.execute(
@@ -297,7 +377,14 @@ def queue_stats(db: Session, *, now: datetime | None = None) -> dict[str, object
         counts[str(status)] = number
     oldest = db.scalar(
         select(func.min(EmailOutbox.created_at)).where(
-            EmailOutbox.status == EmailStatus.PENDING
+            EmailOutbox.status == EmailStatus.PENDING,
+            EmailOutbox.priority < PRIORITY_REMINDER,
+        )
+    )
+    reminders_pending = db.scalar(
+        select(func.count()).where(
+            EmailOutbox.status == EmailStatus.PENDING,
+            EmailOutbox.priority == PRIORITY_REMINDER,
         )
     )
     age = None
@@ -308,6 +395,8 @@ def queue_stats(db: Session, *, now: datetime | None = None) -> dict[str, object
     return {
         **counts,
         "oldest_pending_seconds": age,
+        "reminders_pending": reminders_pending,
+        "reminders_sent_today": sent_on(db, REMINDER, when.astimezone(UTC).date()),
         **usage_on(db, when.astimezone(UTC).date()),
     }
 
@@ -405,7 +494,6 @@ def main(argv: list[str] | None = None) -> None:
     """Send what is due, show the queue, or put failed emails back in the queue."""
     import argparse
 
-    from app.core.config import settings
     from app.core.email.factory import build_transport
     from app.db.session import SessionLocal
 

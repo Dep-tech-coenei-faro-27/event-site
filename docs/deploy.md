@@ -142,6 +142,7 @@ de erro diz qual.
 | `SMTP2_HOST`, `SMTP2_PORT`, `SMTP2_USER`, `SMTP2_PASSWORD`, `SMTP2_EMAIL_SENDER`      | vazios (sem reserva)              | Segundo SMTP, só usado quando o primeiro esgota a quota ou falha (ver «SMTP de reserva»).                                                                                           |
 | `TICKET_STOCK_LIMIT`                                                                  | `600`                             | Bilhetes à venda no site, um número só para todas as modalidades (não conta os da organização nem dos convidados). `0` fecha a venda.                                              |
 | `SMTP_DAILY_LIMIT`                                                                    | `0`                               | Envios por dia UTC do primeiro SMTP antes de passar ao segundo. `0`: só a recusa do fornecedor conta.                                                                               |
+| `EMAIL_REMINDER_DAILY_LIMIT`                                                          | `100`                             | Lembretes que podem sair por dia UTC. `0`: ficam todos à espera (ver «Ordem da fila e lembretes»).                                                                                  |
 | `JWT_ACCESS_TOKEN_EXPIRE_MINUTES`, `JWT_ACCESS_TOKEN_LONG_EXPIRE_MINUTES`             | `60`, `10080`                     | Duração da sessão: 60 minutos, ou 7 dias com "lembrar-me".                                                                                                                          |
 | `JWT_EMAIL_VERIFICATION_EXPIRE_MINUTES`, `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES`        | `30`, `15`                        | Validade dos links dos emails.                                                                                                                                                      |
 | `FORWARDED_ALLOW_IPS`                                                                 | `172.16.0.0/12` (valor da imagem) | Ver "IP dos visitantes".                                                                                                                                                            |
@@ -488,8 +489,8 @@ As cópias ficam 30 dias no destino e 7 na VPS. Quem pede para apagar a conta co
 ## Email
 
 - O envio usa uma **fila na base de dados** (tabela `email_outbox`). O pedido grava o email e responde logo; um *worker*
-  (uma *thread* que arranca com o backend) envia o que está pendente a cada 5 segundos, sem esperar entre lotes enquanto
-  houver fila, e **repete o que falhar** com espera crescente (30 s, 2 min, 10 min, 30 min, 2 h e depois de 6 em 6 h). Por
+  (uma *thread* que arranca com o backend) envia o que está pendente a cada 5 segundos, por ordem de prioridade (ver
+  «Ordem da fila e lembretes»), sem esperar entre lotes enquanto houver fila, e **repete o que falhar** com espera crescente (30 s, 2 min, 10 min, 30 min, 2 h e depois de 6 em 6 h). Por
   omissão tenta 10 vezes (cerca de 27 horas, o que cobre uma quota diária esgotada, como o limite do plano gratuito do
   fornecedor). Depois disso o email fica `failed` e o erro aparece nos logs (`gave up after`), sem o endereço completo. Um email
   na fila **sobrevive a um reinício** do backend ou a uma falha do servidor SMTP. A entrega é *pelo menos uma vez*: se o
@@ -521,6 +522,28 @@ As cópias ficam 30 dias no destino e 7 na VPS. Quem pede para apagar a conta co
     nos painéis antes do evento.
 - Em desenvolvimento, sem `SMTP_HOST`, os emails aparecem no log do backend, com os links. Com o
   `docker-compose.dev.yml`, ficam no Mailpit em `http://localhost:8025`.
+
+### Ordem da fila e lembretes
+
+A fila envia um email de cada vez, por esta ordem (dentro de cada nível, o mais antigo primeiro):
+
+1. **Bilhetes** (o primeiro envio, a varredura e o reenvio pelo painel).
+2. **Conta e restantes transacionais:** verificação de conta, recuperação e alteração de palavra-passe, avisos do painel.
+3. **Lembretes** (hoje o do tamanho da camisola).
+
+Os lembretes têm ainda duas travas, para não gastarem a quota dos outros:
+
+- **Limite por dia UTC**, `EMAIL_REMINDER_DAILY_LIMIT` (100 por omissão; a Variable do mesmo nome muda-o no deploy
+  seguinte; `0` segura-os todos). O que passar do limite fica na fila e sai nos dias seguintes. Com o Brevo (270 usados pelo
+  site) e o Resend (100), sobram pelo menos 270 envios por dia para bilhetes e contas.
+- **Nunca saem pelo segundo SMTP:** se o primeiro já não tem quota nesse dia, esperam pelo dia seguinte.
+
+A ordem vale entre os emails que estão à espera: se a quota dos dois fornecedores já se gastou, um bilhete novo espera
+como os outros.
+
+O `--status` mostra `reminders_pending` e `reminders_sent_today`; o `oldest_pending_seconds` (e o alerta que o usa) não
+conta os lembretes, que podem esperar de propósito. A tabela `email_reminders` guarda quando cada pessoa foi lembrada de
+cada assunto (quando o email saiu).
 
 ### SMTP de reserva
 

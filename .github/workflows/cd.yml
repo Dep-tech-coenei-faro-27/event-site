@@ -105,6 +105,11 @@ jobs:
             if [ -n "${{ vars.SMTP_DAILY_LIMIT }}" ]; then
               echo "SMTP_DAILY_LIMIT=${{ vars.SMTP_DAILY_LIMIT }}" >> .env
             fi
+            # Lembretes que podem sair por dia; só entra quando a Variable existe (o código
+            # tem 100).
+            if [ -n "${{ vars.EMAIL_REMINDER_DAILY_LIMIT }}" ]; then
+              echo "EMAIL_REMINDER_DAILY_LIMIT=${{ vars.EMAIL_REMINDER_DAILY_LIMIT }}" >> .env
+            fi
             # Bilhetes à venda no site, um número só para todas as modalidades; só entra
             # quando a Variable existe (vazio reprova a validação e o código tem 600).
             if [ -n "${{ vars.TICKET_STOCK_LIMIT }}" ]; then
