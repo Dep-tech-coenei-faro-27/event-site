@@ -544,6 +544,7 @@ def test_refunding_a_paid_ticket_cancels_it_and_frees_its_seat(
     assert result.status is TransactionStatus.REFUNDED
     ticket = ticket_of(db_session, transaction.reference)
     assert ticket.payment_status is PaymentStatus.CANCELLED
+    assert ticket.cancelled_at is not None
     assert [call["amount_cents"] for call in stripe.refund_calls] == [2500]
 
 
@@ -742,9 +743,9 @@ def test_the_command_refunds_one_payment(db_session, shop, stripe, command, caps
     out = capsys.readouterr().out
     assert "ENEI-0000000005: refunded (25.00 EUR)" in out
     assert reload(db_session, transaction).status is TransactionStatus.REFUNDED
-    assert ticket_of(db_session, transaction.reference).payment_status is (
-        PaymentStatus.CANCELLED
-    )
+    ticket = ticket_of(db_session, transaction.reference)
+    assert ticket.payment_status is PaymentStatus.CANCELLED
+    assert ticket.cancelled_at is not None
 
 
 def test_the_command_run_twice_refunds_once(db_session, shop, stripe, command):

@@ -22,6 +22,7 @@ from app.domains.payments.models import (
     Transaction,
     TransactionStatus,
 )
+from app.domains.payments.service import cancel_ticket
 from app.domains.students.models import (
     ProofEventKind,
     ProofStatus,
@@ -655,6 +656,37 @@ def test_the_page_never_carries_the_tax_data_the_file_or_a_token(
         "report",
     ):
         assert secret.lower() not in body.lower()
+
+
+def test_the_timeline_shows_when_the_ticket_was_cancelled(
+    auth_client, db_session, crowd
+):
+    ticket = db_session.scalar(select(Ticket).where(Ticket.user_id == crowd["ana"].id))
+    cancel_ticket(db_session, ticket.id)
+    reader(auth_client, db_session)
+
+    body = auth_client.get(person_url(crowd["ana"].id)).json()
+
+    [entry] = [e for e in body["timeline"] if e["kind"] == "ticket_cancelled"]
+    assert entry["at"] == body["timeline"][0]["at"]  # the latest thing that happened
+    assert datetime.fromisoformat(entry["at"]).replace(tzinfo=None) == (
+        ticket.cancelled_at.replace(tzinfo=None)
+    )
+
+
+def test_a_ticket_cancelled_before_the_date_was_kept_has_no_line_for_it(
+    auth_client, db_session, crowd
+):
+    ticket = db_session.scalar(select(Ticket).where(Ticket.user_id == crowd["ana"].id))
+    ticket.payment_status = PaymentStatus.CANCELLED
+    db_session.commit()
+    reader(auth_client, db_session)
+
+    body = auth_client.get(person_url(crowd["ana"].id)).json()
+
+    assert [t["status"] for t in body["tickets"]] == ["cancelled"]
+    kinds = [entry["kind"] for entry in body["timeline"]]
+    assert "ticket_paid" in kinds and "ticket_cancelled" not in kinds
 
 
 def test_a_person_without_anything_still_has_a_page(auth_client, db_session, crowd):

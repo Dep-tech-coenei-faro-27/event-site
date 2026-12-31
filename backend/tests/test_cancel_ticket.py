@@ -64,6 +64,9 @@ def test_cancelling_twice_changes_nothing(world):
     first, second = _cancel(world, ticket_id), _cancel(world, ticket_id)
 
     assert first.payment_status is second.payment_status is PaymentStatus.CANCELLED
+    # The date is that of the first time.
+    assert first.cancelled_at is not None
+    assert second.cancelled_at == first.cancelled_at
     assert world.status(reference) is TransactionStatus.REFUNDED
 
 

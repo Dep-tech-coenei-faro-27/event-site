@@ -431,6 +431,7 @@ def get_person(
     for ticket in tickets:
         moments.append((ticket.paid_at, "ticket_paid"))
         moments.append((ticket.checked_in_at, "checked_in"))
+        moments.append((ticket.cancelled_at, "ticket_cancelled"))
     for event in events:
         moments.append((event.created_at, f"proof_{event.kind}"))
 

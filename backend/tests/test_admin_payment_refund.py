@@ -177,6 +177,7 @@ def test_a_confirmed_payment_is_refunded_and_its_ticket_cancelled(
     assert response.json()["ticket_cancelled"] is True
     assert transaction(db_session, PAID).status is TransactionStatus.REFUNDED
     assert ticket(db_session, PAID).payment_status is PaymentStatus.CANCELLED
+    assert ticket(db_session, PAID).cancelled_at is not None
 
 
 def test_the_ticket_of_another_payment_of_the_same_person_is_not_touched(
