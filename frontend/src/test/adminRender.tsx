@@ -1,6 +1,6 @@
 // Monta a aplicação inteira (com o painel) num MemoryRouter, com a API simulada do painel.
 import { render } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { BrowserRouter, MemoryRouter } from "react-router-dom";
 import { vi } from "vitest";
 import { AppShell } from "../App";
 import { ME, SITE_USER, json, stubFetch, type Handler } from "./adminApiStub";
@@ -20,6 +20,30 @@ export const meWith = (permissions: string[], departments: string[] = ["tech"]) 
  * (`/admin/me` 200); `routes` substitui o que cada teste precisa.
  */
 export function openAdmin(path: string, routes: Record<string, Handler | Response> = {}, state?: unknown) {
+  const stub = stubAdmin(routes);
+  const view = render(
+    <MemoryRouter initialEntries={[{ pathname: path.split("?")[0], search: path.includes("?") ? "?" + path.split("?")[1] : "", state }]}>
+      <AppShell />
+      <Where />
+    </MemoryRouter>,
+  );
+  return { ...stub, ...view };
+}
+
+/** Como `openAdmin`, mas com o router do browser, para o «Voltar» e o «Avançar» a sério. */
+export function openAdminInBrowser(path: string, routes: Record<string, Handler | Response> = {}) {
+  const stub = stubAdmin(routes);
+  window.history.replaceState(null, "", path);
+  const view = render(
+    <BrowserRouter>
+      <AppShell />
+      <Where />
+    </BrowserRouter>,
+  );
+  return { ...stub, ...view };
+}
+
+function stubAdmin(routes: Record<string, Handler | Response>) {
   const stub = stubFetch({
     "GET /auth/me": json(200, SITE_USER),
     "POST /auth/logout": json(200, {}),
@@ -32,11 +56,5 @@ export function openAdmin(path: string, routes: Record<string, Handler | Respons
     matches: query.includes("reduce"), media: query,
     addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
   }));
-  const view = render(
-    <MemoryRouter initialEntries={[{ pathname: path.split("?")[0], search: path.includes("?") ? "?" + path.split("?")[1] : "", state }]}>
-      <AppShell />
-      <Where />
-    </MemoryRouter>,
-  );
-  return { ...stub, ...view };
+  return stub;
 }

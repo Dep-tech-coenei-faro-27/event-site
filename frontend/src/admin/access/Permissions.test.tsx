@@ -130,6 +130,17 @@ describe('Permissões: marcar e gravar', () => {
     expect(screen.queryByRole('button', { name: 'Guardar' })).toBeNull();
   });
 
+  it('dar «Camisolas» pela primeira vez avisa que passa a ver nomes', async () => {
+    await openPermissions();
+    choose('Marketing');
+    fireEvent.click(box('Camisolas', 'Ver'));
+    fireEvent.click(save());
+    const dialog = await screen.findByRole('dialog', { name: 'Guardar permissões' });
+    expect(within(dialog).getByRole('listitem').textContent).toBe(
+      'Marketing · Camisolas: sem acesso → verPassa a ver os nomes de quem tem camisola.',
+    );
+  });
+
   it('envia só o que mudou, de todos os departamentos, com o que se via', async () => {
     const { calls } = await openPermissions({
       'PUT /admin/permissions': () => json(200, levels({ ...START, comercial: { codes: 1, tickets: 1, people: 1 } })),
@@ -166,10 +177,14 @@ describe('Permissões: marcar e gravar', () => {
   it('Descartar volta ao que está gravado, sem pedir nada', async () => {
     const { calls } = await openPermissions();
     fireEvent.click(box('Agenda', 'Alterar'));
+    const title = screen.getByRole('heading', { name: 'Permissões' });
+    const focus = vi.spyOn(title, 'focus');
     fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
     expect(box('Agenda', 'Alterar').checked).toBe(false);
     expect(puts(calls)).toHaveLength(0);
-    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Permissões' }));
+    expect(document.activeElement).toBe(title);
+    // O foco não arrasta a página: quem descarta fica onde estava.
+    expect(focus).toHaveBeenCalledWith({ preventScroll: true });
   });
 
   it('trocar para «Pessoas» e voltar não apaga o que se marcou', async () => {
@@ -247,5 +262,108 @@ describe('Permissões: marcar e gravar', () => {
     fireEvent.click(save());
     const dialog = await screen.findByRole('dialog', { name: 'Guardar permissões' });
     expect((await axe(dialog, AXE)).violations).toEqual([]);
+  });
+});
+
+describe('Permissões: sair com marcas por gravar', () => {
+  const where = () => screen.getByTestId('where').textContent;
+  const home = () => within(screen.getByRole('navigation', { name: 'Painel' })).getByRole('link', { name: 'Início' });
+  const warning = () => screen.queryByRole('dialog', { name: 'Sair sem guardar?' });
+  const askToClose = () => {
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  it('um link do painel pergunta; «Cancelar» fica com as marcas e «Sair sem guardar» vai', async () => {
+    const { calls } = await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+
+    fireEvent.click(home());
+    let dialog = screen.getByRole('dialog', { name: 'Sair sem guardar?' });
+    expect(dialog.textContent).toContain('Tens 1 alteração por guardar nas permissões. Se saíres, não fica guardada.');
+    expect(where()).toBe('/admin/acessos');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    expect(warning()).toBeNull();
+    expect(box('Agenda', 'Alterar').checked).toBe(true);
+
+    fireEvent.click(box('Camisolas', 'Ver'));
+    fireEvent.click(home());
+    dialog = screen.getByRole('dialog', { name: 'Sair sem guardar?' });
+    expect(dialog.textContent).toContain('Tens 2 alterações por guardar nas permissões. Se saíres, não ficam guardadas.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sair sem guardar' }));
+    await waitFor(() => expect(where()).toBe('/admin'));
+    expect(warning()).toBeNull();
+    expect(puts(calls)).toHaveLength(0);
+    expect(askToClose()).toBe(false);
+  });
+
+  it('também pergunta com a vista «Pessoas» aberta, e no «Voltar ao site»', async () => {
+    await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pessoas' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Voltar ao site' }));
+    expect(warning()).toBeTruthy();
+    expect(where()).toBe('/admin/acessos');
+  });
+
+  it('o «Sair» pergunta antes de terminar a sessão', async () => {
+    const { calls } = await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+    const aside = screen.getByRole('complementary', { name: 'Menu do painel' });
+    fireEvent.click(within(aside).getByRole('button', { name: 'Sair' }));
+    expect(warning()).toBeTruthy();
+    expect(countCalls(calls, 'POST /auth/logout')).toBe(0);
+    fireEvent.click(within(warning()!).getByRole('button', { name: 'Sair sem guardar' }));
+    await waitFor(() => expect(countCalls(calls, 'POST /auth/logout')).toBe(1));
+  });
+
+  it('o «Sair» do menu do telemóvel também', async () => {
+    const { calls } = await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+    fireEvent.click(screen.getByRole('button', { name: /^Menu da conta/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Conta' })).getByRole('button', { name: 'Sair' }));
+    expect(warning()).toBeTruthy();
+    fireEvent.click(within(warning()!).getByRole('button', { name: 'Sair sem guardar' }));
+    await waitFor(() => expect(countCalls(calls, 'POST /auth/logout')).toBe(1));
+  });
+
+  it('fechar ou recarregar o separador só avisa com marcas por gravar', async () => {
+    await openPermissions();
+    expect(askToClose()).toBe(false);
+    fireEvent.click(box('Agenda', 'Alterar'));
+    expect(askToClose()).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }));
+    expect(askToClose()).toBe(false);
+    fireEvent.click(home());
+    expect(warning()).toBeNull();
+    await waitFor(() => expect(where()).toBe('/admin'));
+  });
+
+  it('sem marcas, ou com a marca desfeita, sai sem perguntar', async () => {
+    await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+    fireEvent.click(box('Agenda', 'Alterar'));
+    fireEvent.click(home());
+    expect(warning()).toBeNull();
+    await waitFor(() => expect(where()).toBe('/admin'));
+  });
+
+  it('depois de gravar já não pergunta', async () => {
+    await openPermissions({ 'PUT /admin/permissions': () => json(200, levels({ tesoureiro: { agenda: 1 } })) });
+    fireEvent.click(box('Agenda', 'Alterar'));
+    await confirmSave();
+    await screen.findByText(/Permissões guardadas/);
+    expect(askToClose()).toBe(false);
+    fireEvent.click(home());
+    expect(warning()).toBeNull();
+    await waitFor(() => expect(where()).toBe('/admin'));
+  });
+
+  it('abrir noutro separador (Ctrl+clique) não pergunta', async () => {
+    await openPermissions();
+    fireEvent.click(box('Agenda', 'Alterar'));
+    fireEvent.click(home(), { ctrlKey: true });
+    expect(warning()).toBeNull();
   });
 });

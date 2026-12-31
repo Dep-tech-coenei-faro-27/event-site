@@ -6,6 +6,7 @@ import ConfirmDialog from '../ui/ConfirmDialog';
 import LoadStatus from '../ui/LoadStatus';
 import SelectMenu from '../ui/SelectMenu';
 import { BTN_PRIMARY, BTN_SECONDARY, H2, PANEL } from '../ui/styles';
+import { useLeaveGuard } from '../useLeaveGuard';
 import { useServerData } from '../useServerData';
 import { PERMISSION_CATEGORIES, PERMISSION_LINES, levelText, permissionLine, type PermissionLine } from './permissionCatalog';
 import { EDITABLE_DEPARTMENTS, getPermissions, savePermissions, type PermissionChange } from './permissionsApi';
@@ -31,8 +32,8 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
   const [saveError, setSaveError] = useState<string | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
 
-  // Depois de gravar ou descartar, a barra desaparece com o botão onde se carregou: o foco não pode
-  // cair no vazio.
+  // Depois de gravar, a barra desaparece com o botão onde se carregou: o foco não pode cair no vazio. Vai
+  // para o título, e a página sobe até lá, onde está a mensagem.
   const focusTitle = useRef(false);
   useEffect(() => {
     if (focusTitle.current && !confirming) {
@@ -54,6 +55,7 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
         })),
       )
     : [];
+  const leaving = useLeaveGuard(changes.length > 0);
 
   // Marcar «Alterar» marca «Ver»; tirar «Ver» tira «Alterar».
   const toggle = (item: string, box: number, on: boolean) =>
@@ -61,7 +63,8 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
 
   const discard = () => {
     setDraft({});
-    focusTitle.current = true;
+    // Também aqui o botão desaparece, mas quem descarta não sai de onde está: não há nada a ler no topo.
+    title.current?.focus({ preventScroll: true });
   };
 
   const save = async () => {
@@ -212,6 +215,19 @@ export default function PermissionsPanel({ onSuccess, onProblem }: PermissionsPa
               })}
             </ul>
           }
+        />
+      )}
+
+      {leaving.asking && (
+        <ConfirmDialog
+          title="Sair sem guardar?"
+          confirmLabel="Sair sem guardar"
+          danger
+          onCancel={leaving.stay}
+          onConfirm={leaving.leave}
+          description={`Tens ${changesText(changes.length)} por guardar nas permissões. Se saíres, ${
+            changes.length === 1 ? 'não fica guardada' : 'não ficam guardadas'
+          }.`}
         />
       )}
     </section>
