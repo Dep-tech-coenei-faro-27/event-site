@@ -82,6 +82,12 @@ def test_the_command_takes_the_ticket_away_and_closes_the_payment(
     assert "Stripe was not touched" in out
     assert status_of(db_session, "ENEI-0000000001") is TransactionStatus.REFUNDED
     assert ticket_status(db_session, "ENEI-0000000001") is PaymentStatus.CANCELLED
+    cancelled_at = db_session.scalar(
+        select(Ticket.cancelled_at).where(
+            Ticket.transaction_reference == "ENEI-0000000001"
+        )
+    )
+    assert cancelled_at is not None
 
 
 def test_the_command_never_calls_stripe(db_session, shop, command, monkeypatch):

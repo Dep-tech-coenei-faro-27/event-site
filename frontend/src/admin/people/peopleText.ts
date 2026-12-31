@@ -59,6 +59,7 @@ const TIMELINE: Record<string, string> = {
   payment_started: 'Começou um pagamento',
   payment_confirmed: 'Pagamento confirmado',
   ticket_paid: 'Bilhete pago',
+  ticket_cancelled: 'Bilhete cancelado',
   checked_in: 'Entrou no evento (check-in)',
   proof_submitted: 'Enviou o comprovativo de estudante',
   proof_auto_verified: 'Comprovativo aprovado pela leitura automática',

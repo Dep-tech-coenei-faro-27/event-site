@@ -1141,6 +1141,7 @@ def cancel_ticket(db: Session, ticket_id: int) -> Ticket:
     ticket = db.scalar(select(Ticket).where(Ticket.id == ticket_id).with_for_update())
     if ticket.payment_status is not PaymentStatus.CANCELLED:
         ticket.payment_status = PaymentStatus.CANCELLED
+        ticket.cancelled_at = datetime.now(UTC)
         if (
             transaction is not None
             and transaction.status is TransactionStatus.CONFIRMED

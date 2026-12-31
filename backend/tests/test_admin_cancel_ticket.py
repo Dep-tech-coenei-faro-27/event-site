@@ -128,6 +128,7 @@ def test_the_ticket_is_cancelled_and_the_payment_stops_counting(
         "already_cancelled": False,
     }
     assert ticket(db_session, PAID).payment_status is PaymentStatus.CANCELLED
+    assert ticket(db_session, PAID).cancelled_at is not None
     assert transaction(db_session, PAID).status is TransactionStatus.REFUNDED
 
 

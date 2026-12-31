@@ -141,3 +141,30 @@ def test_the_outbox_gets_its_text_body_column(scratch_database):
             )
         }
     assert "text_body" in columns
+
+
+def test_a_ticket_cancelled_before_the_date_was_kept_gets_no_made_up_date(
+    scratch_database,
+):
+    url, engine = scratch_database
+    alembic(url, "upgrade", "d5b8f2c6a1e4")
+    with engine.begin() as conn:
+        user = conn.execute(
+            text(
+                "INSERT INTO users (name, email, password_hash)"
+                " VALUES ('Ana', 'a@example.com', 'x') RETURNING id"
+            )
+        ).scalar_one()
+        conn.execute(
+            text(
+                "INSERT INTO tickets (user_id, transaction_reference, payment_status)"
+                " VALUES (:u, 'R', 'cancelled')"
+            ),
+            {"u": user},
+        )
+
+    alembic(url, "upgrade", "head")
+
+    with engine.connect() as conn:
+        rows = conn.execute(text("SELECT payment_status, cancelled_at FROM tickets"))
+        assert rows.all() == [("cancelled", None)]

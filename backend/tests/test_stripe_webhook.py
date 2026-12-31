@@ -502,6 +502,10 @@ def test_a_full_refund_at_stripe_cancels_the_ticket_and_closes_the_payment(
     assert response.status_code == 200
     assert load(db_session, reference).status is TransactionStatus.REFUNDED
     assert ticket_status(db_session, reference) is PaymentStatus.CANCELLED
+    cancelled_at = db_session.scalar(
+        select(Ticket.cancelled_at).where(Ticket.transaction_reference == reference)
+    )
+    assert cancelled_at is not None
     assert f"Payment {reference} was refunded at Stripe" in caplog.text
 
 

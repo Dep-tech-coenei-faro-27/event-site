@@ -169,6 +169,7 @@ def test_a_part_goes_back_the_ticket_is_taken_and_the_row_is_done(
     assert row.provider_refund_id == "re_0000" and row.done_at is not None
     assert transaction(db_session).status is TransactionStatus.REFUNDED
     assert ticket(db_session).payment_status is PaymentStatus.CANCELLED
+    assert ticket(db_session).cancelled_at is not None
 
 
 def test_stripe_is_asked_for_the_part_with_a_key_of_this_refund(

@@ -88,6 +88,11 @@ class Ticket(Base):
     checked_in_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    # Set by ``cancel_ticket``, the only place that cancels. Null on a live ticket and
+    # on one cancelled before the date was kept.
+    cancelled_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

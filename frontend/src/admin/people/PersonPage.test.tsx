@@ -85,6 +85,14 @@ describe('Pessoas: a ficha', () => {
     expect(timeline.getByText('Criou a conta')).toBeTruthy();
   });
 
+  it('a cronologia mostra quando o bilhete foi cancelado', async () => {
+    await openPerson(READ, ficha({ timeline: [{ at: '2026-12-05T16:30:00Z', kind: 'ticket_cancelled' }, ...PERSON.timeline] }));
+    const timeline = within(screen.getByRole('heading', { name: 'Cronologia' }).closest('section')!);
+    const line = timeline.getByText('Bilhete cancelado').closest('li')!;
+    expect(line.textContent).toContain('05/12/2026');
+    expect(timeline.queryByText('ticket_cancelled')).toBeNull();
+  });
+
   it('o bilhete com refeições mostra a alimentação, ou que nada foi indicado', async () => {
     const dietary = { vegetarian: false, vegan: true, gluten_free: false, lactose_free: true, other: 'Nozes' };
     await openPerson(READ, ficha({ tickets: [{ ...PERSON.tickets[0], dietary }] }));
