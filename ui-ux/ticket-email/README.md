@@ -1,6 +1,6 @@
 # Emails do ENEI 2027
 
-Seis emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o backend substitui ao enviar.
+Sete emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o backend substitui ao enviar.
 
 | Email | HTML | Texto | Marcadores |
 | --- | --- | --- | --- |
@@ -10,6 +10,7 @@ Seis emails, cada um em HTML e em texto simples, com marcadores `[ASSIM]` que o 
 | Palavra-passe alterada | `enei-password-changed-email.html` | `.txt` | `[FIRST_NAME]` `[PASSWORD_RESET_REQUEST_URL]` |
 | Tamanho da camisola | `enei-shirt-size-email.html` | `.txt` | `[FIRST_NAME]` `[TICKET_URL]` |
 | Acesso ao painel alterado | `enei-access-changed-email.html` | `.txt` | `[FIRST_NAME]` `[CHANGE_SUMMARY]` `[ACTOR_NAME]` `[HELP_URL]` |
+| Permissões alteradas | `enei-permissions-changed-email.html` | `.txt` | `[FIRST_NAME]` `[CHANGES]` `[ACTOR_NAME]` `[PERMISSIONS_URL]` |
 
 - O QR do bilhete é `<img src="cid:ticket-qr">` (240 px), anexado pelo backend (`TICKET_QR_CID`).
 - Os minutos de validade vêm da configuração (`JWT_EMAIL_VERIFICATION_EXPIRE_MINUTES`, `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES`); não escrever números fixos nos textos.

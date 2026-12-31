@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 
+from app.domains.admin.notifications import LINE_NAMES
 from app.domains.admin.permissions import (
     EDITABLE,
     FIXED,
@@ -76,6 +77,18 @@ def test_the_permission_screen_has_the_lines_of_the_backend():
 
     assert editable == {line: len(boxes) for line, boxes in EDITABLE.items()}
     assert fixed == {line: len(boxes) for line, boxes in FIXED.items()}
+
+
+def test_the_permission_email_uses_the_names_of_the_screen():
+    """The email names lines and boxes as the screen does, so people can find them."""
+    source = (ADMIN_SRC / "access" / "permissionCatalog.ts").read_text(encoding="utf-8")
+    found = re.findall(r"\{ id: '(\w+)', name: '([^']*)', boxes: \[([^\]]*)\]", source)
+    screen = {
+        item: (name, tuple(re.findall(r"'([^']*)'", boxes)))
+        for item, name, boxes in found
+    }
+
+    assert LINE_NAMES == {item: screen[item] for item in EDITABLE}
 
 
 def test_the_frontend_knows_the_search_result_cap():

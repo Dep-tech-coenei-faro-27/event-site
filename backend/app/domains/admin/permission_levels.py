@@ -2,8 +2,9 @@
 
 The defaults are code and the database keeps only the differences, one row per
 department and line. Reading ignores what is not editable; changing is done one person
-at a time, records each department in the audit log and does **not commit**: the route
-does, after everything succeeded.
+at a time, records each department in the audit log, queues the email that tells
+President and Tech what changed, and does **not commit**: the route does, after
+everything succeeded.
 """
 
 from collections.abc import Sequence
@@ -16,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.domains.admin.access import AccessError, lock_and_check_actor
 from app.domains.admin.audit import AuditAction, record
 from app.domains.admin.models import DepartmentPermission
+from app.domains.admin.notifications import notify_permission_change
 from app.domains.admin.permissions import (
     EDITABLE,
     EDITABLE_DEPARTMENTS,
@@ -154,3 +156,4 @@ def change_levels(db: Session, *, actor: User, changes: Sequence[Change]) -> Non
             target_id=department.value,
             detail={"department": department.value, "changes": lines},
         )
+    notify_permission_change(db, actor=actor, changes=done)

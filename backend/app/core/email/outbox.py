@@ -56,8 +56,13 @@ def enqueue_email(
     text_body: str | None = None,
     dedupe_key: str | None = None,
     now: datetime | None = None,
+    commit: bool = True,
 ) -> EmailOutbox:
-    """Store an email to be sent. A repeated ``dedupe_key`` returns the first one."""
+    """Store an email to be sent. A repeated ``dedupe_key`` returns the first one.
+
+    With ``commit=False`` the email only joins the transaction of ``db``: it is queued
+    if the caller commits and forgotten if it rolls back.
+    """
     if dedupe_key is not None:
         existing = db.scalar(
             select(EmailOutbox).where(EmailOutbox.dedupe_key == dedupe_key)
@@ -78,6 +83,8 @@ def enqueue_email(
         next_attempt_at=when,
     )
     db.add(row)
+    if not commit:
+        return row
     try:
         db.commit()
     except IntegrityError:

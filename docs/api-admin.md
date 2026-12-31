@@ -69,7 +69,7 @@ O ecrã mostra **linhas** (um assunto cada) com uma ou duas **caixas**; uma caix
 | `permissions_changed` | `409` | alguém gravou entretanto |
 | `permission_lost` | `403` | quem faz o pedido perdeu o acesso enquanto esperava |
 
-A tabela `department_permissions` guarda **só o que difere do código**: vazia, é o comportamento por omissão, e voltar ao valor por omissão apaga a linha. Uma linha na base de dados para um assunto fixo ou desconhecido é ignorada. Cada departamento alterado fica no registo de ações (`access.permissions`, com o antes e o depois de cada linha). **Não há emails** por estas alterações. Para voltar tudo ao código em caso de emergência: apagar as linhas da tabela.
+A tabela `department_permissions` guarda **só o que difere do código**: vazia, é o comportamento por omissão, e voltar ao valor por omissão apaga a linha. Uma linha na base de dados para um assunto fixo ou desconhecido é ignorada. Cada departamento alterado fica no registo de ações (`access.permissions`, com o antes e o depois de cada linha). Cada gravação que muda alguma coisa **gera um email** (`permissions_changed`) para todos os que têm Presidente ou Tech ativo (incluindo quem gravou), com o que mudou por departamento e quem mudou; é posto na fila na mesma transação da gravação. Para voltar tudo ao código em caso de emergência: apagar as linhas da tabela.
 
 ## Respostas não guardadas em cache
 
