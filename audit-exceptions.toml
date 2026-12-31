@@ -12,6 +12,7 @@
 # reason = "Porque é que não nos afeta, ou porque ainda não há correção."
 # review_by = 2026-12-31
 
+# Revista a 31/12/2026: a 13.0.0 continua a ser a última no PyPI e o aviso não indica versão corrigida.
 [[exception]]
 ecosystem = "python"
 id = "GHSA-rr9w-vmjp-9cg9"
