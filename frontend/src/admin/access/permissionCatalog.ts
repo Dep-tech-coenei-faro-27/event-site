@@ -38,7 +38,7 @@ export const PERMISSION_CATEGORIES: readonly { title: string; lines: readonly Pe
   {
     title: 'Logística',
     lines: [
-      { id: 'shirts', name: 'Camisolas', boxes: ['Ver', 'Alterar'] },
+      { id: 'shirts', name: 'Camisolas', boxes: ['Ver', 'Alterar'], warn: 'Passa a ver os nomes de quem tem camisola.' },
       { id: 'meals', name: 'Refeições e restrições', boxes: ['Ver', 'Alterar'], fixed: true },
       { id: 'participants', name: 'Lista de participantes', boxes: ['Ver'] },
       { id: 'lodging', name: 'Alojamento', boxes: ['Ver'] },

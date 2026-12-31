@@ -34,6 +34,8 @@ import LinkExpired from './pages/estados/LinkExpired';
 import TooManyAttempts from './pages/estados/TooManyAttempts';
 import UnverifiedAccount from './pages/estados/UnverifiedAccount';
 import { AuthProvider } from './utils/AuthContext';
+// Tem de ser registado antes do router (ver o módulo).
+import './utils/popstateGate';
 
 import Seguranca from './pages/Seguranca';
 import { AccountShell } from './components/dashboard/AccountLayout';

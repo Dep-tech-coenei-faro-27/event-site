@@ -7,6 +7,7 @@ import { menuAreas } from './areas';
 import { DEPARTMENT_LABELS } from './departments';
 import { HeroSlotContext } from './heroSlot';
 import { ADMIN_HOME } from './routes';
+import { LEAVES_PAGE, useKeepScrollOnBack } from './useLeaveGuard';
 import ReauthHost from './ui/ReauthHost';
 import { useAdmin } from './useAdmin';
 
@@ -34,6 +35,7 @@ export default function AdminLayout() {
   const main = useRef<HTMLElement>(null);
   const navigationType = useNavigationType();
   const firstRender = useRef(true);
+  useKeepScrollOnBack();
   // O sítio da faixa de título: guardado em estado para que as páginas o vejam assim que existe.
   const [heroSlot, setHeroSlot] = useState<HTMLDivElement | null>(null);
   // O menu da conta (só no telemóvel): como o menu do site, um painel que desce da barra de topo.
@@ -140,7 +142,7 @@ export default function AdminLayout() {
                 <small>{roles}</small>
               </p>
               <Link to="/">Voltar ao site</Link>
-              <button type="button" onClick={() => void logout()}>
+              <button type="button" {...{ [LEAVES_PAGE]: true }} onClick={() => void logout()}>
                 Sair
               </button>
             </div>
@@ -182,7 +184,7 @@ export default function AdminLayout() {
 
             <div className="adm-s-foot">
               <Link to="/">Voltar ao site</Link>
-              <button type="button" onClick={() => void logout()}>
+              <button type="button" {...{ [LEAVES_PAGE]: true }} onClick={() => void logout()}>
                 Sair
               </button>
             </div>
